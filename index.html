@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MyMedJourn — Quản lý 203 Tín chỉ &amp; Lịch học Y khoa</title>
+  <meta name="description" content="Ứng dụng theo dõi tiến độ 203 tín chỉ Bác sĩ Y khoa, tối ưu mục tiêu GPA 3.20 (Giỏi), kế hoạch HK2 và lịch học - lịch thi UMP Y3 trên iPad &amp; Laptop." />
+
+  <!-- iPadOS & iOS Standalone Web App (PWA) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="MyMedJourn" />
+  <meta name="theme-color" content="#118d6b" />
+
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+
+  <!-- Google Fonts optimized for Vietnamese & Tabular GPA numbers -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Sticky Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <a href="#top" class="brand" id="brand-home-link" aria-label="MyMedJourn Trang chủ">
+        <svg class="brand-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="mmjShieldGrad" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#14a87e" />
+              <stop offset="100%" stop-color="#0b6e58" />
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="16" fill="url(#mmjShieldGrad)" />
+          <path d="M32 11L48 17.2V30.4C48 41.2 41.1 49.9 32 53.5C22.9 49.9 16 41.2 16 30.4V17.2L32 11Z" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.55)" stroke-width="2" stroke-linejoin="round" />
+          <path d="M15 33.5H23.5L26.8 25.5L31.4 41.5L35.8 29.5L38.6 33.5H49" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <h1 class="brand-title">My<span class="brand-med">Med</span>Journ</h1>
+      </a>
+
+      <div class="header-actions">
+        <button type="button" class="btn" id="btn-ipad-guide" title="Hướng dẫn ghim ra Màn hình chính iPad">
+          <span>📱 iPad App</span>
+        </button>
+        <button type="button" class="btn" id="btn-export-json" title="Tải file sao lưu JSON về thiết bị">
+          <span>⬇ Xuất JSON</span>
+        </button>
+        <button type="button" class="btn" id="btn-import-json" title="Nạp dữ liệu từ file JSON">
+          <span>⬆ Nhập JSON</span>
+        </button>
+        <input type="file" id="input-import-json" accept=".json,application/json" hidden />
+        <button type="button" class="btn btn-ghost" id="btn-reset-data" title="Khôi phục dữ liệu gốc ban đầu">
+          <span>↺ Gốc</span>
+        </button>
+        <button type="button" class="btn btn-icon" id="btn-theme-toggle" aria-label="Chuyển giao diện Sáng / Tối" title="Chuyển chế độ Sáng / Tối">
+          <span id="theme-icon"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 4 Main Navigation Tabs -->
+    <div class="nav-bar-wrap">
+      <nav class="tab-nav" role="tablist" aria-label="Điều hướng phân hệ MyMedJourn">
+        <button type="button" role="tab" aria-selected="true" class="tab-btn active" id="tab-btn-overview" data-tab="overview">
+          <span>1. Tổng quan</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-hk2" data-tab="hk2">
+          <span>2. Kế hoạch HK2</span>
+          <span class="tab-badge mono" id="nav-hk2-badge">18 TC</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-curriculum" data-tab="curriculum">
+          <span>3. Chương trình 203 TC</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-schedule" data-tab="schedule">
+          <span>4. Lịch học &amp; Lịch thi</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="app-main" id="top">
+    <!-- TAB 1: TỔNG QUAN -->
+    <section id="panel-overview" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-overview">
+      <div class="kpi-grid">
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>GPA Tích Lũy Hiện Tại</span>
+            <span class="pill pill-neutral mono">Hệ 4.0</span>
+          </div>
+          <div class="kpi-value mono" id="kpi-current-gpa">2.99</div>
+          <div class="kpi-sub mono" id="kpi-current-pts">260.0 điểm hệ số / 87 TC</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>Tiến Độ Chuyên Môn</span>
+            <span class="pill pill-brand">203 TC</span>
+          </div>
+          <div class="kpi-value mono" id="kpi-progress-tc">87 / 203</div>
+          <div class="kpi-sub" id="kpi-progress-sub">Hoàn thành 42.9% · Đang học 18 TC HK2</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>Tín Chỉ Còn Phải Tích Lũy</span>
+            <span class="pill pill-blue">Chưa chốt điểm</span>
+          </div>
+          <div class="kpi-value mono" id="kpi-remaining-tc">116 TC</div>
+          <div class="kpi-sub" id="kpi-remaining-sub">18 TC đang học HK2 + 98 TC chưa học</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>GPA Cần Đạt Phần Còn Lại</span>
+            <span class="pill pill-amber">Mục tiêu 3.20 (Giỏi)</span>
+          </div>
+          <div class="kpi-value brand mono" id="kpi-required-gpa">3.36</div>
+          <div class="kpi-sub" id="kpi-required-sub">Cần thêm 389.6 điểm trên 116 TC còn lại</div>
+        </article>
+      </div>
+
+      <div class="overview-grid">
+        <section class="surface-card">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">Tiến độ theo 5 khối kiến thức</h2>
+              <p class="section-desc">Xanh ngọc: Đã tích lũy · Vàng cam: Đang học HK2</p>
+            </div>
+            <span class="pill pill-brand">Mục tiêu tốt nghiệp: 3.20 (Giỏi)</span>
+          </div>
+          <div class="block-progress-list" id="overview-blocks"></div>
+        </section>
+
+        <section class="surface-card">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">Phân bố điểm chữ (Tín chỉ)</h2>
+              <p class="section-desc">Thống kê trên các học phần chuyên môn đã có điểm</p>
+            </div>
+          </div>
+          <div class="grade-chart" id="overview-grade-chart"></div>
+        </section>
+      </div>
+
+      <section class="surface-card">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Cột mốc Thi &amp; Pretest gần nhất</h2>
+            <p class="section-desc">3 lịch kiểm tra kế tiếp tính từ ngày hôm nay</p>
+          </div>
+          <button type="button" class="btn btn-sm" id="btn-jump-schedule">Xem toàn bộ 191 lịch →</button>
+        </div>
+        <div class="upcoming-list" id="overview-upcoming-exams"></div>
+      </section>
+    </section>
+
+    <!-- TAB 2: KẾ HOẠCH HK2 -->
+    <section id="panel-hk2" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-hk2">
+      <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>GPA Dự Kiến HK2</span>
+            <span class="pill pill-brand">Giả lập HK2</span>
+          </div>
+          <div class="kpi-value brand mono" id="hk2-sim-gpa">3.36</div>
+          <div class="kpi-sub mono" id="hk2-sim-pts">60.5 điểm hệ số / 18 TC</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>GPA Tích Lũy Mới Sau HK2</span>
+            <span class="pill pill-blue">Dự phóng</span>
+          </div>
+          <div class="kpi-value mono" id="hk2-post-gpa">3.05</div>
+          <div class="kpi-sub" id="hk2-post-sub">Tích lũy dự kiến trên 105 TC</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>GPA Cần Đạt Sau HK2 (Để đạt 3.20)</span>
+            <span class="pill pill-amber">Áp lực còn lại</span>
+          </div>
+          <div class="kpi-value amber mono" id="hk2-next-req">3.36</div>
+          <div class="kpi-sub" id="hk2-next-sub">Cần đạt trên 98 TC còn lại sau HK2</div>
+        </article>
+      </div>
+
+      <section class="surface-card">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Bảng phân bổ mục tiêu điểm Học kỳ 2</h2>
+            <p class="section-desc">Thử nghiệm điểm chữ từng môn để đo tác động trực tiếp đến mục tiêu 3.20 (Giỏi). Khi có điểm thật, bấm "Chốt điểm".</p>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="btn btn-sm" id="btn-hk2-preset-floor">Mức sàn tiến độ (3.36)</button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-hk2-preset-boost">Mức bứt phá (3.50)</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="course-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Mã HP</th>
+                <th>Học phần HK2</th>
+                <th>Số TC</th>
+                <th>Điểm mục tiêu / dự kiến</th>
+                <th>Điểm hệ số &amp; Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="hk2-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB 3: CHƯƠNG TRÌNH 203 TC -->
+    <section id="panel-curriculum" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-curriculum">
+      <div class="toolbar">
+        <div class="filter-pills" role="group" aria-label="Bộ lọc học phần">
+          <button type="button" class="filter-pill active" id="curr-filter-all" data-curr-filter="all">Tất cả (203 TC)</button>
+          <button type="button" class="filter-pill" id="curr-filter-completed" data-curr-filter="completed">Đã học</button>
+          <button type="button" class="filter-pill" id="curr-filter-hk2" data-curr-filter="hk2">Đang học HK2</button>
+          <button type="button" class="filter-pill" id="curr-filter-remaining" data-curr-filter="remaining">Chưa học</button>
+          <button type="button" class="filter-pill" id="curr-filter-heavy" data-curr-filter="heavy">Trọng số lớn (3–4 TC)</button>
+        </div>
+        <input
+          type="search"
+          id="input-curr-search"
+          class="input-control"
+          placeholder="Tìm tên môn hoặc mã học phần..."
+          style="min-width: 250px;"
+          aria-label="Tìm kiếm môn học"
+        />
+      </div>
+
+      <div id="curriculum-blocks-container"></div>
+    </section>
+
+    <!-- TAB 4: LỊCH HỌC & LỊCH THI -->
+    <section id="panel-schedule" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-schedule">
+      <div class="surface-card" style="margin-bottom: 1.15rem;">
+        <div class="toolbar" style="margin-bottom: 0.75rem;">
+          <div class="filter-pills" role="group" aria-label="Bộ lọc lịch học và lịch thi">
+            <button type="button" class="filter-pill active" id="sched-filter-upcoming-btn" data-sched-filter="upcoming">Sắp tới (Từ hôm nay)</button>
+            <button type="button" class="filter-pill" id="sched-filter-exam-pretest-btn" data-sched-filter="exam_pretest">Chỉ Lịch thi &amp; Pretest</button>
+            <button type="button" class="filter-pill" id="sched-filter-exam-only-btn" data-sched-filter="exam_only">Chỉ Ngày thi chính thức</button>
+            <button type="button" class="filter-pill" id="sched-filter-class-only-btn" data-sched-filter="class_only">Chỉ Lịch học</button>
+            <button type="button" class="filter-pill" id="sched-filter-all-btn" data-sched-filter="all">Tất cả (191)</button>
+          </div>
+
+          <button type="button" class="btn btn-primary" id="btn-open-add-event">+ Thêm lịch mới</button>
+        </div>
+
+        <div class="toolbar" style="margin-bottom: 0;">
+          <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; flex: 1;">
+            <select id="select-sched-month" class="select-control" aria-label="Lọc theo tháng">
+              <option value="all">Tất cả các tháng (11/2026 – 04/2027)</option>
+              <option value="2026-11">Tháng 11 / 2026</option>
+              <option value="2026-12">Tháng 12 / 2026</option>
+              <option value="2027-01">Tháng 01 / 2027</option>
+              <option value="2027-02">Tháng 02 / 2027</option>
+              <option value="2027-03">Tháng 03 / 2027</option>
+              <option value="2027-04">Tháng 04 / 2027</option>
+            </select>
+
+            <input
+              type="search"
+              id="input-sched-search"
+              class="input-control"
+              placeholder="Tìm tên bài giảng, môn thi, phòng học..."
+              style="min-width: 240px; flex: 1; max-width: 360px;"
+              aria-label="Tìm lịch học hoặc phòng thi"
+            />
+
+            <label class="switch-label" for="toggle-hide-thls">
+              <input type="checkbox" id="toggle-hide-thls" class="switch-input" />
+              <span>Ẩn THLS Nội sáng</span>
+            </label>
+          </div>
+
+          <span class="pill pill-neutral mono" id="schedule-result-count">Hiển thị 0 sự kiện</span>
+        </div>
+      </div>
+
+      <div id="schedule-days-container"></div>
+    </section>
+  </main>
+
+  <!-- Modal: Add Schedule / Exam Event -->
+  <div class="modal-backdrop" id="modal-add-event" role="dialog" aria-modal="true" aria-labelledby="modal-add-event-title">
+    <div class="modal-card">
+      <div class="section-header" style="margin-bottom: 0.25rem;">
+        <h2 class="section-title" id="modal-add-event-title">Thêm Lịch học / Lịch thi mới</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-add-event" aria-label="Đóng">✕</button>
+      </div>
+      <form id="form-add-event">
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="ev-title">Tên buổi học / môn thi *</label>
+            <input type="text" id="ev-title" class="input-control" placeholder="VD: Thi lâm sàng Nội khoa 2" required />
+          </div>
+          <div class="form-field">
+            <label for="ev-date">Ngày *</label>
+            <input type="date" id="ev-date" class="input-control mono" required />
+          </div>
+          <div class="form-field">
+            <label for="ev-type">Phân loại</label>
+            <select id="ev-type" class="select-control">
+              <option value="exam">Thi chính thức</option>
+              <option value="pretest">Pretest</option>
+              <option value="class">Lịch học</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="ev-start">Giờ bắt đầu</label>
+            <input type="time" id="ev-start" class="input-control mono" value="07:00" required />
+          </div>
+          <div class="form-field">
+            <label for="ev-end">Giờ kết thúc</label>
+            <input type="time" id="ev-end" class="input-control mono" value="08:40" required />
+          </div>
+          <div class="form-field full">
+            <label for="ev-location">Phòng học / Địa điểm</label>
+            <input type="text" id="ev-location" class="input-control" placeholder="VD: PM 3A, ATCS, Online..." />
+          </div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.2rem;">
+          <button type="submit" class="btn btn-primary">Lưu sự kiện</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: iPad & Laptop Guide -->
+  <div class="modal-backdrop" id="modal-ipad-guide" role="dialog" aria-modal="true" aria-labelledby="modal-ipad-title">
+    <div class="modal-card">
+      <div class="section-header">
+        <h2 class="section-title" id="modal-ipad-title">Ghim MyMedJourn lên iPad &amp; Đồng bộ Laptop</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-ipad-guide" aria-label="Đóng">✕</button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 0.85rem; font-size: 0.9rem; color: var(--text-secondary);">
+        <div>
+          <strong style="color: var(--text-primary);">1. Cài thành ứng dụng toàn màn hình trên iPad:</strong>
+          <p style="margin: 0.3rem 0 0;">Mở đường link web này bằng trình duyệt <strong>Safari</strong> trên iPad → chạm biểu tượng <strong>Chia sẻ (Share)</strong> ở thanh trên cùng → chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong> → bấm <strong>Thêm</strong>. Ứng dụng sẽ có biểu tượng riêng và hoạt động kể cả khi mất mạng ở giảng đường/bệnh viện.</p>
+        </div>
+        <div>
+          <strong style="color: var(--text-primary);">2. Chuyển dữ liệu giữa Laptop và iPad:</strong>
+          <p style="margin: 0.3rem 0 0;">Mọi thay đổi điểm số và lịch thi được lưu tự động ngay trên thiết bị bạn đang mở. Khi muốn đồng bộ sang máy kia, chỉ cần bấm <strong>⬇ Xuất JSON</strong> (gửi qua AirDrop / Drive / Zalo) rồi mở máy kia bấm <strong>⬆ Nhập JSON</strong>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
