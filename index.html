@@ -134,7 +134,7 @@
           <div class="section-header">
             <div>
               <h2 class="section-title">Tiến độ theo 5 khối kiến thức</h2>
-              <p class="section-desc">Xanh ngọc: Đã tích lũy · Vàng cam: Đang học HK2 · Xanh dương: Dự kiến HK1</p>
+              <p class="section-desc">Xanh ngọc: Đã tích lũy · Vàng cam: Đang học HK2 · Xanh dương: Đang học HK1</p>
             </div>
             <span class="pill pill-brand">Mục tiêu tốt nghiệp: 3.20 (Giỏi)</span>
           </div>
@@ -260,7 +260,7 @@
         <div class="section-header">
           <div>
             <h2 class="section-title">Bảng phân bổ mục tiêu điểm Học kỳ 1 (Năm sau)</h2>
-            <p class="section-desc">Khu vực chuẩn bị trước cho Học kỳ 1 năm tới. Bạn có thể tự chọn môn từ Chương trình 203 TC (đổi trạng thái sang "Dự kiến HK1") hoặc gửi danh sách môn sau để nạp sẵn.</p>
+            <p class="section-desc">Khu vực chuẩn bị trước cho Học kỳ 1 năm tới. Bạn có thể tự chọn môn từ Chương trình 203 TC (đổi trạng thái sang "Đang học HK1") hoặc gửi danh sách môn sau để nạp sẵn.</p>
           </div>
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <button type="button" class="btn btn-sm btn-primary" id="btn-hk1-pick-courses">+ Chọn môn từ 203 TC</button>
@@ -292,7 +292,7 @@
           <button type="button" class="filter-pill active" id="curr-filter-all" data-curr-filter="all">Tất cả (203 TC)</button>
           <button type="button" class="filter-pill" id="curr-filter-completed" data-curr-filter="completed">Đã học</button>
           <button type="button" class="filter-pill" id="curr-filter-hk2" data-curr-filter="hk2">Đang học HK2</button>
-          <button type="button" class="filter-pill" id="curr-filter-hk1" data-curr-filter="hk1">Dự kiến HK1</button>
+          <button type="button" class="filter-pill" id="curr-filter-hk1" data-curr-filter="hk1">Đang học HK1</button>
           <button type="button" class="filter-pill" id="curr-filter-remaining" data-curr-filter="remaining">Chưa học</button>
           <button type="button" class="filter-pill" id="curr-filter-heavy" data-curr-filter="heavy">Trọng số lớn (3–4 TC)</button>
         </div>
@@ -300,8 +300,8 @@
           type="search"
           id="input-curr-search"
           class="input-control"
-          placeholder="Tìm tên môn hoặc mã học phần..."
-          style="min-width: 250px;"
+          placeholder="Tìm tên môn hoặc mã HP..."
+          style="min-width: 240px;"
           aria-label="Tìm kiếm môn học"
         />
       </div>
@@ -309,16 +309,19 @@
       <div id="curriculum-blocks-container"></div>
     </section>
 
-    <!-- TAB 4: LỊCH HỌC & LỊCH THI -->
+    <!-- TAB 5: LỊCH HỌC & LỊCH THI -->
     <section id="panel-schedule" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-schedule">
       <div class="surface-card" style="margin-bottom: 1.15rem;">
         <div class="toolbar" style="margin-bottom: 0.75rem;">
-          <div class="filter-pills" role="group" aria-label="Bộ lọc lịch học và lịch thi">
-            <button type="button" class="filter-pill active" id="sched-filter-upcoming-btn" data-sched-filter="upcoming">Sắp tới (Từ hôm nay)</button>
-            <button type="button" class="filter-pill" id="sched-filter-exam-pretest-btn" data-sched-filter="exam_pretest">Chỉ Lịch thi &amp; Pretest</button>
-            <button type="button" class="filter-pill" id="sched-filter-exam-only-btn" data-sched-filter="exam_only">Chỉ Ngày thi chính thức</button>
-            <button type="button" class="filter-pill" id="sched-filter-class-only-btn" data-sched-filter="class_only">Chỉ Lịch học</button>
-            <button type="button" class="filter-pill" id="sched-filter-all-btn" data-sched-filter="all">Tất cả (191)</button>
+          <div class="filter-pills" role="group" aria-label="Bộ lọc loại lịch học và lịch thi">
+            <button type="button" class="filter-pill filter-pill-toggle active" id="sched-toggle-upcoming-btn" aria-pressed="true" title="Bật/tắt chế độ chỉ hiển thị lịch từ hôm nay trở đi (kết hợp được với mọi loại lịch bên cạnh)">
+              <span aria-hidden="true">✓</span> Sắp tới (Từ hôm nay)
+            </button>
+            <span class="filter-divider" aria-hidden="true"></span>
+            <button type="button" class="filter-pill active" id="sched-filter-all-btn" data-sched-filter="all">Tất cả (191)</button>
+            <button type="button" class="filter-pill" id="sched-filter-exam-pretest-btn" data-sched-filter="exam_pretest">Lịch thi &amp; Pretest</button>
+            <button type="button" class="filter-pill" id="sched-filter-exam-only-btn" data-sched-filter="exam_only">Ngày thi chính thức</button>
+            <button type="button" class="filter-pill" id="sched-filter-class-only-btn" data-sched-filter="class_only">Lịch học</button>
           </div>
 
           <button type="button" class="btn btn-primary" id="btn-open-add-event">+ Thêm lịch mới</button>

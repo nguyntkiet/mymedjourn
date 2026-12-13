@@ -653,6 +653,25 @@ body {
   color: #ffffff;
 }
 
+.filter-pill-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.filter-pill-toggle.active {
+  background: var(--blue-accent);
+  border-color: var(--blue-accent);
+  color: #ffffff;
+}
+
+.filter-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--border-strong);
+  margin: 0 0.2rem;
+}
+
 /* Toggle Switch */
 .switch-label {
   display: inline-flex;

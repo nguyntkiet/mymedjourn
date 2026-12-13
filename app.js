@@ -155,7 +155,8 @@
     theme: "light",
     curriculumFilter: "all",
     curriculumSearch: "",
-    scheduleFilter: "upcoming",
+    scheduleUpcomingOnly: true,
+    scheduleFilter: "all",
     scheduleMonth: "all",
     scheduleSearch: "",
     hideMorningClinical: false,
@@ -406,7 +407,7 @@
             <div class="progress-track">
               <div class="progress-fill-done" style="width: ${donePct.toFixed(1)}%" title="Đã học: ${st.completed} TC"></div>
               <div class="progress-fill-hk2" style="width: ${hk2Pct.toFixed(1)}%" title="Đang học HK2: ${st.hk2} TC"></div>
-              <div class="progress-fill-hk1" style="width: ${hk1Pct.toFixed(1)}%" title="Dự kiến HK1: ${st.hk1} TC"></div>
+              <div class="progress-fill-hk1" style="width: ${hk1Pct.toFixed(1)}%" title="Đang học HK1: ${st.hk1} TC"></div>
             </div>
           </div>
         `;
@@ -543,7 +544,7 @@
 
     const tbody = document.getElementById("hk1-table-body");
     if (hk1Courses.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Chưa có môn học nào trong <strong>Học kỳ 1 (Năm sau)</strong>. Khi nào có danh sách môn, bạn có thể gửi để nạp sẵn hoặc tự chuyển trạng thái môn sang <strong>Dự kiến HK1</strong> tại tab <strong>4. Chương trình 203 TC</strong>.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Chưa có môn học nào trong <strong>Học kỳ 1 (Năm sau)</strong>. Khi nào có danh sách môn, bạn có thể gửi để nạp sẵn hoặc tự chuyển trạng thái môn sang <strong>Đang học HK1</strong> tại tab <strong>4. Chương trình 203 TC</strong>.</td></tr>`;
       return;
     }
 
@@ -645,7 +646,7 @@
             const statusOptions = [
               { val: "completed", label: "Đã học" },
               { val: "hk2", label: "Đang học HK2" },
-              { val: "hk1", label: "Dự kiến HK1" },
+              { val: "hk1", label: "Đang học HK1" },
               { val: "remaining", label: "Chưa học" }
             ]
               .map((s) => `<option value="${s.val}" ${c.status === s.val ? "selected" : ""}>${s.label}</option>`)
@@ -712,8 +713,17 @@
       blocksHtml || `<div class="surface-card empty-state">Không tìm thấy học phần nào khớp với bộ lọc hiện tại.</div>`;
   }
 
-  // Render Tab 4: Schedule & Exams
+  // Render Tab 5: Schedule & Exams
   function renderSchedule() {
+    const upcomingBtn = document.getElementById("sched-toggle-upcoming-btn");
+    if (upcomingBtn) {
+      upcomingBtn.classList.toggle("active", state.scheduleUpcomingOnly);
+      upcomingBtn.setAttribute("aria-pressed", state.scheduleUpcomingOnly ? "true" : "false");
+      upcomingBtn.innerHTML = state.scheduleUpcomingOnly
+        ? '<span aria-hidden="true">✓</span> Sắp tới (Từ hôm nay)'
+        : "Sắp tới (Từ hôm nay)";
+    }
+
     document.querySelectorAll("[data-sched-filter]").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-sched-filter") === state.scheduleFilter);
     });
@@ -723,12 +733,16 @@
       hideToggle.checked = state.hideMorningClinical;
     }
 
+    const today = getTodayISO();
+
     const totalBtn = document.getElementById("sched-filter-all-btn");
     if (totalBtn) {
-      totalBtn.textContent = `Tất cả (${state.events.length})`;
+      const baseCount = state.scheduleUpcomingOnly
+        ? state.events.filter((e) => e.date >= today).length
+        : state.events.length;
+      totalBtn.textContent = `Tất cả (${baseCount})`;
     }
 
-    const today = getTodayISO();
     const q = state.scheduleSearch.trim().toLowerCase();
 
     const filtered = state.events
@@ -736,7 +750,7 @@
         if (state.hideMorningClinical && /^THLS Nội\s*[12]$/i.test(ev.title.trim())) {
           return false;
         }
-        if (state.scheduleFilter === "upcoming" && ev.date < today) return false;
+        if (state.scheduleUpcomingOnly && ev.date < today) return false;
         if (state.scheduleFilter === "exam_pretest" && ev.type === "class") return false;
         if (state.scheduleFilter === "exam_only" && ev.type !== "exam") return false;
         if (state.scheduleFilter === "class_only" && ev.type !== "class") return false;
@@ -916,7 +930,7 @@
         state.curriculumFilter = "remaining";
         renderCurriculum();
         switchTab("curriculum");
-        showToast('Đổi cột Trạng thái sang "Dự kiến HK1" để thêm môn vào HK1');
+        showToast('Đổi cột Trạng thái sang "Đang học HK1" để thêm môn vào HK1');
       });
     }
 
@@ -1077,6 +1091,14 @@
     });
 
     // Schedule filters & search
+    const upcomingToggleBtn = document.getElementById("sched-toggle-upcoming-btn");
+    if (upcomingToggleBtn) {
+      upcomingToggleBtn.addEventListener("click", () => {
+        state.scheduleUpcomingOnly = !state.scheduleUpcomingOnly;
+        renderSchedule();
+      });
+    }
+
     document.querySelectorAll("[data-sched-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.scheduleFilter = btn.getAttribute("data-sched-filter");
