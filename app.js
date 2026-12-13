@@ -116,10 +116,10 @@
     };
     return rawCourses.map((c, idx) => {
       const block = catMap[c.block || c.category] || "major";
-      const status = ["completed", "hk2", "remaining"].includes(c.status) ? c.status : "remaining";
+      const status = ["completed", "hk2", "hk1", "remaining"].includes(c.status) ? c.status : "remaining";
       const grade = c.grade || "";
       const hk2Target = c.hk2Target || "";
-      const simGrade = c.simGrade || (status === "hk2" ? hk2Target || "B+" : "");
+      const simGrade = c.simGrade || (status === "hk2" ? hk2Target || "B+" : status === "hk1" ? "B+" : "");
       return {
         id: c.id || `c_${idx + 1}`,
         code: c.code && !String(c.code).startsWith("TC-") ? String(c.code) : "",
@@ -238,6 +238,9 @@
     let hk2Credits = 0;
     let hk2SimPoints = 0;
     let hk2SimCountedCredits = 0;
+    let hk1Credits = 0;
+    let hk1SimPoints = 0;
+    let hk1SimCountedCredits = 0;
     let totalCredits = 0;
 
     const gradeCounts = { "A+": 0, "A": 0, "B+": 0, "B": 0, "C+": 0, "C": 0 };
@@ -246,6 +249,7 @@
       blockStats[k] = {
         completed: 0,
         hk2: 0,
+        hk1: 0,
         total: 0,
         target: window.BLOCK_META[k].targetCredits
       };
@@ -277,6 +281,16 @@
           hk2SimCountedCredits += cr;
           hk2SimPoints += cr * GRADE_POINTS[sg];
         }
+      } else if (c.status === "hk1") {
+        hk1Credits += cr;
+        if (blockStats[c.block]) {
+          blockStats[c.block].hk1 += cr;
+        }
+        const sg = c.simGrade || "B+";
+        if (GRADE_POINTS[sg] !== undefined) {
+          hk1SimCountedCredits += cr;
+          hk1SimPoints += cr * GRADE_POINTS[sg];
+        }
       }
     });
 
@@ -295,6 +309,14 @@
     const afterHk2NeededPts = Math.max(0, targetTotalPoints - postHk2Points);
     const afterHk2ReqGpa = afterHk2Remaining > 0 ? afterHk2NeededPts / afterHk2Remaining : 0;
 
+    const hk1SimGpa = hk1SimCountedCredits > 0 ? hk1SimPoints / hk1SimCountedCredits : 0;
+    const postHk1Credits = completedCredits + hk2SimCountedCredits + hk1SimCountedCredits;
+    const postHk1Points = completedPoints + hk2SimPoints + hk1SimPoints;
+    const postHk1Gpa = postHk1Credits > 0 ? postHk1Points / postHk1Credits : 0;
+    const afterHk1Remaining = Math.max(0, baseTotal - postHk1Credits);
+    const afterHk1NeededPts = Math.max(0, targetTotalPoints - postHk1Points);
+    const afterHk1ReqGpa = afterHk1Remaining > 0 ? afterHk1NeededPts / afterHk1Remaining : 0;
+
     return {
       totalCredits: baseTotal,
       completedCredits,
@@ -302,6 +324,7 @@
       currentGpa,
       remainingCredits,
       hk2Credits,
+      hk1Credits,
       neededPoints,
       requiredRemainingGpa,
       hk2SimPoints,
@@ -310,6 +333,12 @@
       postHk2Gpa,
       afterHk2Remaining,
       afterHk2ReqGpa,
+      hk1SimPoints,
+      hk1SimGpa,
+      postHk1Credits,
+      postHk1Gpa,
+      afterHk1Remaining,
+      afterHk1ReqGpa,
       gradeCounts,
       blockStats
     };
@@ -322,11 +351,15 @@
 
     const pct = ((m.completedCredits / m.totalCredits) * 100).toFixed(1);
     document.getElementById("kpi-progress-tc").textContent = `${m.completedCredits} / ${m.totalCredits}`;
-    document.getElementById("kpi-progress-sub").textContent = `Hoàn thành ${pct}% · Đang học ${m.hk2Credits} TC HK2`;
+    const hk1SubNote = m.hk1Credits > 0 ? ` · ${m.hk1Credits} TC HK1` : "";
+    document.getElementById("kpi-progress-sub").textContent = `Hoàn thành ${pct}% · Đang học ${m.hk2Credits} TC HK2${hk1SubNote}`;
 
-    const afterHk2 = Math.max(0, m.remainingCredits - m.hk2Credits);
+    const pureRemaining = Math.max(0, m.remainingCredits - m.hk2Credits - m.hk1Credits);
     document.getElementById("kpi-remaining-tc").textContent = `${m.remainingCredits} TC`;
-    document.getElementById("kpi-remaining-sub").textContent = `${m.hk2Credits} TC đang học HK2 + ${afterHk2} TC chưa học`;
+    document.getElementById("kpi-remaining-sub").textContent =
+      m.hk1Credits > 0
+        ? `${m.hk2Credits} TC HK2 + ${m.hk1Credits} TC HK1 + ${pureRemaining} TC chưa học`
+        : `${m.hk2Credits} TC đang học HK2 + ${pureRemaining} TC chưa học`;
 
     const reqEl = document.getElementById("kpi-required-gpa");
     const reqSubEl = document.getElementById("kpi-required-sub");
@@ -341,10 +374,14 @@
       reqSubEl.textContent = `Cần thêm ${m.neededPoints.toFixed(1)} điểm trên ${m.remainingCredits} TC còn lại`;
     }
 
-    // Update HK2 tab badge
+    // Update HK2 & HK1 tab badges
     const hk2Badge = document.getElementById("nav-hk2-badge");
     if (hk2Badge) {
       hk2Badge.textContent = `${m.hk2Credits} TC`;
+    }
+    const hk1Badge = document.getElementById("nav-hk1-badge");
+    if (hk1Badge) {
+      hk1Badge.textContent = `${m.hk1Credits} TC`;
     }
 
     // Render 5-block progress bars
@@ -355,16 +392,21 @@
         const st = m.blockStats[key];
         const donePct = Math.min(100, (st.completed / meta.targetCredits) * 100);
         const hk2Pct = Math.min(100 - donePct, (st.hk2 / meta.targetCredits) * 100);
-        const hk2Note = st.hk2 > 0 ? ` (+${st.hk2} TC HK2)` : "";
+        const hk1Pct = Math.min(100 - donePct - hk2Pct, (st.hk1 / meta.targetCredits) * 100);
+        const notes = [];
+        if (st.hk2 > 0) notes.push(`+${st.hk2} TC HK2`);
+        if (st.hk1 > 0) notes.push(`+${st.hk1} TC HK1`);
+        const noteStr = notes.length > 0 ? ` (${notes.join(", ")})` : "";
         return `
           <div class="block-progress-item">
             <div class="block-progress-meta">
               <span class="block-progress-name">${escapeHtml(meta.title)}</span>
-              <span class="block-progress-nums mono">${st.completed} / ${meta.targetCredits} TC${escapeHtml(hk2Note)}</span>
+              <span class="block-progress-nums mono">${st.completed} / ${meta.targetCredits} TC${escapeHtml(noteStr)}</span>
             </div>
             <div class="progress-track">
               <div class="progress-fill-done" style="width: ${donePct.toFixed(1)}%" title="Đã học: ${st.completed} TC"></div>
               <div class="progress-fill-hk2" style="width: ${hk2Pct.toFixed(1)}%" title="Đang học HK2: ${st.hk2} TC"></div>
+              <div class="progress-fill-hk1" style="width: ${hk1Pct.toFixed(1)}%" title="Dự kiến HK1: ${st.hk1} TC"></div>
             </div>
           </div>
         `;
@@ -485,7 +527,64 @@
       .join("");
   }
 
-  // Render Tab 3: 203-Credit Curriculum
+  // Render Tab 3: HK1 Plan (Next Year)
+  function renderHk1(m) {
+    const hk1Courses = state.courses.filter((c) => c.status === "hk1");
+    document.getElementById("hk1-sim-gpa").textContent = m.hk1Credits > 0 ? m.hk1SimGpa.toFixed(2) : "—";
+    document.getElementById("hk1-sim-pts").textContent = `${m.hk1SimPoints.toFixed(1)} điểm hệ số / ${m.hk1Credits} TC`;
+    document.getElementById("hk1-post-gpa").textContent = m.postHk1Gpa.toFixed(2);
+    document.getElementById("hk1-post-sub").textContent =
+      m.hk1Credits > 0
+        ? `Tích lũy dự kiến trên ${m.postHk1Credits} TC (sau HK2 & HK1)`
+        : `Chưa gán học phần nào cho HK1 · Dự phóng hiện tại trên ${m.postHk1Credits} TC`;
+    document.getElementById("hk1-next-req").textContent =
+      m.afterHk1Remaining > 0 ? Math.max(0, m.afterHk1ReqGpa).toFixed(2) : "Hoàn tất";
+    document.getElementById("hk1-next-sub").textContent = `Cần đạt trên ${m.afterHk1Remaining} TC còn lại sau HK1`;
+
+    const tbody = document.getElementById("hk1-table-body");
+    if (hk1Courses.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Chưa có môn học nào trong <strong>Học kỳ 1 (Năm sau)</strong>. Khi nào có danh sách môn, bạn có thể gửi để nạp sẵn hoặc tự chuyển trạng thái môn sang <strong>Dự kiến HK1</strong> tại tab <strong>4. Chương trình 203 TC</strong>.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = hk1Courses
+      .map((c, idx) => {
+        const sg = c.simGrade || "B+";
+        const pt = GRADE_POINTS[sg] !== undefined ? (GRADE_POINTS[sg] * c.credits).toFixed(1) : "—";
+        const isHeavy = c.credits >= 3;
+        const optionsHtml = GRADE_ORDER.map(
+          (g) => `<option value="${g}" ${sg === g ? "selected" : ""}>${g} (${GRADE_POINTS[g].toFixed(1)})</option>`
+        ).join("");
+        return `
+          <tr>
+            <td class="mono" style="color: var(--text-muted)">${idx + 1}</td>
+            <td class="mono" style="font-size: 0.82rem; color: var(--text-secondary)">${escapeHtml(c.code || "—")}</td>
+            <td class="course-name-cell">
+              ${escapeHtml(c.name)}
+              ${isHeavy ? `<span class="weight-tag">Trọng số ${c.credits} TC</span>` : ""}
+            </td>
+            <td class="mono"><strong>${c.credits}</strong> TC</td>
+            <td>
+              <select class="select-control grade-select mono" data-action="hk1-sim-grade" data-id="${escapeHtml(c.id)}" aria-label="Điểm dự kiến ${escapeHtml(c.name)}">
+                ${optionsHtml}
+              </select>
+            </td>
+            <td>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; flex-wrap: wrap;">
+                <span class="mono" style="font-weight: 700; color: var(--brand-primary)">${pt} đ</span>
+                <div style="display: flex; gap: 0.35rem;">
+                  <button type="button" class="btn btn-sm" data-action="hk1-commit" data-id="${escapeHtml(c.id)}" title="Chốt điểm này thành môn Đã học">Chốt điểm</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="hk1-remove" data-id="${escapeHtml(c.id)}" title="Chuyển lại về Chưa học" aria-label="Bỏ ${escapeHtml(c.name)} khỏi HK1">✕</button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  // Render Tab 4: 203-Credit Curriculum
   function renderCurriculum() {
     // Update filter buttons active state
     document.querySelectorAll("[data-curr-filter]").forEach((btn) => {
@@ -506,6 +605,7 @@
         const filtered = allBlockCourses.filter((c) => {
           if (state.curriculumFilter === "completed" && c.status !== "completed") return false;
           if (state.curriculumFilter === "hk2" && c.status !== "hk2") return false;
+          if (state.curriculumFilter === "hk1" && c.status !== "hk1") return false;
           if (state.curriculumFilter === "remaining" && c.status !== "remaining") return false;
           if (state.curriculumFilter === "heavy" && Number(c.credits) < 3) return false;
           if (q) {
@@ -545,12 +645,18 @@
             const statusOptions = [
               { val: "completed", label: "Đã học" },
               { val: "hk2", label: "Đang học HK2" },
+              { val: "hk1", label: "Dự kiến HK1" },
               { val: "remaining", label: "Chưa học" }
             ]
               .map((s) => `<option value="${s.val}" ${c.status === s.val ? "selected" : ""}>${s.label}</option>`)
               .join("");
 
-            const activeGrade = c.status === "completed" ? c.grade : c.status === "hk2" ? c.simGrade || "" : c.grade || "";
+            const activeGrade =
+              c.status === "completed"
+                ? c.grade
+                : c.status === "hk2" || c.status === "hk1"
+                ? c.simGrade || ""
+                : c.grade || "";
             const gradeOptions =
               `<option value="" ${!activeGrade ? "selected" : ""}>—</option>` +
               GRADE_ORDER.map(
@@ -721,6 +827,7 @@
     const metrics = computeMetrics();
     renderOverview(metrics);
     renderHk2(metrics);
+    renderHk1(metrics);
     renderCurriculum();
     renderSchedule();
   }
@@ -803,6 +910,16 @@
       jumpSchedBtn.addEventListener("click", () => switchTab("schedule"));
     }
 
+    const hk1PickBtn = document.getElementById("btn-hk1-pick-courses");
+    if (hk1PickBtn) {
+      hk1PickBtn.addEventListener("click", () => {
+        state.curriculumFilter = "remaining";
+        renderCurriculum();
+        switchTab("curriculum");
+        showToast('Đổi cột Trạng thái sang "Dự kiến HK1" để thêm môn vào HK1');
+      });
+    }
+
     // Theme toggle
     document.getElementById("btn-theme-toggle").addEventListener("click", () => {
       state.theme = state.theme === "dark" ? "light" : "dark";
@@ -869,7 +986,7 @@
       const course = state.courses.find((c) => c.id === id);
       if (!course) return;
 
-      if (action === "hk2-sim-grade") {
+      if (action === "hk2-sim-grade" || action === "hk1-sim-grade") {
         course.simGrade = target.value;
         saveState();
         renderAll();
@@ -877,7 +994,7 @@
         course.status = target.value;
         if (course.status === "completed" && !course.grade) {
           course.grade = course.simGrade || course.hk2Target || "B";
-        } else if (course.status === "hk2" && !course.simGrade) {
+        } else if ((course.status === "hk2" || course.status === "hk1") && !course.simGrade) {
           course.simGrade = course.grade || course.hk2Target || "B+";
         }
         saveState();
@@ -885,7 +1002,7 @@
         showToast(`Đã cập nhật trạng thái: ${course.name}`);
       } else if (action === "change-grade") {
         const val = target.value;
-        if (course.status === "hk2") {
+        if (course.status === "hk2" || course.status === "hk1") {
           course.simGrade = val;
         } else {
           course.grade = val;
@@ -917,7 +1034,7 @@
       const action = btn.getAttribute("data-action");
       const id = btn.getAttribute("data-id");
 
-      if (action === "hk2-commit") {
+      if (action === "hk2-commit" || action === "hk1-commit") {
         const course = state.courses.find((c) => c.id === id);
         if (course) {
           course.grade = course.simGrade || course.hk2Target || "B+";
@@ -925,6 +1042,14 @@
           saveState();
           renderAll();
           showToast(`Đã chốt điểm ${course.grade} cho môn ${course.name}`);
+        }
+      } else if (action === "hk1-remove") {
+        const course = state.courses.find((c) => c.id === id);
+        if (course) {
+          course.status = "remaining";
+          saveState();
+          renderAll();
+          showToast(`Đã chuyển ${course.name} về Chưa học`);
         }
       } else if (action === "delete-event") {
         const idx = state.events.findIndex((ev) => ev.id === id);

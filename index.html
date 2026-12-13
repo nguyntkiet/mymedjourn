@@ -63,7 +63,7 @@
       </div>
     </div>
 
-    <!-- 4 Main Navigation Tabs -->
+    <!-- 5 Main Navigation Tabs -->
     <div class="nav-bar-wrap">
       <nav class="tab-nav" role="tablist" aria-label="Điều hướng phân hệ MyMedJourn">
         <button type="button" role="tab" aria-selected="true" class="tab-btn active" id="tab-btn-overview" data-tab="overview">
@@ -73,11 +73,15 @@
           <span>2. Kế hoạch HK2</span>
           <span class="tab-badge mono" id="nav-hk2-badge">18 TC</span>
         </button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-hk1" data-tab="hk1">
+          <span>3. Kế hoạch HK1</span>
+          <span class="tab-badge tab-badge-blue mono" id="nav-hk1-badge">0 TC</span>
+        </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-curriculum" data-tab="curriculum">
-          <span>3. Chương trình 203 TC</span>
+          <span>4. Chương trình 203 TC</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-schedule" data-tab="schedule">
-          <span>4. Lịch học &amp; Lịch thi</span>
+          <span>5. Lịch học &amp; Lịch thi</span>
         </button>
       </nav>
     </div>
@@ -130,7 +134,7 @@
           <div class="section-header">
             <div>
               <h2 class="section-title">Tiến độ theo 5 khối kiến thức</h2>
-              <p class="section-desc">Xanh ngọc: Đã tích lũy · Vàng cam: Đang học HK2</p>
+              <p class="section-desc">Xanh ngọc: Đã tích lũy · Vàng cam: Đang học HK2 · Xanh dương: Dự kiến HK1</p>
             </div>
             <span class="pill pill-brand">Mục tiêu tốt nghiệp: 3.20 (Giỏi)</span>
           </div>
@@ -221,13 +225,74 @@
       </section>
     </section>
 
-    <!-- TAB 3: CHƯƠNG TRÌNH 203 TC -->
+    <!-- TAB 3: KẾ HOẠCH HK1 (NĂM SAU) -->
+    <section id="panel-hk1" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-hk1">
+      <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>GPA Dự Kiến HK1</span>
+            <span class="pill pill-blue">Kế hoạch năm sau</span>
+          </div>
+          <div class="kpi-value brand mono" id="hk1-sim-gpa">—</div>
+          <div class="kpi-sub mono" id="hk1-sim-pts">0.0 điểm hệ số / 0 TC</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>GPA Tích Lũy Dự Kiến (Sau HK1)</span>
+            <span class="pill pill-brand">Dự phóng</span>
+          </div>
+          <div class="kpi-value mono" id="hk1-post-gpa">3.06</div>
+          <div class="kpi-sub" id="hk1-post-sub">Chưa gán học phần nào cho HK1</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>GPA Cần Đạt Sau HK1 (Để đạt 3.20)</span>
+            <span class="pill pill-amber">Áp lực còn lại</span>
+          </div>
+          <div class="kpi-value amber mono" id="hk1-next-req">3.35</div>
+          <div class="kpi-sub" id="hk1-next-sub">Cần đạt trên 98 TC còn lại</div>
+        </article>
+      </div>
+
+      <section class="surface-card">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Bảng phân bổ mục tiêu điểm Học kỳ 1 (Năm sau)</h2>
+            <p class="section-desc">Khu vực chuẩn bị trước cho Học kỳ 1 năm tới. Bạn có thể tự chọn môn từ Chương trình 203 TC (đổi trạng thái sang "Dự kiến HK1") hoặc gửi danh sách môn sau để nạp sẵn.</p>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-hk1-pick-courses">+ Chọn môn từ 203 TC</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="course-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Mã HP</th>
+                <th>Học phần HK1</th>
+                <th>Số TC</th>
+                <th>Điểm mục tiêu / dự kiến</th>
+                <th>Điểm hệ số &amp; Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="hk1-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB 4: CHƯƠNG TRÌNH 203 TC -->
     <section id="panel-curriculum" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-curriculum">
       <div class="toolbar">
         <div class="filter-pills" role="group" aria-label="Bộ lọc học phần">
           <button type="button" class="filter-pill active" id="curr-filter-all" data-curr-filter="all">Tất cả (203 TC)</button>
           <button type="button" class="filter-pill" id="curr-filter-completed" data-curr-filter="completed">Đã học</button>
           <button type="button" class="filter-pill" id="curr-filter-hk2" data-curr-filter="hk2">Đang học HK2</button>
+          <button type="button" class="filter-pill" id="curr-filter-hk1" data-curr-filter="hk1">Dự kiến HK1</button>
           <button type="button" class="filter-pill" id="curr-filter-remaining" data-curr-filter="remaining">Chưa học</button>
           <button type="button" class="filter-pill" id="curr-filter-heavy" data-curr-filter="heavy">Trọng số lớn (3–4 TC)</button>
         </div>

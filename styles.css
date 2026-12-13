@@ -235,6 +235,11 @@ body {
   color: var(--brand-text);
 }
 
+.tab-badge-blue {
+  background: var(--blue-soft);
+  color: var(--blue-text);
+}
+
 /* Buttons & Inputs */
 .btn {
   appearance: none;
@@ -508,6 +513,12 @@ body {
 
 .progress-fill-hk2 {
   background: var(--amber-accent);
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.progress-fill-hk1 {
+  background: var(--blue-accent);
   height: 100%;
   transition: width 0.35s ease;
 }
