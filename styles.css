@@ -404,6 +404,7 @@ body {
   font-size: 0.74rem;
   font-weight: 700;
   line-height: 1.3;
+  white-space: nowrap;
 }
 
 .pill-brand {
