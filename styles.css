@@ -1732,17 +1732,15 @@ body {
    V3 Additions: Responsive Short Tab Labels, Today Dashboard & Event Type
    ========================================================================== */
 
-.tab-label-short {
+.tab-label-full {
   display: none;
 }
 
+.tab-label-short {
+  display: inline;
+}
+
 @media (max-width: 960px) {
-  .tab-label-full {
-    display: none;
-  }
-  .tab-label-short {
-    display: inline;
-  }
   .tab-btn {
     padding: 0.48rem 0.56rem;
     font-size: 0.8rem;
