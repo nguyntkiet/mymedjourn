@@ -201,7 +201,7 @@
       end: ev.end || "08:30",
       title: ev.title || "Sự kiện học tập",
       location: ev.location || "",
-      type: ["exam", "pretest", "class"].includes(ev.type) ? ev.type : "class"
+      type: ["exam", "pretest", "class", "event"].includes(ev.type) ? ev.type : "class"
     }));
   }
 
@@ -228,6 +228,8 @@
     activeTab: "overview",
     theme: "dark",
     updatedAt: null,
+    todaySchedExpanded: false,
+    todayTodosExpanded: false,
     curriculumFilter: "all",
     curriculumSearch: "",
     // Tasks (Tab 4)
@@ -761,35 +763,129 @@
       })
       .join("");
 
-    // Grade Distribution Chart
-    const gradeChartEl = document.getElementById("overview-grade-chart");
-    const gradeColors = {
-      "A+": "hsl(162, 78%, 34%)",
-      "A": "hsl(162, 68%, 42%)",
-      "B+": "hsl(188, 72%, 38%)",
-      "B": "hsl(208, 74%, 48%)",
-      "C+": "hsl(36, 86%, 48%)",
-      "C": "hsl(24, 82%, 52%)"
-    };
-    const maxTc = Math.max(10, ...Object.values(m.gradeCounts));
-    gradeChartEl.innerHTML = Object.keys(m.gradeCounts)
-      .map((g) => {
-        const tc = m.gradeCounts[g];
-        const hPct = tc === 0 ? 4 : Math.max(10, Math.round((tc / maxTc) * 100));
-        return `
-          <div class="grade-bar-col">
-            <span class="grade-bar-tc mono">${tc} TC</span>
-            <div class="grade-bar-track">
-              <div class="grade-bar-fill" style="height: ${hPct}%; background: ${gradeColors[g]}; opacity: ${tc === 0 ? 0.25 : 1}"></div>
-            </div>
-            <span class="grade-bar-label mono">${g}</span>
-          </div>
-        `;
+    // Today's Dashboard ("Hôm nay cần làm gì"): Today's Schedule + 3-Day Due Todolist
+    const today = getTodayISO();
+    const todayDescEl = document.getElementById("overview-today-date-desc");
+    if (todayDescEl) {
+      todayDescEl.textContent = `${formatDateVN(today)} · Lịch trong ngày & Todolist hạn ≤ 3 ngày`;
+    }
+
+    const todayEvents = state.events
+      .filter((ev) => ev.date === today)
+      .sort((a, b) => (a.start || "").localeCompare(b.start || ""));
+
+    const dueTodos = state.todos
+      .filter((t) => {
+        if (t.done || !t.dueDate) return false;
+        const diff = daysBetween(today, t.dueDate);
+        return diff <= 3;
       })
-      .join("");
+      .sort((a, b) => {
+        const dCmp = a.dueDate.localeCompare(b.dueDate);
+        if (dCmp !== 0) return dCmp;
+        const pRank = { high: 0, medium: 1, low: 2 };
+        return (pRank[a.priority] ?? 1) - (pRank[b.priority] ?? 1);
+      });
+
+    const summaryPill = document.getElementById("overview-today-summary-pill");
+    if (summaryPill) {
+      summaryPill.textContent = `${todayEvents.length} lịch · ${dueTodos.length} việc`;
+    }
+
+    const TODAY_LIMIT = 5;
+    const todaySchedEl = document.getElementById("overview-today-schedule");
+    if (todaySchedEl) {
+      if (todayEvents.length === 0) {
+        todaySchedEl.innerHTML = `<div class="today-dash-empty">Hôm nay không có lịch học hay sự kiện nào.</div>`;
+      } else {
+        const visibleEvs = state.todaySchedExpanded ? todayEvents : todayEvents.slice(0, TODAY_LIMIT);
+        const typeMap = {
+          exam: { label: "Thi", cls: "pill-rose" },
+          pretest: { label: "Pretest", cls: "pill-amber" },
+          event: { label: "Event", cls: "pill-purple" },
+          class: { label: "Học", cls: "pill-blue" }
+        };
+        let schedHtml = visibleEvs
+          .map((ev) => {
+            const tm = typeMap[ev.type] || typeMap.class;
+            return `
+              <div class="today-dash-item">
+                <div class="today-dash-item-body">
+                  <div class="today-dash-item-title">${escapeHtml(ev.title)}</div>
+                  <div class="today-dash-item-meta">
+                    <span class="pill ${tm.cls}">${tm.label}</span>
+                    <span class="mono">${escapeHtml(ev.start)}–${escapeHtml(ev.end)}</span>
+                    ${ev.location ? `<span>📍 ${escapeHtml(ev.location)}</span>` : ""}
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        if (todayEvents.length > TODAY_LIMIT) {
+          const extra = todayEvents.length - TODAY_LIMIT;
+          schedHtml += `
+            <button type="button" class="btn btn-ghost btn-sm today-dash-toggle" data-action="toggle-today-sched">
+              ${state.todaySchedExpanded ? "Thu gọn ▴" : `Xem thêm ${extra} lịch nữa ▾`}
+            </button>
+          `;
+        }
+        todaySchedEl.innerHTML = schedHtml;
+      }
+    }
+
+    const dueTodosEl = document.getElementById("overview-due-todos");
+    if (dueTodosEl) {
+      if (dueTodos.length === 0) {
+        dueTodosEl.innerHTML = `<div class="today-dash-empty">Không có đầu việc nào đến hạn trong 3 ngày tới.</div>`;
+      } else {
+        const visibleTodos = state.todayTodosExpanded ? dueTodos : dueTodos.slice(0, TODAY_LIMIT);
+        let todoHtml = visibleTodos
+          .map((t) => {
+            const subj = getSubjectInfo(t.courseId);
+            const diff = daysBetween(today, t.dueDate);
+            const duePill =
+              diff < 0
+                ? `<span class="pill pill-rose mono">Quá hạn ${Math.abs(diff)}n</span>`
+                : diff === 0
+                ? `<span class="pill pill-rose mono">Hôm nay</span>`
+                : `<span class="pill pill-amber mono">Còn ${diff}n (${formatDayMonthVN(t.dueDate)})</span>`;
+            return `
+              <div class="today-dash-item">
+                <input
+                  type="checkbox"
+                  class="task-checkbox"
+                  style="width: 17px; height: 17px; margin-top: 0.12rem;"
+                  data-action="toggle-task"
+                  data-id="${escapeHtml(t.id)}"
+                  aria-label="Hoàn thành: ${escapeHtml(t.title)}"
+                />
+                <div class="today-dash-item-body">
+                  <div class="today-dash-item-title">${escapeHtml(t.title)}</div>
+                  <div class="today-dash-item-meta">
+                    ${duePill}
+                    <span>${escapeHtml(subj.name)}</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        if (dueTodos.length > TODAY_LIMIT) {
+          const extra = dueTodos.length - TODAY_LIMIT;
+          todoHtml += `
+            <button type="button" class="btn btn-ghost btn-sm today-dash-toggle" data-action="toggle-today-todos">
+              ${state.todayTodosExpanded ? "Thu gọn ▴" : `Xem thêm ${extra} việc nữa ▾`}
+            </button>
+          `;
+        }
+        dueTodosEl.innerHTML = todoHtml;
+      }
+    }
 
     // Top 3 Upcoming Exams / Pretests
-    const today = getTodayISO();
     const upcomingExams = state.events
       .filter((e) => (e.type === "exam" || e.type === "pretest") && e.date >= today)
       .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
@@ -1363,9 +1459,10 @@
           return false;
         }
         if (!ignoreUpcomingAndMonth && state.scheduleUpcomingOnly && ev.date < today) return false;
-        if (state.scheduleFilter === "exam_pretest" && ev.type === "class") return false;
+        if (state.scheduleFilter === "exam_pretest" && ev.type !== "exam" && ev.type !== "pretest") return false;
         if (state.scheduleFilter === "exam_only" && ev.type !== "exam") return false;
         if (state.scheduleFilter === "class_only" && ev.type !== "class") return false;
+        if (state.scheduleFilter === "event_only" && ev.type !== "event") return false;
 
         if (!ignoreUpcomingAndMonth && state.scheduleMonth !== "all" && !ev.date.startsWith(state.scheduleMonth)) {
           return false;
@@ -1385,6 +1482,8 @@
         ? `<span class="pill pill-rose">Thi chính thức</span>`
         : ev.type === "pretest"
         ? `<span class="pill pill-amber">Pretest</span>`
+        : ev.type === "event"
+        ? `<span class="pill pill-purple">Event</span>`
         : `<span class="pill pill-blue">Lịch học</span>`;
 
     return `
@@ -1549,6 +1648,7 @@
         const dayEvs = eventsByDate.get(iso) || [];
         const exCount = dayEvs.filter((e) => e.type === "exam").length;
         const preCount = dayEvs.filter((e) => e.type === "pretest").length;
+        const evOnlyCount = dayEvs.filter((e) => e.type === "event").length;
         const clsCount = dayEvs.filter((e) => e.type === "class").length;
 
         wkExams += exCount;
@@ -1561,14 +1661,15 @@
         const badges = [];
         if (exCount > 0) badges.push(`<span class="cal-mini-pill cal-mini-exam mono">${exCount} Thi</span>`);
         if (preCount > 0) badges.push(`<span class="cal-mini-pill cal-mini-pretest mono">${preCount} Pre</span>`);
-        if (exCount === 0 && preCount === 0 && clsCount > 0) {
+        if (evOnlyCount > 0) badges.push(`<span class="cal-mini-pill cal-mini-event mono">${evOnlyCount} Ev</span>`);
+        if (exCount === 0 && preCount === 0 && evOnlyCount === 0 && clsCount > 0) {
           badges.push(`<span class="cal-mini-pill cal-mini-class mono">${clsCount}</span>`);
         }
 
-        // Prioritize showing exams/pretests first in cell preview
+        // Prioritize showing exams/pretests/events first in cell preview
         const sortedPreview = [...dayEvs].sort((a, b) => {
-          const rank = { exam: 0, pretest: 1, class: 2 };
-          return rank[a.type] - rank[b.type];
+          const rank = { exam: 0, pretest: 1, event: 2, class: 3 };
+          return (rank[a.type] ?? 3) - (rank[b.type] ?? 3);
         });
         const previewLines = sortedPreview
           .slice(0, 2)
@@ -2178,9 +2279,14 @@
 
   function openAddEventModal(prefillDate) {
     const eventModal = document.getElementById("modal-add-event");
-    document.getElementById("ev-edit-id").value = "";
+    const editIdEl = document.getElementById("ev-edit-id");
+    editIdEl.value = "";
+    delete editIdEl.dataset.origTitle;
+    delete editIdEl.dataset.origDate;
     document.getElementById("modal-add-event-title").textContent = "Thêm Lịch học / Lịch thi mới";
     document.getElementById("btn-save-event").textContent = "Lưu sự kiện";
+    document.getElementById("ev-batch-apply-row").style.display = "none";
+    document.getElementById("ev-batch-apply").checked = false;
     document.getElementById("form-add-event").reset();
     document.getElementById("ev-date").value = prefillDate || getTodayISO();
     document.getElementById("ev-start").value = "07:00";
@@ -2193,7 +2299,10 @@
     const ev = state.events.find((item) => item.id === eventId);
     if (!ev) return;
     const eventModal = document.getElementById("modal-add-event");
-    document.getElementById("ev-edit-id").value = ev.id;
+    const editIdEl = document.getElementById("ev-edit-id");
+    editIdEl.value = ev.id;
+    editIdEl.dataset.origTitle = ev.title || "";
+    editIdEl.dataset.origDate = ev.date || "";
     document.getElementById("modal-add-event-title").textContent = "Chỉnh sửa Lịch học / Lịch thi";
     document.getElementById("btn-save-event").textContent = "Lưu thay đổi";
     document.getElementById("ev-title").value = ev.title || "";
@@ -2202,6 +2311,8 @@
     document.getElementById("ev-start").value = ev.start || "07:00";
     document.getElementById("ev-end").value = ev.end || "08:40";
     document.getElementById("ev-location").value = ev.location || "";
+    document.getElementById("ev-batch-apply").checked = false;
+    document.getElementById("ev-batch-apply-row").style.display = "block";
     eventModal.classList.add("open");
   }
 
@@ -2228,6 +2339,16 @@
     const jumpSchedBtn = document.getElementById("btn-jump-schedule");
     if (jumpSchedBtn) {
       jumpSchedBtn.addEventListener("click", () => switchTab("schedule"));
+    }
+
+    const todayJumpSched = document.getElementById("btn-today-jump-sched");
+    if (todayJumpSched) {
+      todayJumpSched.addEventListener("click", () => switchTab("schedule"));
+    }
+
+    const todayJumpTasks = document.getElementById("btn-today-jump-tasks");
+    if (todayJumpTasks) {
+      todayJumpTasks.addEventListener("click", () => switchTab("tasks"));
     }
 
     const hk1PickBtn = document.getElementById("btn-hk1-pick-courses");
@@ -2389,6 +2510,7 @@
       saveState();
       document.getElementById("task-title-input").value = "";
       renderTasks();
+      renderOverview(computeMetrics());
       const subj = getSubjectInfo(courseId);
       showToast(`Đã thêm đầu việc vào môn ${subj.name}`);
     });
@@ -2423,7 +2545,7 @@
         if (todo) {
           todo.done = target.checked;
           saveState();
-          renderTasks();
+          renderAll();
         }
         return;
       }
@@ -2534,6 +2656,12 @@
           renderAll();
           showToast(`Đã xóa sự kiện: ${title}`);
         }
+      } else if (action === "toggle-today-sched") {
+        state.todaySchedExpanded = !state.todaySchedExpanded;
+        renderOverview(computeMetrics());
+      } else if (action === "toggle-today-todos") {
+        state.todayTodosExpanded = !state.todayTodosExpanded;
+        renderOverview(computeMetrics());
       } else if (action === "edit-task") {
         openEditTaskModal(id);
       } else if (action === "delete-task") {
@@ -2542,6 +2670,7 @@
           state.todos.splice(idx, 1);
           saveState();
           renderTasks();
+          renderOverview(computeMetrics());
           showToast("Đã xóa đầu việc.");
         }
       } else if (action === "quick-add-for-course") {
@@ -2556,6 +2685,7 @@
         state.todos = state.todos.filter((t) => !(t.courseId === id && t.done));
         saveState();
         renderTasks();
+        renderOverview(computeMetrics());
         showToast("Đã dọn các đầu việc đã hoàn thành.");
       } else if (action === "select-cal-day") {
         const dateISO = btn.getAttribute("data-date");
@@ -2697,6 +2827,11 @@
       if (!title || !date) return;
 
       if (editId) {
+        const editIdEl = document.getElementById("ev-edit-id");
+        const origTitle = (editIdEl.dataset.origTitle || title).trim().toLowerCase();
+        const origDate = editIdEl.dataset.origDate || date;
+        const batchApply = document.getElementById("ev-batch-apply").checked;
+
         const existing = state.events.find((ev) => ev.id === editId);
         if (existing) {
           existing.title = title;
@@ -2706,11 +2841,34 @@
           existing.location = location;
           existing.type = type;
         }
+
+        let batchCount = 0;
+        if (batchApply && origTitle) {
+          state.events.forEach((ev) => {
+            if (
+              ev.id !== editId &&
+              ev.title.trim().toLowerCase() === origTitle &&
+              ev.date >= origDate
+            ) {
+              ev.title = title;
+              ev.start = start;
+              ev.end = end;
+              ev.location = location;
+              ev.type = type;
+              batchCount++;
+            }
+          });
+        }
+
         saveState();
         eventModal.classList.remove("open");
         e.target.reset();
         renderAll();
-        showToast(`Đã cập nhật lịch: ${title}`);
+        showToast(
+          batchCount > 0
+            ? `Đã cập nhật ${batchCount + 1} buổi "${title}" từ ${formatShortDateVN(origDate)} trở đi`
+            : `Đã cập nhật lịch: ${title}`
+        );
       } else {
         state.events.push({
           id: `ev_user_${Date.now()}`,
@@ -2752,6 +2910,7 @@
         saveState();
         editTaskModal.classList.remove("open");
         renderTasks();
+        renderOverview(computeMetrics());
         showToast("Đã cập nhật đầu việc & hạn hoàn thành.");
       }
     });

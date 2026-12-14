@@ -59,28 +59,35 @@
     <div class="nav-bar-wrap">
       <nav class="tab-nav" role="tablist" aria-label="Điều hướng phân hệ MyMedJourn">
         <button type="button" role="tab" aria-selected="true" class="tab-btn active" id="tab-btn-overview" data-tab="overview">
-          <span>1. Tổng quan</span>
+          <span class="tab-label-full">1. Tổng quan</span>
+          <span class="tab-label-short">Tổng quan</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-hk2" data-tab="hk2">
-          <span>2. Kế hoạch HK2</span>
+          <span class="tab-label-full">2. Kế hoạch HK2</span>
+          <span class="tab-label-short">HK2</span>
           <span class="tab-badge mono" id="nav-hk2-badge">18 TC</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-hk1" data-tab="hk1">
-          <span>3. Kế hoạch HK1</span>
+          <span class="tab-label-full">3. Kế hoạch HK1</span>
+          <span class="tab-label-short">HK1</span>
           <span class="tab-badge tab-badge-blue mono" id="nav-hk1-badge">0 TC</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-tasks" data-tab="tasks">
-          <span>4. Todolist</span>
+          <span class="tab-label-full">4. Todolist</span>
+          <span class="tab-label-short">Todolist</span>
           <span class="tab-badge tab-badge-amber mono" id="nav-tasks-badge">0</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-schedule" data-tab="schedule">
-          <span>5. Lịch học &amp; Lịch thi</span>
+          <span class="tab-label-full">5. Lịch học &amp; Lịch thi</span>
+          <span class="tab-label-short">Lịch</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-curriculum" data-tab="curriculum">
-          <span>6. Chương trình học</span>
+          <span class="tab-label-full">6. Chương trình học</span>
+          <span class="tab-label-short">Chương trình</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-medref" data-tab="medref">
-          <span>7. Tra cứu Y khoa</span>
+          <span class="tab-label-full">7. Tra cứu Y khoa</span>
+          <span class="tab-label-short">Tra cứu</span>
         </button>
       </nav>
     </div>
@@ -140,14 +147,32 @@
           <div class="block-progress-list" id="overview-blocks"></div>
         </section>
 
-        <section class="surface-card">
-          <div class="section-header">
+        <section class="surface-card today-dashboard-card">
+          <div class="section-header" style="margin-bottom: 0.75rem;">
             <div>
-              <h2 class="section-title">Phân bố điểm chữ (Tín chỉ)</h2>
-              <p class="section-desc">Thống kê trên các học phần chuyên môn đã có điểm</p>
+              <h2 class="section-title">Hôm nay cần làm gì</h2>
+              <p class="section-desc" id="overview-today-date-desc">Lịch trong ngày &amp; Todolist hạn trong 3 ngày tới</p>
+            </div>
+            <span class="pill pill-blue mono" id="overview-today-summary-pill">0 lịch · 0 việc</span>
+          </div>
+
+          <div class="today-dash-grid">
+            <div class="today-dash-box">
+              <div class="today-dash-head">
+                <span class="today-dash-title">📅 Lịch hôm nay</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-today-jump-sched">Mở Lịch →</button>
+              </div>
+              <div id="overview-today-schedule" class="today-dash-list"></div>
+            </div>
+
+            <div class="today-dash-box">
+              <div class="today-dash-head">
+                <span class="today-dash-title">✅ Todolist (3 ngày tới)</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-today-jump-tasks">Mở Todolist →</button>
+              </div>
+              <div id="overview-due-todos" class="today-dash-list"></div>
             </div>
           </div>
-          <div class="grade-chart" id="overview-grade-chart"></div>
         </section>
       </div>
 
@@ -453,6 +478,7 @@
             <button type="button" class="filter-pill" id="sched-filter-exam-pretest-btn" data-sched-filter="exam_pretest">Thi &amp; Pretest</button>
             <button type="button" class="filter-pill" id="sched-filter-exam-only-btn" data-sched-filter="exam_only">Thi chính thức</button>
             <button type="button" class="filter-pill" id="sched-filter-class-only-btn" data-sched-filter="class_only">Lịch học</button>
+            <button type="button" class="filter-pill" id="sched-filter-event-only-btn" data-sched-filter="event_only">Event</button>
           </div>
 
           <button type="button" class="btn btn-primary" id="btn-open-add-event">+ Thêm lịch mới</button>
@@ -928,6 +954,7 @@
               <option value="exam">Thi chính thức</option>
               <option value="pretest">Pretest</option>
               <option value="class">Lịch học</option>
+              <option value="event">Event (CLB / Sự kiện)</option>
             </select>
           </div>
           <div class="form-field">
@@ -941,6 +968,12 @@
           <div class="form-field full">
             <label for="ev-location">Phòng học / Địa điểm</label>
             <input type="text" id="ev-location" class="input-control" placeholder="VD: PM 3A, ATCS, Online..." />
+          </div>
+          <div class="form-field full" id="ev-batch-apply-row" style="display: none;">
+            <label class="switch-label" for="ev-batch-apply" style="width: 100%;">
+              <input type="checkbox" id="ev-batch-apply" class="switch-input" />
+              <span>Áp dụng giờ, địa điểm &amp; phân loại mới cho tất cả buổi trùng tên từ ngày này trở đi</span>
+            </label>
           </div>
         </div>
         <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.2rem;">
