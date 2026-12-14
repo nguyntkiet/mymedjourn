@@ -2943,11 +2943,34 @@
     });
   }
 
-  // Register Service Worker for offline iPad & Laptop PWA support
+  // Register Service Worker for offline iPad & Laptop PWA support + auto-update
   function registerPWA() {
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloading = false;
+
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (hadController && !reloading) {
+          reloading = true;
+          window.location.reload();
+        }
+      });
+
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
+        navigator.serviceWorker
+          .register("./sw.js", { updateViaCache: "none" })
+          .then((reg) => {
+            reg.update().catch(() => {});
+            document.addEventListener("visibilitychange", () => {
+              if (document.visibilityState === "visible" && navigator.onLine) {
+                reg.update().catch(() => {});
+              }
+            });
+            window.addEventListener("online", () => {
+              reg.update().catch(() => {});
+            });
+          })
+          .catch(() => {});
       });
     }
   }
