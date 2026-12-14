@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="vi" data-theme="light">
+<html lang="vi" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>MyMedJourn — Quản lý 203 Tín chỉ, Lịch học &amp; Tra cứu Y khoa</title>
-  <meta name="description" content="Ứng dụng theo dõi tiến độ 203 tín chỉ Bác sĩ Y khoa, mục tiêu GPA 3.20 (Giỏi), đầu việc theo môn học, lịch học - lịch thi lưới Tuần/Tháng và tra cứu công thức xét nghiệm Y khoa offline." />
+  <meta name="description" content="Ứng dụng theo dõi tiến độ 203 tín chỉ Bác sĩ Y khoa, mục tiêu GPA 3.20 (Giỏi), Todolist theo môn học, lịch học - lịch thi lưới Tuần/Tháng và tra cứu công thức xét nghiệm Y khoa offline." />
 
   <!-- iPadOS & iOS Standalone Web App (PWA) -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MyMedJourn" />
-  <meta name="theme-color" content="#118d6b" />
+  <meta name="theme-color" content="#0a192f" />
 
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -70,14 +70,14 @@
           <span class="tab-badge tab-badge-blue mono" id="nav-hk1-badge">0 TC</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-tasks" data-tab="tasks">
-          <span>4. Đầu việc môn học</span>
+          <span>4. Todolist</span>
           <span class="tab-badge tab-badge-amber mono" id="nav-tasks-badge">0</span>
         </button>
-        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-curriculum" data-tab="curriculum">
-          <span>5. Chương trình 203 TC</span>
-        </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-schedule" data-tab="schedule">
-          <span>6. Lịch học &amp; Lịch thi</span>
+          <span>5. Lịch học &amp; Lịch thi</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-curriculum" data-tab="curriculum">
+          <span>6. Chương trình học</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-medref" data-tab="medref">
           <span>7. Tra cứu Y khoa</span>
@@ -259,10 +259,10 @@
         <div class="section-header">
           <div>
             <h2 class="section-title">Bảng phân bổ mục tiêu điểm Học kỳ 1 (Năm sau)</h2>
-            <p class="section-desc">Khu vực chuẩn bị trước cho Học kỳ 1 năm tới. Bạn có thể tự chọn môn từ Chương trình 203 TC (đổi trạng thái sang "Đang học HK1") hoặc gửi danh sách môn sau để nạp sẵn.</p>
+            <p class="section-desc">Khu vực chuẩn bị trước cho Học kỳ 1 năm tới. Bạn có thể tự chọn môn từ Chương trình học (đổi trạng thái sang "Đang học HK1") hoặc gửi danh sách môn sau để nạp sẵn.</p>
           </div>
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn-sm btn-primary" id="btn-hk1-pick-courses">+ Chọn môn từ 203 TC</button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-hk1-pick-courses">+ Chọn môn từ 6. Chương trình học</button>
           </div>
         </div>
 
@@ -329,7 +329,7 @@
         <div class="section-header" style="margin-bottom: 0.75rem;">
           <div>
             <h2 class="section-title">Thêm đầu việc mới cho môn học</h2>
-            <p class="section-desc">Chọn bất kỳ học phần nào (ưu tiên HK2, HK1 hoặc toàn bộ 203 TC) để lập danh sách ôn bài, làm đề Pretest, bệnh án lâm sàng.</p>
+            <p class="section-desc">Chỉ hiển thị các môn chưa thi xong (đang học hoặc chưa học). Khi chốt điểm một môn, đầu việc của môn đó sẽ tự động được dọn sạch.</p>
           </div>
         </div>
 
@@ -345,7 +345,7 @@
                 type="text"
                 id="task-title-input"
                 class="input-control"
-                placeholder="VD: Đọc bài Suy tim (Harrison), làm 50 câu Pretest, soạn bệnh án giao ban..."
+                placeholder="Nhập nội dung việc cần làm..."
                 required
               />
             </div>
@@ -356,8 +356,9 @@
               <label for="task-tag-select">Phân loại</label>
               <select id="task-tag-select" class="select-control">
                 <option value="theory">Lý thuyết</option>
-                <option value="clinical">Lâm sàng / Bệnh án</option>
-                <option value="exam">Ôn thi / Pretest</option>
+                <option value="case">Case lâm sàng</option>
+                <option value="practice">Thực hành</option>
+                <option value="anatomy">Giải phẫu</option>
                 <option value="other">Khác</option>
               </select>
             </div>
@@ -911,6 +912,7 @@
         <button type="button" class="btn btn-ghost btn-sm" id="btn-close-add-event" aria-label="Đóng">✕</button>
       </div>
       <form id="form-add-event">
+        <input type="hidden" id="ev-edit-id" value="" />
         <div class="form-grid">
           <div class="form-field full">
             <label for="ev-title">Tên buổi học / môn thi *</label>
@@ -942,7 +944,51 @@
           </div>
         </div>
         <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.2rem;">
-          <button type="submit" class="btn btn-primary">Lưu sự kiện</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-event">Lưu sự kiện</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Todolist Item & Deadline -->
+  <div class="modal-backdrop" id="modal-edit-task" role="dialog" aria-modal="true" aria-labelledby="modal-edit-task-title">
+    <div class="modal-card">
+      <div class="section-header" style="margin-bottom: 0.25rem;">
+        <h2 class="section-title" id="modal-edit-task-title">Chỉnh sửa đầu việc &amp; Hạn hoàn thành</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-edit-task" aria-label="Đóng">✕</button>
+      </div>
+      <form id="form-edit-task">
+        <input type="hidden" id="edit-task-id" value="" />
+        <div class="form-grid">
+          <div class="form-field full">
+            <label for="edit-task-title">Nội dung việc cần làm *</label>
+            <input type="text" id="edit-task-title" class="input-control" required />
+          </div>
+          <div class="form-field">
+            <label for="edit-task-tag">Phân loại</label>
+            <select id="edit-task-tag" class="select-control">
+              <option value="theory">Lý thuyết</option>
+              <option value="case">Case lâm sàng</option>
+              <option value="practice">Thực hành</option>
+              <option value="anatomy">Giải phẫu</option>
+              <option value="other">Khác</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="edit-task-priority">Mức ưu tiên</label>
+            <select id="edit-task-priority" class="select-control">
+              <option value="high">Cao (Gấp)</option>
+              <option value="medium">Trung bình</option>
+              <option value="low">Thấp</option>
+            </select>
+          </div>
+          <div class="form-field full">
+            <label for="edit-task-due">Hạn hoàn thành (Deadline)</label>
+            <input type="date" id="edit-task-due" class="input-control mono" />
+          </div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.2rem;">
+          <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
         </div>
       </form>
     </div>

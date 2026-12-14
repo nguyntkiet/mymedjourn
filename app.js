@@ -70,8 +70,9 @@
 
   const TASK_TAG_LABELS = {
     theory: { label: "Lý thuyết", cls: "pill-blue" },
-    clinical: { label: "Lâm sàng", cls: "pill-brand" },
-    exam: { label: "Ôn thi / Pretest", cls: "pill-amber" },
+    case: { label: "Case lâm sàng", cls: "pill-brand" },
+    practice: { label: "Thực hành", cls: "pill-amber" },
+    anatomy: { label: "Giải phẫu", cls: "pill-purple" },
     other: { label: "Khác", cls: "pill-neutral" }
   };
 
@@ -206,21 +207,26 @@
 
   function normalizeTodos(rawTodos) {
     if (!Array.isArray(rawTodos)) return [];
-    return rawTodos.map((t, idx) => ({
-      id: t.id || `todo_${idx + 1}_${Date.now()}`,
-      courseId: t.courseId || "__general_study__",
-      title: String(t.title || "").trim() || "Đầu việc học tập",
-      tag: ["theory", "clinical", "exam", "other"].includes(t.tag) ? t.tag : "theory",
-      priority: ["high", "medium", "low"].includes(t.priority) ? t.priority : "medium",
-      dueDate: t.dueDate || "",
-      done: Boolean(t.done),
-      createdAt: t.createdAt || new Date().toISOString()
-    }));
+    const legacyTagMap = { clinical: "case", exam: "theory" };
+    const validTags = ["theory", "case", "practice", "anatomy", "other"];
+    return rawTodos.map((t, idx) => {
+      const mappedTag = legacyTagMap[t.tag] || t.tag;
+      return {
+        id: t.id || `todo_${idx + 1}_${Date.now()}`,
+        courseId: t.courseId || "__general_study__",
+        title: String(t.title || "").trim() || "Đầu việc học tập",
+        tag: validTags.includes(mappedTag) ? mappedTag : "theory",
+        priority: ["high", "medium", "low"].includes(t.priority) ? t.priority : "medium",
+        dueDate: t.dueDate || "",
+        done: Boolean(t.done),
+        createdAt: t.createdAt || new Date().toISOString()
+      };
+    });
   }
 
   const state = {
     activeTab: "overview",
-    theme: "light",
+    theme: "dark",
     updatedAt: null,
     curriculumFilter: "all",
     curriculumSearch: "",
@@ -289,7 +295,7 @@
       const savedTheme = localStorage.getItem("mymedjourn_theme");
       if (savedTheme === "dark" || savedTheme === "light") {
         state.theme = savedTheme;
-      } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+      } else {
         state.theme = "dark";
       }
 
@@ -946,6 +952,12 @@
     return { id: courseId, code: "KHÁC", name: "Học phần khác", status: "other" };
   }
 
+  function removeTodosForCourse(courseId) {
+    const before = state.todos.length;
+    state.todos = state.todos.filter((t) => t.courseId !== courseId);
+    return before - state.todos.length;
+  }
+
   function populateTaskCourseSelect() {
     const sel = document.getElementById("task-course-select");
     if (!sel) return;
@@ -953,7 +965,7 @@
 
     const hk2 = state.courses.filter((c) => c.status === "hk2");
     const hk1 = state.courses.filter((c) => c.status === "hk1");
-    const others = state.courses.filter((c) => c.status !== "hk2" && c.status !== "hk1");
+    const remaining = state.courses.filter((c) => c.status === "remaining");
 
     let html = "";
     if (hk2.length > 0) {
@@ -976,12 +988,14 @@
     });
     html += `</optgroup>`;
 
-    html += `<optgroup label="Các môn khác trong 203 TC">`;
-    others.forEach((c) => {
-      const label = c.code ? `${c.name} (${c.code})` : c.name;
-      html += `<option value="${escapeHtml(c.id)}">${escapeHtml(label)}</option>`;
-    });
-    html += `</optgroup>`;
+    if (remaining.length > 0) {
+      html += `<optgroup label="Các môn chưa học (${remaining.length} môn)">`;
+      remaining.forEach((c) => {
+        const label = c.code ? `${c.name} (${c.code})` : c.name;
+        html += `<option value="${escapeHtml(c.id)}">${escapeHtml(label)}</option>`;
+      });
+      html += `</optgroup>`;
+    }
 
     sel.innerHTML = html;
     if (prevVal && sel.querySelector(`option[value="${CSS.escape(prevVal)}"]`)) {
@@ -1141,14 +1155,24 @@
                   ${dueBadge}
                 </div>
               </div>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                data-action="delete-task"
-                data-id="${escapeHtml(t.id)}"
-                title="Xóa đầu việc"
-                aria-label="Xóa ${escapeHtml(t.title)}"
-              >✕</button>
+              <div class="task-item-actions">
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  data-action="edit-task"
+                  data-id="${escapeHtml(t.id)}"
+                  title="Sửa đầu việc &amp; Hạn hoàn thành"
+                  aria-label="Sửa ${escapeHtml(t.title)}"
+                >✎</button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  data-action="delete-task"
+                  data-id="${escapeHtml(t.id)}"
+                  title="Xóa đầu việc"
+                  aria-label="Xóa ${escapeHtml(t.title)}"
+                >✕</button>
+              </div>
             </div>
           `;
         })
@@ -1372,6 +1396,7 @@
         </div>
         <div class="event-badges">
           ${typeBadge}
+          <button type="button" class="btn btn-ghost btn-sm" data-action="edit-event" data-id="${escapeHtml(ev.id)}" title="Chỉnh sửa ngày giờ / thông tin" aria-label="Sửa ${escapeHtml(ev.title)}">✎</button>
           <button type="button" class="btn btn-ghost btn-sm" data-action="delete-event" data-id="${escapeHtml(ev.id)}" title="Xóa sự kiện này" aria-label="Xóa ${escapeHtml(ev.title)}">✕</button>
         </div>
       </div>
@@ -2153,8 +2178,43 @@
 
   function openAddEventModal(prefillDate) {
     const eventModal = document.getElementById("modal-add-event");
+    document.getElementById("ev-edit-id").value = "";
+    document.getElementById("modal-add-event-title").textContent = "Thêm Lịch học / Lịch thi mới";
+    document.getElementById("btn-save-event").textContent = "Lưu sự kiện";
+    document.getElementById("form-add-event").reset();
     document.getElementById("ev-date").value = prefillDate || getTodayISO();
+    document.getElementById("ev-start").value = "07:00";
+    document.getElementById("ev-end").value = "08:40";
+    document.getElementById("ev-type").value = "exam";
     eventModal.classList.add("open");
+  }
+
+  function openEditEventModal(eventId) {
+    const ev = state.events.find((item) => item.id === eventId);
+    if (!ev) return;
+    const eventModal = document.getElementById("modal-add-event");
+    document.getElementById("ev-edit-id").value = ev.id;
+    document.getElementById("modal-add-event-title").textContent = "Chỉnh sửa Lịch học / Lịch thi";
+    document.getElementById("btn-save-event").textContent = "Lưu thay đổi";
+    document.getElementById("ev-title").value = ev.title || "";
+    document.getElementById("ev-date").value = ev.date || getTodayISO();
+    document.getElementById("ev-type").value = ev.type || "class";
+    document.getElementById("ev-start").value = ev.start || "07:00";
+    document.getElementById("ev-end").value = ev.end || "08:40";
+    document.getElementById("ev-location").value = ev.location || "";
+    eventModal.classList.add("open");
+  }
+
+  function openEditTaskModal(taskId) {
+    const todo = state.todos.find((t) => t.id === taskId);
+    if (!todo) return;
+    const modal = document.getElementById("modal-edit-task");
+    document.getElementById("edit-task-id").value = todo.id;
+    document.getElementById("edit-task-title").value = todo.title || "";
+    document.getElementById("edit-task-tag").value = todo.tag || "theory";
+    document.getElementById("edit-task-priority").value = todo.priority || "medium";
+    document.getElementById("edit-task-due").value = todo.dueDate || "";
+    modal.classList.add("open");
   }
 
   function bindEvents() {
@@ -2378,29 +2438,43 @@
         renderAll();
       } else if (action === "change-status") {
         course.status = target.value;
-        if (course.status === "completed" && !course.grade) {
-          course.grade = course.simGrade || course.hk2Target || "B";
+        let removedCount = 0;
+        if (course.status === "completed") {
+          if (!course.grade) {
+            course.grade = course.simGrade || course.hk2Target || "B";
+          }
+          removedCount = removeTodosForCourse(course.id);
         } else if ((course.status === "hk2" || course.status === "hk1") && !course.simGrade) {
           course.simGrade = course.grade || course.hk2Target || "B+";
         }
         saveState();
         renderAll();
-        showToast(`Đã cập nhật trạng thái: ${course.name}`);
+        showToast(
+          removedCount > 0
+            ? `Đã hoàn thành ${course.name} & tự dọn ${removedCount} việc trong Todolist`
+            : `Đã cập nhật trạng thái: ${course.name}`
+        );
       } else if (action === "change-grade") {
         const val = target.value;
+        let removedCount = 0;
         if (course.status === "hk2" || course.status === "hk1") {
           course.simGrade = val;
         } else {
           course.grade = val;
           if (val && course.status === "remaining") {
             course.status = "completed";
+            removedCount = removeTodosForCourse(course.id);
           } else if (!val && course.status === "completed") {
             course.status = "remaining";
           }
         }
         saveState();
         renderAll();
-        showToast(`Đã cập nhật điểm môn: ${course.name}`);
+        showToast(
+          removedCount > 0
+            ? `Đã chốt điểm ${course.name} & tự dọn ${removedCount} việc trong Todolist`
+            : `Đã cập nhật điểm môn: ${course.name}`
+        );
       } else if (action === "change-elective") {
         const chosenCode = target.value;
         const opt = window.ELECTIVE_OPTIONS.find((o) => o.code === chosenCode);
@@ -2432,9 +2506,14 @@
         if (course) {
           course.grade = course.simGrade || course.hk2Target || "B+";
           course.status = "completed";
+          const removedCount = removeTodosForCourse(course.id);
           saveState();
           renderAll();
-          showToast(`Đã chốt điểm ${course.grade} cho môn ${course.name}`);
+          showToast(
+            removedCount > 0
+              ? `Đã chốt điểm ${course.grade} cho ${course.name} & tự xóa khỏi Todolist`
+              : `Đã chốt điểm ${course.grade} cho môn ${course.name}`
+          );
         }
       } else if (action === "hk1-remove") {
         const course = state.courses.find((c) => c.id === id);
@@ -2444,6 +2523,8 @@
           renderAll();
           showToast(`Đã chuyển ${course.name} về Chưa học`);
         }
+      } else if (action === "edit-event") {
+        openEditEventModal(id);
       } else if (action === "delete-event") {
         const idx = state.events.findIndex((ev) => ev.id === id);
         if (idx !== -1) {
@@ -2453,6 +2534,8 @@
           renderAll();
           showToast(`Đã xóa sự kiện: ${title}`);
         }
+      } else if (action === "edit-task") {
+        openEditTaskModal(id);
       } else if (action === "delete-task") {
         const idx = state.todos.findIndex((t) => t.id === id);
         if (idx !== -1) {
@@ -2603,6 +2686,7 @@
 
     document.getElementById("form-add-event").addEventListener("submit", (e) => {
       e.preventDefault();
+      const editId = document.getElementById("ev-edit-id").value.trim();
       const title = document.getElementById("ev-title").value.trim();
       const date = document.getElementById("ev-date").value;
       const start = document.getElementById("ev-start").value || "07:00";
@@ -2612,23 +2696,67 @@
 
       if (!title || !date) return;
 
-      state.events.push({
-        id: `ev_user_${Date.now()}`,
-        date,
-        start,
-        end,
-        title,
-        location,
-        type
-      });
-      saveState();
-      eventModal.classList.remove("open");
-      e.target.reset();
-      renderAll();
-      showToast(`Đã thêm lịch: ${title}`);
+      if (editId) {
+        const existing = state.events.find((ev) => ev.id === editId);
+        if (existing) {
+          existing.title = title;
+          existing.date = date;
+          existing.start = start;
+          existing.end = end;
+          existing.location = location;
+          existing.type = type;
+        }
+        saveState();
+        eventModal.classList.remove("open");
+        e.target.reset();
+        renderAll();
+        showToast(`Đã cập nhật lịch: ${title}`);
+      } else {
+        state.events.push({
+          id: `ev_user_${Date.now()}`,
+          date,
+          start,
+          end,
+          title,
+          location,
+          type
+        });
+        saveState();
+        eventModal.classList.remove("open");
+        e.target.reset();
+        renderAll();
+        showToast(`Đã thêm lịch: ${title}`);
+      }
     });
 
-    [eventModal, syncModal].forEach((modal) => {
+    // Modal: Edit Todolist Item & Deadline
+    const editTaskModal = document.getElementById("modal-edit-task");
+    document.getElementById("btn-close-edit-task").addEventListener("click", () => {
+      editTaskModal.classList.remove("open");
+    });
+
+    document.getElementById("form-edit-task").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = document.getElementById("edit-task-id").value.trim();
+      const title = document.getElementById("edit-task-title").value.trim();
+      const tag = document.getElementById("edit-task-tag").value;
+      const priority = document.getElementById("edit-task-priority").value;
+      const dueDate = document.getElementById("edit-task-due").value;
+
+      const todo = state.todos.find((t) => t.id === id);
+      if (todo && title) {
+        todo.title = title;
+        todo.tag = tag;
+        todo.priority = priority;
+        todo.dueDate = dueDate;
+        saveState();
+        editTaskModal.classList.remove("open");
+        renderTasks();
+        showToast("Đã cập nhật đầu việc & hạn hoàn thành.");
+      }
+    });
+
+    [eventModal, editTaskModal, syncModal].forEach((modal) => {
       modal.addEventListener("click", (e) => {
         if (e.target === modal) modal.classList.remove("open");
       });
