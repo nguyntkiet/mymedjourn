@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>MyMedJourn — Quản lý 203 Tín chỉ &amp; Lịch học Y khoa</title>
-  <meta name="description" content="Ứng dụng theo dõi tiến độ 203 tín chỉ Bác sĩ Y khoa, tối ưu mục tiêu GPA 3.20 (Giỏi), kế hoạch HK2 và lịch học - lịch thi UMP Y3 trên iPad &amp; Laptop." />
+  <title>MyMedJourn — Quản lý 203 Tín chỉ, Lịch học &amp; Tra cứu Y khoa</title>
+  <meta name="description" content="Ứng dụng theo dõi tiến độ 203 tín chỉ Bác sĩ Y khoa, mục tiêu GPA 3.20 (Giỏi), đầu việc theo môn học, lịch học - lịch thi lưới Tuần/Tháng và tra cứu công thức xét nghiệm Y khoa offline." />
 
   <!-- iPadOS & iOS Standalone Web App (PWA) -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -44,26 +44,18 @@
       </a>
 
       <div class="header-actions">
-        <button type="button" class="btn" id="btn-ipad-guide" title="Hướng dẫn ghim ra Màn hình chính iPad">
-          <span>📱 iPad App</span>
-        </button>
-        <button type="button" class="btn" id="btn-export-json" title="Tải file sao lưu JSON về thiết bị">
-          <span>⬇ Xuất JSON</span>
-        </button>
-        <button type="button" class="btn" id="btn-import-json" title="Nạp dữ liệu từ file JSON">
-          <span>⬆ Nhập JSON</span>
+        <button type="button" class="btn btn-sync" id="btn-open-sync" title="Đồng bộ tự động qua GitHub Gist giữa iPad &amp; Laptop">
+          <span class="sync-dot" id="header-sync-dot" aria-hidden="true"></span>
+          <span id="header-sync-label">☁ Đồng bộ</span>
         </button>
         <input type="file" id="input-import-json" accept=".json,application/json" hidden />
-        <button type="button" class="btn btn-ghost" id="btn-reset-data" title="Khôi phục dữ liệu gốc ban đầu">
-          <span>↺ Gốc</span>
-        </button>
         <button type="button" class="btn btn-icon" id="btn-theme-toggle" aria-label="Chuyển giao diện Sáng / Tối" title="Chuyển chế độ Sáng / Tối">
           <span id="theme-icon"></span>
         </button>
       </div>
     </div>
 
-    <!-- 5 Main Navigation Tabs -->
+    <!-- 7 Main Navigation Tabs -->
     <div class="nav-bar-wrap">
       <nav class="tab-nav" role="tablist" aria-label="Điều hướng phân hệ MyMedJourn">
         <button type="button" role="tab" aria-selected="true" class="tab-btn active" id="tab-btn-overview" data-tab="overview">
@@ -77,11 +69,18 @@
           <span>3. Kế hoạch HK1</span>
           <span class="tab-badge tab-badge-blue mono" id="nav-hk1-badge">0 TC</span>
         </button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-tasks" data-tab="tasks">
+          <span>4. Đầu việc môn học</span>
+          <span class="tab-badge tab-badge-amber mono" id="nav-tasks-badge">0</span>
+        </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-curriculum" data-tab="curriculum">
-          <span>4. Chương trình 203 TC</span>
+          <span>5. Chương trình 203 TC</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-schedule" data-tab="schedule">
-          <span>5. Lịch học &amp; Lịch thi</span>
+          <span>6. Lịch học &amp; Lịch thi</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-medref" data-tab="medref">
+          <span>7. Tra cứu Y khoa</span>
         </button>
       </nav>
     </div>
@@ -285,7 +284,132 @@
       </section>
     </section>
 
-    <!-- TAB 4: CHƯƠNG TRÌNH 203 TC -->
+    <!-- TAB 4: ĐẦU VIỆC MÔN HỌC (STUDY TODOLIST) -->
+    <section id="panel-tasks" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-tasks">
+      <div class="kpi-grid">
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>Việc Chưa Hoàn Thành</span>
+            <span class="pill pill-amber">Đang làm</span>
+          </div>
+          <div class="kpi-value amber mono" id="tasks-kpi-pending">0</div>
+          <div class="kpi-sub" id="tasks-kpi-pending-sub">Ưu tiên cao: 0 việc</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>Đã Hoàn Thành</span>
+            <span class="pill pill-brand">Tiến độ</span>
+          </div>
+          <div class="kpi-value brand mono" id="tasks-kpi-done">0</div>
+          <div class="kpi-sub" id="tasks-kpi-rate">Tỷ lệ hoàn thành: 0%</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>Sắp Đến Hạn / Quá Hạn</span>
+            <span class="pill pill-rose">Trong 3 ngày</span>
+          </div>
+          <div class="kpi-value mono" id="tasks-kpi-due">0</div>
+          <div class="kpi-sub" id="tasks-kpi-due-sub">Không có đầu việc quá hạn</div>
+        </article>
+
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>Môn Học Đang Theo Dõi</span>
+            <span class="pill pill-blue">Danh mục</span>
+          </div>
+          <div class="kpi-value mono" id="tasks-kpi-subjects">0</div>
+          <div class="kpi-sub">Nhóm tự động theo học phần</div>
+        </article>
+      </div>
+
+      <!-- Add Task Form Card -->
+      <section class="surface-card" style="margin-bottom: 1.15rem;">
+        <div class="section-header" style="margin-bottom: 0.75rem;">
+          <div>
+            <h2 class="section-title">Thêm đầu việc mới cho môn học</h2>
+            <p class="section-desc">Chọn bất kỳ học phần nào (ưu tiên HK2, HK1 hoặc toàn bộ 203 TC) để lập danh sách ôn bài, làm đề Pretest, bệnh án lâm sàng.</p>
+          </div>
+        </div>
+
+        <form id="form-add-task" class="task-composer">
+          <div class="task-composer-row">
+            <div class="form-field" style="min-width: 220px; flex: 1.2;">
+              <label for="task-course-select">Môn học *</label>
+              <select id="task-course-select" class="select-control" required></select>
+            </div>
+            <div class="form-field" style="min-width: 240px; flex: 2;">
+              <label for="task-title-input">Nội dung việc cần làm *</label>
+              <input
+                type="text"
+                id="task-title-input"
+                class="input-control"
+                placeholder="VD: Đọc bài Suy tim (Harrison), làm 50 câu Pretest, soạn bệnh án giao ban..."
+                required
+              />
+            </div>
+          </div>
+
+          <div class="task-composer-row task-composer-meta">
+            <div class="form-field">
+              <label for="task-tag-select">Phân loại</label>
+              <select id="task-tag-select" class="select-control">
+                <option value="theory">Lý thuyết</option>
+                <option value="clinical">Lâm sàng / Bệnh án</option>
+                <option value="exam">Ôn thi / Pretest</option>
+                <option value="other">Khác</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="task-priority-select">Mức ưu tiên</label>
+              <select id="task-priority-select" class="select-control">
+                <option value="high">Cao (Gấp)</option>
+                <option value="medium" selected>Trung bình</option>
+                <option value="low">Thấp</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="task-due-input">Hạn hoàn thành</label>
+              <input type="date" id="task-due-input" class="input-control mono" />
+            </div>
+            <div class="form-field task-submit-wrap">
+              <label aria-hidden="true">&nbsp;</label>
+              <button type="submit" class="btn btn-primary" style="width: 100%;">+ Thêm đầu việc</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- Filter Bar for Tasks -->
+      <div class="toolbar">
+        <div class="filter-pills" role="group" aria-label="Bộ lọc trạng thái đầu việc">
+          <button type="button" class="filter-pill active" data-task-filter="all">Tất cả</button>
+          <button type="button" class="filter-pill" data-task-filter="pending">Chưa xong</button>
+          <button type="button" class="filter-pill" data-task-filter="done">Đã xong</button>
+          <button type="button" class="filter-pill" data-task-filter="high">Ưu tiên cao</button>
+        </div>
+
+        <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center;">
+          <select id="select-task-course-filter" class="select-control" aria-label="Lọc theo môn học" style="max-width: 260px;">
+            <option value="all">Tất cả các môn có việc</option>
+          </select>
+          <input
+            type="search"
+            id="input-task-search"
+            class="input-control"
+            placeholder="Tìm đầu việc..."
+            style="min-width: 190px;"
+            aria-label="Tìm kiếm đầu việc"
+          />
+        </div>
+      </div>
+
+      <!-- Subject Todo Lists Container -->
+      <div id="tasks-groups-container" class="tasks-groups-grid"></div>
+    </section>
+
+    <!-- TAB 5: CHƯƠNG TRÌNH 203 TC -->
     <section id="panel-curriculum" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-curriculum">
       <div class="toolbar">
         <div class="filter-pills" role="group" aria-label="Bộ lọc học phần">
@@ -309,18 +433,24 @@
       <div id="curriculum-blocks-container"></div>
     </section>
 
-    <!-- TAB 5: LỊCH HỌC & LỊCH THI -->
+    <!-- TAB 6: LỊCH HỌC & LỊCH THI -->
     <section id="panel-schedule" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-schedule">
       <div class="surface-card" style="margin-bottom: 1.15rem;">
         <div class="toolbar" style="margin-bottom: 0.75rem;">
+          <div class="view-switcher" role="group" aria-label="Chế độ xem lịch">
+            <button type="button" class="view-switch-btn active" data-sched-view="list">☰ Danh sách</button>
+            <button type="button" class="view-switch-btn" data-sched-view="week">▦ Tuần</button>
+            <button type="button" class="view-switch-btn" data-sched-view="month">📅 Tháng</button>
+          </div>
+
           <div class="filter-pills" role="group" aria-label="Bộ lọc loại lịch học và lịch thi">
-            <button type="button" class="filter-pill filter-pill-toggle active" id="sched-toggle-upcoming-btn" aria-pressed="true" title="Bật/tắt chế độ chỉ hiển thị lịch từ hôm nay trở đi (kết hợp được với mọi loại lịch bên cạnh)">
-              <span aria-hidden="true">✓</span> Sắp tới (Từ hôm nay)
+            <button type="button" class="filter-pill filter-pill-toggle active" id="sched-toggle-upcoming-btn" aria-pressed="true" title="Chỉ áp dụng cho chế độ Danh sách: hiển thị từ hôm nay trở đi">
+              <span aria-hidden="true">✓</span> Sắp tới
             </button>
             <span class="filter-divider" aria-hidden="true"></span>
             <button type="button" class="filter-pill active" id="sched-filter-all-btn" data-sched-filter="all">Tất cả (191)</button>
-            <button type="button" class="filter-pill" id="sched-filter-exam-pretest-btn" data-sched-filter="exam_pretest">Lịch thi &amp; Pretest</button>
-            <button type="button" class="filter-pill" id="sched-filter-exam-only-btn" data-sched-filter="exam_only">Ngày thi chính thức</button>
+            <button type="button" class="filter-pill" id="sched-filter-exam-pretest-btn" data-sched-filter="exam_pretest">Thi &amp; Pretest</button>
+            <button type="button" class="filter-pill" id="sched-filter-exam-only-btn" data-sched-filter="exam_only">Thi chính thức</button>
             <button type="button" class="filter-pill" id="sched-filter-class-only-btn" data-sched-filter="class_only">Lịch học</button>
           </div>
 
@@ -344,7 +474,7 @@
               id="input-sched-search"
               class="input-control"
               placeholder="Tìm tên bài giảng, môn thi, phòng học..."
-              style="min-width: 240px; flex: 1; max-width: 360px;"
+              style="min-width: 220px; flex: 1; max-width: 340px;"
               aria-label="Tìm lịch học hoặc phòng thi"
             />
 
@@ -358,7 +488,418 @@
         </div>
       </div>
 
+      <!-- Calendar Navigation Bar (visible in Week / Month view) -->
+      <div id="schedule-calendar-bar" class="surface-card cal-nav-bar" style="display: none; margin-bottom: 1rem;">
+        <div class="cal-nav-left">
+          <button type="button" class="btn btn-sm" id="btn-cal-prev" aria-label="Tuần hoặc tháng trước">← Trước</button>
+          <button type="button" class="btn btn-sm" id="btn-cal-today">Hôm nay</button>
+          <button type="button" class="btn btn-sm" id="btn-cal-next" aria-label="Tuần hoặc tháng sau">Sau →</button>
+          <h3 class="cal-period-title" id="cal-period-title">Tháng 12 / 2026</h3>
+        </div>
+        <div class="cal-legend" id="cal-density-summary">
+          <span class="cal-legend-item"><span class="dot dot-exam"></span>Thi</span>
+          <span class="cal-legend-item"><span class="dot dot-pretest"></span>Pretest</span>
+          <span class="cal-legend-item"><span class="dot dot-class"></span>Lịch học</span>
+        </div>
+      </div>
+
+      <!-- Schedule Views Container -->
       <div id="schedule-days-container"></div>
+      <div id="schedule-calendar-container" style="display: none;"></div>
+      <div id="schedule-selected-day-panel" style="display: none; margin-top: 1rem;"></div>
+    </section>
+
+    <!-- TAB 7: TRA CỨU Y KHOA (CÔNG THỨC & XÉT NGHIỆM OFFLINE) -->
+    <section id="panel-medref" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-medref">
+      <div class="surface-card" style="margin-bottom: 1.15rem;">
+        <div class="section-header" style="margin-bottom: 0.75rem;">
+          <div>
+            <h2 class="section-title">Bảng tra cứu &amp; Công thức Y khoa nhanh (Offline)</h2>
+            <p class="section-desc">Nguồn chuẩn: Harrison's Principles of Internal Medicine (21e), Sabiston Textbook of Surgery (21e), KDIGO 2024, ATLS 10e, BTS/IDSA-ATS &amp; Bộ Y tế VN. Chỉ dùng tham khảo học tập, luôn đối chiếu lâm sàng.</p>
+          </div>
+          <div class="view-switcher" role="group" aria-label="Phân mục tra cứu y khoa">
+            <button type="button" class="view-switch-btn active" data-medref-sub="calculators">🧮 Công thức &amp; Thang điểm (11)</button>
+            <button type="button" class="view-switch-btn" data-medref-sub="labs">🧪 Dải Xét nghiệm cơ bản</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-panel 7A: Clinical Calculators -->
+      <div id="medref-panel-calculators" class="medref-subpanel active">
+        <div class="calc-grid">
+          <!-- 1. BMI (WHO & Asian IDI/WPRO) -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">1. Chỉ số BMI &amp; Cân nặng lý tưởng</h3>
+                <span class="calc-source">IDI &amp; WPRO (Châu Á) · WHO · Devine</span>
+              </div>
+              <span class="pill pill-brand">Nội / Ngoại</span>
+            </div>
+            <div class="calc-form">
+              <div class="form-field">
+                <label for="calc-bmi-w">Cân nặng (kg)</label>
+                <input type="number" id="calc-bmi-w" class="input-control mono" step="0.1" min="1" placeholder="60" value="60" />
+              </div>
+              <div class="form-field">
+                <label for="calc-bmi-h">Chiều cao (cm)</label>
+                <input type="number" id="calc-bmi-h" class="input-control mono" step="0.5" min="50" placeholder="168" value="168" />
+              </div>
+              <div class="form-field full">
+                <label for="calc-bmi-sex">Giới tính (tính IBW Devine)</label>
+                <select id="calc-bmi-sex" class="select-control">
+                  <option value="male">Nam</option>
+                  <option value="female">Nữ</option>
+                </select>
+              </div>
+            </div>
+            <div class="calc-result" id="res-bmi"></div>
+          </article>
+
+          <!-- 2. eGFR (CKD-EPI 2021) -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">2. Độ lọc cầu thận eGFR (CKD-EPI 2021)</h3>
+                <span class="calc-source">KDIGO 2024 · Harrison's 21e (Không phân biệt chủng tộc)</span>
+              </div>
+              <span class="pill pill-blue">Thận - Nội</span>
+            </div>
+            <div class="calc-form">
+              <div class="form-field">
+                <label for="calc-egfr-cr">Creatinine máu</label>
+                <input type="number" id="calc-egfr-cr" class="input-control mono" step="0.1" min="0.1" value="88" />
+              </div>
+              <div class="form-field">
+                <label for="calc-egfr-unit">Đơn vị Creatinine</label>
+                <select id="calc-egfr-unit" class="select-control">
+                  <option value="umol">µmol/L (SI - BV VN)</option>
+                  <option value="mgdl">mg/dL</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="calc-egfr-age">Tuổi (năm)</label>
+                <input type="number" id="calc-egfr-age" class="input-control mono" min="18" max="120" value="55" />
+              </div>
+              <div class="form-field">
+                <label for="calc-egfr-sex">Giới tính</label>
+                <select id="calc-egfr-sex" class="select-control">
+                  <option value="male">Nam</option>
+                  <option value="female">Nữ</option>
+                </select>
+              </div>
+            </div>
+            <div class="calc-result" id="res-egfr"></div>
+          </article>
+
+          <!-- 3. Cockcroft-Gault CrCl -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">3. Độ thanh thải Creatinin (Cockcroft-Gault)</h3>
+                <span class="calc-source">Harrison's 21e · Dùng chỉnh liều thuốc thận</span>
+              </div>
+              <span class="pill pill-blue">Dược / Nội</span>
+            </div>
+            <div class="calc-form">
+              <div class="form-field">
+                <label for="calc-cg-cr">Creatinine máu</label>
+                <input type="number" id="calc-cg-cr" class="input-control mono" step="0.1" min="0.1" value="106" />
+              </div>
+              <div class="form-field">
+                <label for="calc-cg-unit">Đơn vị</label>
+                <select id="calc-cg-unit" class="select-control">
+                  <option value="umol">µmol/L</option>
+                  <option value="mgdl">mg/dL</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="calc-cg-age">Tuổi (năm)</label>
+                <input type="number" id="calc-cg-age" class="input-control mono" min="18" max="120" value="60" />
+              </div>
+              <div class="form-field">
+                <label for="calc-cg-w">Cân nặng (kg)</label>
+                <input type="number" id="calc-cg-w" class="input-control mono" step="0.5" min="20" value="58" />
+              </div>
+              <div class="form-field full">
+                <label for="calc-cg-sex">Giới tính</label>
+                <select id="calc-cg-sex" class="select-control">
+                  <option value="male">Nam (× 1.0)</option>
+                  <option value="female">Nữ (× 0.85)</option>
+                </select>
+              </div>
+            </div>
+            <div class="calc-result" id="res-cg"></div>
+          </article>
+
+          <!-- 4. Corrected Sodium -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">4. Hiệu chỉnh Natri máu theo Glucose</h3>
+                <span class="calc-source">Katz (1973) &amp; Hillier (1999) · Harrison's 21e</span>
+              </div>
+              <span class="pill pill-amber">Nội tiết / HSCC</span>
+            </div>
+            <div class="calc-form">
+              <div class="form-field">
+                <label for="calc-na-meas">Na⁺ đo được (mmol/L)</label>
+                <input type="number" id="calc-na-meas" class="input-control mono" step="0.5" value="128" />
+              </div>
+              <div class="form-field">
+                <label for="calc-na-glu">Glucose máu</label>
+                <input type="number" id="calc-na-glu" class="input-control mono" step="0.1" value="25" />
+              </div>
+              <div class="form-field full">
+                <label for="calc-na-unit">Đơn vị Glucose</label>
+                <select id="calc-na-unit" class="select-control">
+                  <option value="mmol">mmol/L (SI - BV VN)</option>
+                  <option value="mgdl">mg/dL</option>
+                </select>
+              </div>
+            </div>
+            <div class="calc-result" id="res-na"></div>
+          </article>
+
+          <!-- 5. Anion Gap & Winter's Formula -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">5. Anion Gap, Hiệu chỉnh Albumin &amp; Winter</h3>
+                <span class="calc-source">Harrison's 21e (Acid-Base Disorders) · Figge</span>
+              </div>
+              <span class="pill pill-rose">HSCC / Khí máu</span>
+            </div>
+            <div class="calc-form">
+              <div class="form-field">
+                <label for="calc-ag-na">Na⁺ (mmol/L)</label>
+                <input type="number" id="calc-ag-na" class="input-control mono" step="0.5" value="140" />
+              </div>
+              <div class="form-field">
+                <label for="calc-ag-cl">Cl⁻ (mmol/L)</label>
+                <input type="number" id="calc-ag-cl" class="input-control mono" step="0.5" value="102" />
+              </div>
+              <div class="form-field">
+                <label for="calc-ag-hco3">HCO₃⁻ (mmol/L)</label>
+                <input type="number" id="calc-ag-hco3" class="input-control mono" step="0.5" value="14" />
+              </div>
+              <div class="form-field">
+                <label for="calc-ag-alb">Albumin (g/L, chuẩn 40)</label>
+                <input type="number" id="calc-ag-alb" class="input-control mono" step="1" value="40" />
+              </div>
+            </div>
+            <div class="calc-result" id="res-ag"></div>
+          </article>
+
+          <!-- 6. Corrected Calcium -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">6. Hiệu chỉnh Canxi máu theo Albumin</h3>
+                <span class="calc-source">Payne · Harrison's 21e</span>
+              </div>
+              <span class="pill pill-blue">Nội khoa</span>
+            </div>
+            <div class="calc-form">
+              <div class="form-field">
+                <label for="calc-ca-val">Ca²⁺ toàn phần</label>
+                <input type="number" id="calc-ca-val" class="input-control mono" step="0.05" value="2.00" />
+              </div>
+              <div class="form-field">
+                <label for="calc-ca-unit">Đơn vị Canxi</label>
+                <select id="calc-ca-unit" class="select-control">
+                  <option value="mmol">mmol/L (chuẩn 2.15–2.55)</option>
+                  <option value="mgdl">mg/dL (chuẩn 8.6–10.2)</option>
+                </select>
+              </div>
+              <div class="form-field full">
+                <label for="calc-ca-alb">Albumin huyết thanh (g/L)</label>
+                <input type="number" id="calc-ca-alb" class="input-control mono" step="1" value="28" />
+              </div>
+            </div>
+            <div class="calc-result" id="res-ca"></div>
+          </article>
+
+          <!-- 7. Serum Osmolality -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">7. Áp lực thẩm thấu máu (Osmolality)</h3>
+                <span class="calc-source">Harrison's 21e: 2×Na + Glucose + Urea (mmol/L)</span>
+              </div>
+              <span class="pill pill-amber">Nội / HSCC</span>
+            </div>
+            <div class="calc-form">
+              <div class="form-field">
+                <label for="calc-osm-na">Na⁺ (mmol/L)</label>
+                <input type="number" id="calc-osm-na" class="input-control mono" step="0.5" value="140" />
+              </div>
+              <div class="form-field">
+                <label for="calc-osm-glu">Glucose (mmol/L)</label>
+                <input type="number" id="calc-osm-glu" class="input-control mono" step="0.1" value="5.5" />
+              </div>
+              <div class="form-field full">
+                <label for="calc-osm-urea">Urea máu (mmol/L)</label>
+                <input type="number" id="calc-osm-urea" class="input-control mono" step="0.1" value="5.0" />
+              </div>
+            </div>
+            <div class="calc-result" id="res-osm"></div>
+          </article>
+
+          <!-- 8. MAP (Mean Arterial Pressure) -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">8. Huyết áp trung bình (MAP)</h3>
+                <span class="calc-source">Harrison's 21e · Sabiston 21e</span>
+              </div>
+              <span class="pill pill-rose">Cấp cứu / Ngoại</span>
+            </div>
+            <div class="calc-form">
+              <div class="form-field">
+                <label for="calc-map-sbp">HA tâm thu — SBP (mmHg)</label>
+                <input type="number" id="calc-map-sbp" class="input-control mono" value="110" />
+              </div>
+              <div class="form-field">
+                <label for="calc-map-dbp">HA tâm trương — DBP (mmHg)</label>
+                <input type="number" id="calc-map-dbp" class="input-control mono" value="70" />
+              </div>
+            </div>
+            <div class="calc-result" id="res-map"></div>
+          </article>
+
+          <!-- 9. Glasgow Coma Scale (GCS) -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">9. Thang điểm Glasgow (GCS)</h3>
+                <span class="calc-source">ATLS 10th ed. · Sabiston 21e</span>
+              </div>
+              <span class="pill pill-rose">Thần kinh / Ngoại</span>
+            </div>
+            <div class="calc-form">
+              <div class="form-field full">
+                <label for="calc-gcs-e">Mở mắt (E — Eye)</label>
+                <select id="calc-gcs-e" class="select-control">
+                  <option value="4" selected>4 — Mở mắt tự nhiên</option>
+                  <option value="3">3 — Mở mắt khi gọi</option>
+                  <option value="2">2 — Mở mắt khi kích thích đau</option>
+                  <option value="1">1 — Không mở mắt</option>
+                </select>
+              </div>
+              <div class="form-field full">
+                <label for="calc-gcs-v">Lời nói (V — Verbal)</label>
+                <select id="calc-gcs-v" class="select-control">
+                  <option value="5" selected>5 — Trả lời chính xác, định hướng tốt</option>
+                  <option value="4">4 — Nói lẫn lộn, mất định hướng</option>
+                  <option value="3">3 — Nói từ vô nghĩa, không phù hợp</option>
+                  <option value="2">2 — Phát âm ú ớ không thành tiếng</option>
+                  <option value="1">1 — Không đáp ứng lời nói</option>
+                </select>
+              </div>
+              <div class="form-field full">
+                <label for="calc-gcs-m">Vận động (M — Motor)</label>
+                <select id="calc-gcs-m" class="select-control">
+                  <option value="6" selected>6 — Làm theo y lệnh chính xác</option>
+                  <option value="5">5 — Đáp ứng đau chính xác (gạt đúng chỗ)</option>
+                  <option value="4">4 — Co chi rút lại khi kích thích đau</option>
+                  <option value="3">3 — Gấp bất thường (mất vỏ)</option>
+                  <option value="2">2 — Duỗi bất thường (mất não)</option>
+                  <option value="1">1 — Không đáp ứng vận động</option>
+                </select>
+              </div>
+            </div>
+            <div class="calc-result" id="res-gcs"></div>
+          </article>
+
+          <!-- 10. CURB-65 -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">10. Thang điểm CURB-65 (Viêm phổi CĐ)</h3>
+                <span class="calc-source">BTS · IDSA/ATS · Harrison's 21e</span>
+              </div>
+              <span class="pill pill-brand">Hô hấp - Nội</span>
+            </div>
+            <div class="calc-checklist" id="calc-curb65-list">
+              <label class="calc-check-item">
+                <input type="checkbox" class="switch-input curb65-cb" value="1" />
+                <span><strong>C</strong> — Lú lẫn mới xuất hiện (Confusion / AMT ≤ 8)</span>
+              </label>
+              <label class="calc-check-item">
+                <input type="checkbox" class="switch-input curb65-cb" value="1" />
+                <span><strong>U</strong> — Urea máu &gt; 7 mmol/L (BUN &gt; 19 mg/dL)</span>
+              </label>
+              <label class="calc-check-item">
+                <input type="checkbox" class="switch-input curb65-cb" value="1" />
+                <span><strong>R</strong> — Nhịp thở ≥ 30 lần/phút</span>
+              </label>
+              <label class="calc-check-item">
+                <input type="checkbox" class="switch-input curb65-cb" value="1" />
+                <span><strong>B</strong> — Huyết áp: SBP &lt; 90 hoặc DBP ≤ 60 mmHg</span>
+              </label>
+              <label class="calc-check-item">
+                <input type="checkbox" class="switch-input curb65-cb" value="1" />
+                <span><strong>65</strong> — Tuổi ≥ 65</span>
+              </label>
+            </div>
+            <div class="calc-result" id="res-curb65"></div>
+          </article>
+
+          <!-- 11. Alvarado Score (Appendicitis) -->
+          <article class="surface-card calc-card">
+            <div class="calc-head">
+              <div>
+                <h3 class="calc-title">11. Thang điểm Alvarado (Viêm ruột thừa)</h3>
+                <span class="calc-source">Sabiston Textbook of Surgery, 21e (MANTRELS)</span>
+              </div>
+              <span class="pill pill-amber">Ngoại tiêu hóa</span>
+            </div>
+            <div class="calc-checklist" id="calc-alvarado-list">
+              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>M</strong> — Đau di chuyển xuống hố chậu phải (+1)</span></label>
+              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>A</strong> — Chán ăn (Anorexia) (+1)</span></label>
+              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>N</strong> — Buồn nôn / nôn (+1)</span></label>
+              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="2" /><span><strong>T</strong> — Ấn đau hố chậu phải (+2)</span></label>
+              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>R</strong> — Phản ứng dội / Blumberg (+) (+1)</span></label>
+              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>E</strong> — Sốt ≥ 37.3°C (+1)</span></label>
+              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="2" /><span><strong>L</strong> — Bạch cầu tăng &gt; 10.0 G/L (+2)</span></label>
+              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>S</strong> — Chuyển trái / Neutrophil &gt; 75% (+1)</span></label>
+            </div>
+            <div class="calc-result" id="res-alvarado"></div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Sub-panel 7B: Basic Lab Reference Ranges -->
+      <div id="medref-panel-labs" class="medref-subpanel">
+        <div class="toolbar">
+          <div class="filter-pills" id="lab-category-pills" role="group" aria-label="Nhóm xét nghiệm"></div>
+          <input
+            type="search"
+            id="input-lab-search"
+            class="input-control"
+            placeholder="Tìm chỉ số (VD: Hb, Creatinine, K+, pH, INR...)"
+            style="min-width: 260px;"
+            aria-label="Tìm kiếm chỉ số xét nghiệm"
+          />
+        </div>
+
+        <section class="surface-card">
+          <div class="table-wrap">
+            <table class="course-table lab-table">
+              <thead>
+                <tr>
+                  <th>Chỉ số xét nghiệm</th>
+                  <th>Dải bình thường (Đơn vị SI — BV VN)</th>
+                  <th>Đơn vị quy ước / Ngưỡng</th>
+                  <th>Ghi chú lâm sàng &amp; Nguồn</th>
+                </tr>
+              </thead>
+              <tbody id="lab-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
     </section>
   </main>
 
@@ -407,21 +948,82 @@
     </div>
   </div>
 
-  <!-- Modal: iPad & Laptop Guide -->
-  <div class="modal-backdrop" id="modal-ipad-guide" role="dialog" aria-modal="true" aria-labelledby="modal-ipad-title">
-    <div class="modal-card">
-      <div class="section-header">
-        <h2 class="section-title" id="modal-ipad-title">Ghim MyMedJourn lên iPad &amp; Đồng bộ Laptop</h2>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-ipad-guide" aria-label="Đóng">✕</button>
-      </div>
-      <div style="display: flex; flex-direction: column; gap: 0.85rem; font-size: 0.9rem; color: var(--text-secondary);">
+  <!-- Modal: Auto Cloud Sync (GitHub Gist) & Offline Backup -->
+  <div class="modal-backdrop" id="modal-sync" role="dialog" aria-modal="true" aria-labelledby="modal-sync-title">
+    <div class="modal-card modal-card-wide">
+      <div class="section-header" style="margin-bottom: 0.4rem;">
         <div>
-          <strong style="color: var(--text-primary);">1. Cài thành ứng dụng toàn màn hình trên iPad:</strong>
-          <p style="margin: 0.3rem 0 0;">Mở đường link web này bằng trình duyệt <strong>Safari</strong> trên iPad → chạm biểu tượng <strong>Chia sẻ (Share)</strong> ở thanh trên cùng → chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong> → bấm <strong>Thêm</strong>. Ứng dụng sẽ có biểu tượng riêng và hoạt động kể cả khi mất mạng ở giảng đường/bệnh viện.</p>
+          <h2 class="section-title" id="modal-sync-title">☁ Đồng bộ tự động (GitHub Gist)</h2>
+          <p class="section-desc">Dữ liệu luôn được lưu trước vào bộ nhớ cục bộ (localStorage) để dùng offline, sau đó tự động đồng bộ hai chiều giữa iPad &amp; Laptop.</p>
         </div>
-        <div>
-          <strong style="color: var(--text-primary);">2. Chuyển dữ liệu giữa Laptop và iPad:</strong>
-          <p style="margin: 0.3rem 0 0;">Mọi thay đổi điểm số và lịch thi được lưu tự động ngay trên thiết bị bạn đang mở. Khi muốn đồng bộ sang máy kia, chỉ cần bấm <strong>⬇ Xuất JSON</strong> (gửi qua AirDrop / Drive / Zalo) rồi mở máy kia bấm <strong>⬆ Nhập JSON</strong>.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-sync" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="sync-status-banner" id="sync-status-banner">
+        <span class="sync-dot" id="modal-sync-dot"></span>
+        <div style="flex: 1;">
+          <strong id="sync-status-text">Chưa kết nối đồng bộ đám mây</strong>
+          <div style="font-size: 0.78rem; color: var(--text-muted);" id="sync-status-sub">Đang lưu cục bộ trên trình duyệt này.</div>
+        </div>
+      </div>
+
+      <form id="form-sync-config">
+        <div class="form-grid" style="margin-top: 0.85rem;">
+          <div class="form-field full">
+            <label for="sync-token-input">GitHub Personal Access Token (chỉ cần quyền <code>gist</code>) *</label>
+            <input
+              type="password"
+              id="sync-token-input"
+              class="input-control mono"
+              placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <div class="form-field full">
+            <label for="sync-gist-id-input">Gist ID (Để trống ở máy đầu tiên để tự tạo Secret Gist mới)</label>
+            <div style="display: flex; gap: 0.45rem;">
+              <input
+                type="text"
+                id="sync-gist-id-input"
+                class="input-control mono"
+                style="flex: 1;"
+                placeholder="VD: a1b2c3d4e5f6... (Dán cùng ID này vào máy thứ 2)"
+              />
+              <button type="button" class="btn btn-sm" id="btn-copy-gist-id" title="Sao chép Gist ID">Copy ID</button>
+            </div>
+          </div>
+          <div class="form-field full">
+            <label class="switch-label" for="sync-auto-toggle" style="width: fit-content;">
+              <input type="checkbox" id="sync-auto-toggle" class="switch-input" checked />
+              <span>Tự động đồng bộ mỗi khi thay đổi điểm, đầu việc hoặc lịch</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="sync-actions-row">
+          <button type="submit" class="btn btn-primary" id="btn-sync-save-connect">Lưu &amp; Kết nối</button>
+          <button type="button" class="btn" id="btn-sync-now">↻ Đồng bộ ngay</button>
+          <button type="button" class="btn btn-sm" id="btn-sync-push" title="Ghi đè bản trên Cloud bằng dữ liệu máy này">⬆ Đẩy lên Cloud</button>
+          <button type="button" class="btn btn-sm" id="btn-sync-pull" title="Tải dữ liệu từ Cloud về ghi đè máy này">⬇ Tải từ Cloud</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-disconnect">Ngắt kết nối</button>
+        </div>
+      </form>
+
+      <details class="sync-guide-details">
+        <summary>Hướng dẫn thiết lập nhanh trong 1 phút (iPad ↔ Laptop)</summary>
+        <ol>
+          <li>Vào <strong>GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)</strong> → Generate new token → tick duy nhất mục <strong><code>gist</code></strong> rồi sao chép token.</li>
+          <li>Trên máy thứ 1: Dán Token vào ô trên, để trống <strong>Gist ID</strong> rồi bấm <strong>Lưu &amp; Kết nối</strong>. App sẽ tự tạo 1 Secret Gist riêng tư và điền sẵn Gist ID.</li>
+          <li>Trên máy thứ 2 (iPad/Laptop): Dán cùng <strong>Token</strong> và <strong>Gist ID</strong> đó rồi bấm <strong>Lưu &amp; Kết nối</strong>. Từ lúc này mọi thay đổi sẽ tự động đồng bộ!</li>
+        </ol>
+      </details>
+
+      <div class="sync-backup-footer">
+        <span style="font-size: 0.8rem; color: var(--text-muted);">Sao lưu dự phòng tệp cục bộ:</span>
+        <div style="display: flex; gap: 0.45rem;">
+          <button type="button" class="btn btn-sm" id="btn-export-json">⬇ Xuất JSON</button>
+          <button type="button" class="btn btn-sm" id="btn-import-json">⬆ Nhập JSON</button>
         </div>
       </div>
     </div>
@@ -430,6 +1032,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
+  <script src="./med-reference.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

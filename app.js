@@ -1,11 +1,13 @@
 /* ==========================================================================
-   MyMedJourn — Core Application Logic (Vanilla JS)
+   MyMedJourn — Core Application Logic (Vanilla JS, Offline-first + GitHub Gist Sync)
    ========================================================================== */
 
 (function () {
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
+  const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
+  const GIST_FILENAME = "mymedjourn-sync.json";
   const TARGET_GPA = 3.2;
   const TOTAL_PROGRAM_CREDITS = 203;
 
@@ -59,6 +61,26 @@
     "Thứ Bảy"
   ];
 
+  const WEEKDAYS_SHORT_MON = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+
+  const SPECIAL_TASK_SUBJECTS = [
+    { id: "__general_clinical__", code: "LS", name: "Thực hành Lâm sàng chung" },
+    { id: "__general_study__", code: "CHUNG", name: "Ôn thi & Kế hoạch chung" }
+  ];
+
+  const TASK_TAG_LABELS = {
+    theory: { label: "Lý thuyết", cls: "pill-blue" },
+    clinical: { label: "Lâm sàng", cls: "pill-brand" },
+    exam: { label: "Ôn thi / Pretest", cls: "pill-amber" },
+    other: { label: "Khác", cls: "pill-neutral" }
+  };
+
+  const TASK_PRIORITY_LABELS = {
+    high: { label: "Ưu tiên cao", cls: "pill-rose" },
+    medium: { label: "Trung bình", cls: "pill-neutral" },
+    low: { label: "Thấp", cls: "pill-neutral" }
+  };
+
   function deepClone(obj) {
     return JSON.parse(JSON.stringify(obj));
   }
@@ -69,6 +91,32 @@
     const m = String(now.getMonth() + 1).padStart(2, "0");
     const d = String(now.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
+  }
+
+  function parseISO(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  function toISO(dt) {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const d = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function addDaysISO(iso, delta) {
+    const dt = parseISO(iso);
+    dt.setDate(dt.getDate() + delta);
+    return toISO(dt);
+  }
+
+  function getMondayISO(iso) {
+    const dt = parseISO(iso);
+    const day = dt.getDay(); // 0=Sun..6=Sat
+    const diff = day === 0 ? -6 : 1 - day;
+    dt.setDate(dt.getDate() + diff);
+    return toISO(dt);
   }
 
   function daysBetween(todayISO, targetISO) {
@@ -91,6 +139,12 @@
     if (!iso || !iso.includes("-")) return iso || "";
     const [y, m, d] = iso.split("-");
     return `${d}/${m}/${y}`;
+  }
+
+  function formatDayMonthVN(iso) {
+    if (!iso || !iso.includes("-")) return iso || "";
+    const [, m, d] = iso.split("-");
+    return `${d}/${m}`;
   }
 
   function escapeHtml(str) {
@@ -150,19 +204,85 @@
     }));
   }
 
+  function normalizeTodos(rawTodos) {
+    if (!Array.isArray(rawTodos)) return [];
+    return rawTodos.map((t, idx) => ({
+      id: t.id || `todo_${idx + 1}_${Date.now()}`,
+      courseId: t.courseId || "__general_study__",
+      title: String(t.title || "").trim() || "Đầu việc học tập",
+      tag: ["theory", "clinical", "exam", "other"].includes(t.tag) ? t.tag : "theory",
+      priority: ["high", "medium", "low"].includes(t.priority) ? t.priority : "medium",
+      dueDate: t.dueDate || "",
+      done: Boolean(t.done),
+      createdAt: t.createdAt || new Date().toISOString()
+    }));
+  }
+
   const state = {
     activeTab: "overview",
     theme: "light",
+    updatedAt: null,
     curriculumFilter: "all",
     curriculumSearch: "",
+    // Tasks (Tab 4)
+    taskFilter: "all",
+    taskCourseFilter: "all",
+    taskSearch: "",
+    // Schedule (Tab 6)
+    scheduleView: "list", // "list" | "week" | "month"
+    scheduleCursorDate: getTodayISO(),
+    scheduleSelectedDate: getTodayISO(),
     scheduleUpcomingOnly: true,
     scheduleFilter: "all",
     scheduleMonth: "all",
     scheduleSearch: "",
     hideMorningClinical: false,
+    // MedRef (Tab 7)
+    medrefSub: "calculators",
+    labCategory: "all",
+    labSearch: "",
+    // Persisted Data
     courses: deepClone(window.INITIAL_COURSES),
-    events: deepClone(window.INITIAL_EVENTS)
+    events: deepClone(window.INITIAL_EVENTS),
+    todos: []
   };
+
+  const syncCfg = {
+    token: "",
+    gistId: "",
+    autoSync: true,
+    lastSyncedAt: "",
+    pendingPush: false
+  };
+
+  let syncStatus = "idle"; // "idle" | "synced" | "syncing" | "pending" | "error"
+  let syncStatusMsg = "Chưa kết nối đồng bộ đám mây";
+  let syncDebounceTimer = null;
+  let lastPullAttemptMs = 0;
+
+  function loadSyncConfig() {
+    try {
+      const raw = localStorage.getItem(SYNC_CFG_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        syncCfg.token = parsed.token || "";
+        syncCfg.gistId = parsed.gistId || "";
+        syncCfg.autoSync = parsed.autoSync !== false;
+        syncCfg.lastSyncedAt = parsed.lastSyncedAt || "";
+        syncCfg.pendingPush = Boolean(parsed.pendingPush);
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  function saveSyncConfig() {
+    try {
+      localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(syncCfg));
+    } catch (e) {
+      // ignore
+    }
+  }
 
   function loadState() {
     try {
@@ -182,8 +302,14 @@
         if (Array.isArray(parsed.events)) {
           state.events = normalizeEvents(parsed.events);
         }
+        if (Array.isArray(parsed.todos)) {
+          state.todos = normalizeTodos(parsed.todos);
+        }
         if (typeof parsed.hideMorningClinical === "boolean") {
           state.hideMorningClinical = parsed.hideMorningClinical;
+        }
+        if (parsed.updatedAt) {
+          state.updatedAt = parsed.updatedAt;
         }
       }
     } catch (err) {
@@ -191,20 +317,31 @@
     }
   }
 
-  function saveState() {
+  function buildPersistPayload() {
+    return {
+      app: "MyMedJourn",
+      version: 3,
+      updatedAt: state.updatedAt || new Date().toISOString(),
+      hideMorningClinical: state.hideMorningClinical,
+      courses: state.courses,
+      events: state.events,
+      todos: state.todos
+    };
+  }
+
+  function saveState(options) {
+    const skipAutoPush = options && options.skipAutoPush;
+    if (!options || !options.preserveTimestamp) {
+      state.updatedAt = new Date().toISOString();
+    }
     try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          version: 2,
-          updatedAt: new Date().toISOString(),
-          hideMorningClinical: state.hideMorningClinical,
-          courses: state.courses,
-          events: state.events
-        })
-      );
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(buildPersistPayload()));
     } catch (err) {
       console.warn("Không thể lưu dữ liệu:", err);
+    }
+
+    if (!skipAutoPush && syncCfg.token && syncCfg.gistId && syncCfg.autoSync) {
+      scheduleAutoPush();
     }
   }
 
@@ -229,10 +366,219 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.classList.remove("show");
-    }, 2600);
+    }, 2800);
   }
 
-  // Metrics Calculator
+  /* ==========================================================================
+     GitHub Gist Auto-Sync Engine (Offline-First)
+     ========================================================================== */
+
+  function formatTimeShort(iso) {
+    if (!iso) return "";
+    try {
+      const dt = new Date(iso);
+      const hh = String(dt.getHours()).padStart(2, "0");
+      const mm = String(dt.getMinutes()).padStart(2, "0");
+      const dd = String(dt.getDate()).padStart(2, "0");
+      const mo = String(dt.getMonth() + 1).padStart(2, "0");
+      return `${hh}:${mm} (${dd}/${mo})`;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function updateSyncUI() {
+    const headerDot = document.getElementById("header-sync-dot");
+    const headerLabel = document.getElementById("header-sync-label");
+    const modalDot = document.getElementById("modal-sync-dot");
+    const statusText = document.getElementById("sync-status-text");
+    const statusSub = document.getElementById("sync-status-sub");
+
+    const dotClass = syncStatus === "idle" ? "" : syncStatus;
+    if (headerDot) headerDot.className = `sync-dot ${dotClass}`;
+    if (modalDot) modalDot.className = `sync-dot ${dotClass}`;
+
+    if (headerLabel) {
+      if (!syncCfg.token || !syncCfg.gistId) {
+        headerLabel.textContent = "☁ Đồng bộ";
+      } else if (syncStatus === "syncing") {
+        headerLabel.textContent = "Đang đồng bộ...";
+      } else if (syncStatus === "pending") {
+        headerLabel.textContent = "Chờ mạng...";
+      } else if (syncStatus === "error") {
+        headerLabel.textContent = "Lỗi đồng bộ";
+      } else {
+        headerLabel.textContent = "Đã đồng bộ";
+      }
+    }
+
+    if (statusText) statusText.textContent = syncStatusMsg;
+    if (statusSub) {
+      if (!syncCfg.token || !syncCfg.gistId) {
+        statusSub.textContent = "Đang lưu cục bộ (localStorage). Kết nối GitHub Gist để tự động đồng bộ iPad ↔ Laptop.";
+      } else if (syncCfg.lastSyncedAt) {
+        statusSub.textContent = `Lần đồng bộ gần nhất: ${formatTimeShort(syncCfg.lastSyncedAt)} · Gist ID: ${syncCfg.gistId.slice(0, 10)}…`;
+      } else {
+        statusSub.textContent = `Đã cấu hình Gist ID: ${syncCfg.gistId.slice(0, 10)}…`;
+      }
+    }
+  }
+
+  function setSyncState(status, msg) {
+    syncStatus = status;
+    syncStatusMsg = msg;
+    updateSyncUI();
+  }
+
+  async function gistRequest(url, method, body) {
+    const res = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${syncCfg.token}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json"
+      },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const errJson = await res.json();
+        if (errJson && errJson.message) detail = errJson.message;
+      } catch (e) {
+        // ignore
+      }
+      throw new Error(detail);
+    }
+    return res.json();
+  }
+
+  async function pushToGist(silent) {
+    if (!syncCfg.token) return false;
+    if (!navigator.onLine) {
+      syncCfg.pendingPush = true;
+      saveSyncConfig();
+      setSyncState("pending", "Đang offline — sẽ tự đẩy lên Cloud khi có mạng");
+      return false;
+    }
+
+    setSyncState("syncing", "Đang đẩy dữ liệu lên GitHub Gist...");
+    try {
+      const content = JSON.stringify(buildPersistPayload(), null, 2);
+      if (!syncCfg.gistId) {
+        const created = await gistRequest("https://api.github.com/gists", "POST", {
+          description: "MyMedJourn Auto-Sync Data (Private)",
+          public: false,
+          files: {
+            [GIST_FILENAME]: { content }
+          }
+        });
+        syncCfg.gistId = created.id;
+        const gistInput = document.getElementById("sync-gist-id-input");
+        if (gistInput) gistInput.value = created.id;
+      } else {
+        await gistRequest(`https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`, "PATCH", {
+          files: {
+            [GIST_FILENAME]: { content }
+          }
+        });
+      }
+
+      syncCfg.lastSyncedAt = new Date().toISOString();
+      syncCfg.pendingPush = false;
+      saveSyncConfig();
+      setSyncState("synced", "Đã đồng bộ thành công với GitHub Gist");
+      if (!silent) showToast("Đã đẩy dữ liệu lên Cloud thành công!");
+      return true;
+    } catch (err) {
+      syncCfg.pendingPush = true;
+      saveSyncConfig();
+      setSyncState("error", `Lỗi đẩy Cloud: ${err.message}`);
+      if (!silent) showToast(`Lỗi đồng bộ: ${err.message}`);
+      return false;
+    }
+  }
+
+  async function pullFromGist(options) {
+    const force = options && options.force;
+    const silent = options && options.silent;
+    if (!syncCfg.token || !syncCfg.gistId) return false;
+    if (!navigator.onLine) {
+      setSyncState(syncCfg.pendingPush ? "pending" : "idle", "Đang dùng dữ liệu offline trên thiết bị");
+      return false;
+    }
+
+    setSyncState("syncing", "Đang kiểm tra dữ liệu từ GitHub Gist...");
+    try {
+      const gist = await gistRequest(
+        `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
+        "GET"
+      );
+      const fileObj = gist.files && (gist.files[GIST_FILENAME] || Object.values(gist.files)[0]);
+      if (!fileObj || !fileObj.content) {
+        throw new Error("Không tìm thấy file dữ liệu trong Gist.");
+      }
+
+      const remote = JSON.parse(fileObj.content);
+      const remoteTime = remote.updatedAt ? Date.parse(remote.updatedAt) : 0;
+      const localTime = state.updatedAt ? Date.parse(state.updatedAt) : 0;
+
+      if (force || remoteTime > localTime) {
+        if (Array.isArray(remote.courses)) {
+          state.courses = normalizeCourses(remote.courses);
+        }
+        if (Array.isArray(remote.events)) {
+          state.events = normalizeEvents(remote.events);
+        }
+        if (Array.isArray(remote.todos)) {
+          state.todos = normalizeTodos(remote.todos);
+        }
+        if (typeof remote.hideMorningClinical === "boolean") {
+          state.hideMorningClinical = remote.hideMorningClinical;
+        }
+        state.updatedAt = remote.updatedAt || new Date().toISOString();
+        saveState({ skipAutoPush: true, preserveTimestamp: true });
+        renderAll();
+        syncCfg.lastSyncedAt = new Date().toISOString();
+        syncCfg.pendingPush = false;
+        saveSyncConfig();
+        setSyncState("synced", "Đã tải bản mới nhất từ Cloud");
+        if (!silent) showToast("Đã cập nhật dữ liệu mới nhất từ Cloud!");
+        return true;
+      } else if (localTime > remoteTime || syncCfg.pendingPush) {
+        return await pushToGist(silent);
+      } else {
+        syncCfg.lastSyncedAt = new Date().toISOString();
+        saveSyncConfig();
+        setSyncState("synced", "Dữ liệu đã khớp với Cloud");
+        if (!silent) showToast("Dữ liệu trên máy đã là bản mới nhất.");
+        return true;
+      }
+    } catch (err) {
+      setSyncState("error", `Lỗi tải Cloud: ${err.message}`);
+      if (!silent) showToast(`Không thể tải từ Cloud: ${err.message}`);
+      return false;
+    }
+  }
+
+  function scheduleAutoPush() {
+    clearTimeout(syncDebounceTimer);
+    if (!navigator.onLine) {
+      syncCfg.pendingPush = true;
+      saveSyncConfig();
+      setSyncState("pending", "Đang offline — sẽ tự đồng bộ khi có mạng");
+      return;
+    }
+    setSyncState("syncing", "Đang chuẩn bị đồng bộ thay đổi...");
+    syncDebounceTimer = setTimeout(() => {
+      pushToGist(true);
+    }, 1800);
+  }
+
+  /* ==========================================================================
+     Metrics Calculator (Tabs 1–3)
+     ========================================================================== */
+
   function computeMetrics() {
     let completedCredits = 0;
     let completedPoints = 0;
@@ -375,17 +721,12 @@
       reqSubEl.textContent = `Cần thêm ${m.neededPoints.toFixed(1)} điểm trên ${m.remainingCredits} TC còn lại`;
     }
 
-    // Update HK2 & HK1 tab badges
     const hk2Badge = document.getElementById("nav-hk2-badge");
-    if (hk2Badge) {
-      hk2Badge.textContent = `${m.hk2Credits} TC`;
-    }
+    if (hk2Badge) hk2Badge.textContent = `${m.hk2Credits} TC`;
     const hk1Badge = document.getElementById("nav-hk1-badge");
-    if (hk1Badge) {
-      hk1Badge.textContent = `${m.hk1Credits} TC`;
-    }
+    if (hk1Badge) hk1Badge.textContent = `${m.hk1Credits} TC`;
 
-    // Render 5-block progress bars
+    // 5-block progress bars
     const blockContainer = document.getElementById("overview-blocks");
     blockContainer.innerHTML = Object.keys(window.BLOCK_META)
       .map((key) => {
@@ -414,7 +755,7 @@
       })
       .join("");
 
-    // Render Letter Grade Distribution Chart
+    // Grade Distribution Chart
     const gradeChartEl = document.getElementById("overview-grade-chart");
     const gradeColors = {
       "A+": "hsl(162, 78%, 34%)",
@@ -441,7 +782,7 @@
       })
       .join("");
 
-    // Render Top 3 Upcoming Exams / Pretests
+    // Top 3 Upcoming Exams / Pretests
     const today = getTodayISO();
     const upcomingExams = state.events
       .filter((e) => (e.type === "exam" || e.type === "pretest") && e.date >= today)
@@ -544,7 +885,7 @@
 
     const tbody = document.getElementById("hk1-table-body");
     if (hk1Courses.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Chưa có môn học nào trong <strong>Học kỳ 1 (Năm sau)</strong>. Khi nào có danh sách môn, bạn có thể gửi để nạp sẵn hoặc tự chuyển trạng thái môn sang <strong>Đang học HK1</strong> tại tab <strong>4. Chương trình 203 TC</strong>.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Chưa có môn học nào trong <strong>Học kỳ 1 (Năm sau)</strong>. Bạn có thể tự chuyển trạng thái môn sang <strong>Đang học HK1</strong> tại tab <strong>5. Chương trình 203 TC</strong>.</td></tr>`;
       return;
     }
 
@@ -585,9 +926,280 @@
       .join("");
   }
 
-  // Render Tab 4: 203-Credit Curriculum
+  /* ==========================================================================
+     Tab 4: Đầu việc môn học (Subject Todolist)
+     ========================================================================== */
+
+  function getSubjectInfo(courseId) {
+    const sp = SPECIAL_TASK_SUBJECTS.find((s) => s.id === courseId);
+    if (sp) return { id: sp.id, code: sp.code, name: sp.name, status: "special" };
+    const found = state.courses.find((c) => c.id === courseId);
+    if (found) {
+      return {
+        id: found.id,
+        code: found.code || "Tự chọn",
+        name: found.name,
+        status: found.status,
+        credits: found.credits
+      };
+    }
+    return { id: courseId, code: "KHÁC", name: "Học phần khác", status: "other" };
+  }
+
+  function populateTaskCourseSelect() {
+    const sel = document.getElementById("task-course-select");
+    if (!sel) return;
+    const prevVal = sel.value;
+
+    const hk2 = state.courses.filter((c) => c.status === "hk2");
+    const hk1 = state.courses.filter((c) => c.status === "hk1");
+    const others = state.courses.filter((c) => c.status !== "hk2" && c.status !== "hk1");
+
+    let html = "";
+    if (hk2.length > 0) {
+      html += `<optgroup label="Đang học HK2 (${hk2.length} môn)">`;
+      hk2.forEach((c) => {
+        html += `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${c.credits} TC)</option>`;
+      });
+      html += `</optgroup>`;
+    }
+    if (hk1.length > 0) {
+      html += `<optgroup label="Đang học HK1 (${hk1.length} môn)">`;
+      hk1.forEach((c) => {
+        html += `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${c.credits} TC)</option>`;
+      });
+      html += `</optgroup>`;
+    }
+    html += `<optgroup label="Lâm sàng & Kế hoạch chung">`;
+    SPECIAL_TASK_SUBJECTS.forEach((sp) => {
+      html += `<option value="${escapeHtml(sp.id)}">${escapeHtml(sp.name)}</option>`;
+    });
+    html += `</optgroup>`;
+
+    html += `<optgroup label="Các môn khác trong 203 TC">`;
+    others.forEach((c) => {
+      const label = c.code ? `${c.name} (${c.code})` : c.name;
+      html += `<option value="${escapeHtml(c.id)}">${escapeHtml(label)}</option>`;
+    });
+    html += `</optgroup>`;
+
+    sel.innerHTML = html;
+    if (prevVal && sel.querySelector(`option[value="${CSS.escape(prevVal)}"]`)) {
+      sel.value = prevVal;
+    }
+  }
+
+  function renderTasks() {
+    populateTaskCourseSelect();
+
+    const today = getTodayISO();
+    const total = state.todos.length;
+    const doneCount = state.todos.filter((t) => t.done).length;
+    const pendingCount = total - doneCount;
+    const highPending = state.todos.filter((t) => !t.done && t.priority === "high").length;
+
+    let dueSoonCount = 0;
+    let overdueCount = 0;
+    state.todos.forEach((t) => {
+      if (t.done || !t.dueDate) return;
+      const diff = daysBetween(today, t.dueDate);
+      if (diff < 0) {
+        overdueCount++;
+        dueSoonCount++;
+      } else if (diff <= 3) {
+        dueSoonCount++;
+      }
+    });
+
+    const uniqueSubjects = new Set(state.todos.map((t) => t.courseId));
+
+    // Nav badge
+    const navBadge = document.getElementById("nav-tasks-badge");
+    if (navBadge) navBadge.textContent = String(pendingCount);
+
+    // KPIs
+    document.getElementById("tasks-kpi-pending").textContent = String(pendingCount);
+    document.getElementById("tasks-kpi-pending-sub").textContent = `Ưu tiên cao: ${highPending} việc`;
+    document.getElementById("tasks-kpi-done").textContent = String(doneCount);
+    const rate = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+    document.getElementById("tasks-kpi-rate").textContent = `Tỷ lệ hoàn thành: ${rate}%`;
+    document.getElementById("tasks-kpi-due").textContent = String(dueSoonCount);
+    document.getElementById("tasks-kpi-due-sub").textContent =
+      overdueCount > 0 ? `Có ${overdueCount} việc đã quá hạn!` : "Không có đầu việc quá hạn";
+    document.getElementById("tasks-kpi-subjects").textContent = String(uniqueSubjects.size);
+
+    // Filter pills active state
+    document.querySelectorAll("[data-task-filter]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-task-filter") === state.taskFilter);
+    });
+
+    // Course filter dropdown
+    const courseFilterEl = document.getElementById("select-task-course-filter");
+    if (courseFilterEl) {
+      const subjectOptions = Array.from(uniqueSubjects).map((cid) => getSubjectInfo(cid));
+      courseFilterEl.innerHTML =
+        `<option value="all">Tất cả các môn có việc (${subjectOptions.length})</option>` +
+        subjectOptions
+          .map(
+            (s) =>
+              `<option value="${escapeHtml(s.id)}" ${state.taskCourseFilter === s.id ? "selected" : ""}>${escapeHtml(s.name)}</option>`
+          )
+          .join("");
+      if (state.taskCourseFilter !== "all" && !uniqueSubjects.has(state.taskCourseFilter)) {
+        state.taskCourseFilter = "all";
+        courseFilterEl.value = "all";
+      }
+    }
+
+    const q = state.taskSearch.trim().toLowerCase();
+    const filtered = state.todos.filter((t) => {
+      if (state.taskFilter === "pending" && t.done) return false;
+      if (state.taskFilter === "done" && !t.done) return false;
+      if (state.taskFilter === "high" && (t.done || t.priority !== "high")) return false;
+      if (state.taskCourseFilter !== "all" && t.courseId !== state.taskCourseFilter) return false;
+      if (q) {
+        const subj = getSubjectInfo(t.courseId);
+        const hay = `${t.title} ${subj.name} ${subj.code}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const container = document.getElementById("tasks-groups-container");
+    if (state.todos.length === 0) {
+      container.innerHTML = `<div class="surface-card empty-state" style="grid-column: 1 / -1;">Chưa có đầu việc nào. Hãy chọn một môn học ở khung phía trên (ví dụ: các môn HK2) và thêm việc cần làm đầu tiên!</div>`;
+      return;
+    }
+    if (filtered.length === 0) {
+      container.innerHTML = `<div class="surface-card empty-state" style="grid-column: 1 / -1;">Không có đầu việc nào khớp với bộ lọc hiện tại.</div>`;
+      return;
+    }
+
+    // Group by courseId
+    const groups = new Map();
+    filtered.forEach((t) => {
+      if (!groups.has(t.courseId)) groups.set(t.courseId, []);
+      groups.get(t.courseId).push(t);
+    });
+
+    const priorityRank = { high: 0, medium: 1, low: 2 };
+
+    let html = "";
+    groups.forEach((items, courseId) => {
+      const subj = getSubjectInfo(courseId);
+      const allForCourse = state.todos.filter((t) => t.courseId === courseId);
+      const doneForCourse = allForCourse.filter((t) => t.done).length;
+      const pctCourse = allForCourse.length > 0 ? Math.round((doneForCourse / allForCourse.length) * 100) : 0;
+
+      // Sort: pending first, then priority, then dueDate
+      items.sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        if (priorityRank[a.priority] !== priorityRank[b.priority]) {
+          return priorityRank[a.priority] - priorityRank[b.priority];
+        }
+        if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+        if (a.dueDate) return -1;
+        if (b.dueDate) return 1;
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+
+      const itemsHtml = items
+        .map((t) => {
+          const tagMeta = TASK_TAG_LABELS[t.tag] || TASK_TAG_LABELS.other;
+          const prioMeta = TASK_PRIORITY_LABELS[t.priority] || TASK_PRIORITY_LABELS.medium;
+          let dueBadge = "";
+          if (t.dueDate) {
+            const diff = daysBetween(today, t.dueDate);
+            if (t.done) {
+              dueBadge = `<span class="pill pill-neutral mono">📅 ${formatDayMonthVN(t.dueDate)}</span>`;
+            } else if (diff < 0) {
+              dueBadge = `<span class="pill pill-rose mono">Quá hạn ${Math.abs(diff)} ngày (${formatDayMonthVN(t.dueDate)})</span>`;
+            } else if (diff === 0) {
+              dueBadge = `<span class="pill pill-rose mono">Hạn hôm nay</span>`;
+            } else if (diff <= 3) {
+              dueBadge = `<span class="pill pill-amber mono">Còn ${diff} ngày (${formatDayMonthVN(t.dueDate)})</span>`;
+            } else {
+              dueBadge = `<span class="pill pill-neutral mono">📅 ${formatDayMonthVN(t.dueDate)}</span>`;
+            }
+          }
+
+          return `
+            <div class="task-item ${t.done ? "is-done" : ""}">
+              <input
+                type="checkbox"
+                class="task-checkbox"
+                data-action="toggle-task"
+                data-id="${escapeHtml(t.id)}"
+                ${t.done ? "checked" : ""}
+                aria-label="Đánh dấu hoàn thành: ${escapeHtml(t.title)}"
+              />
+              <div class="task-item-body">
+                <div class="task-item-title">${escapeHtml(t.title)}</div>
+                <div class="task-item-meta">
+                  <span class="pill ${tagMeta.cls}">${tagMeta.label}</span>
+                  ${t.priority === "high" ? `<span class="pill ${prioMeta.cls}">${prioMeta.label}</span>` : ""}
+                  ${dueBadge}
+                </div>
+              </div>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                data-action="delete-task"
+                data-id="${escapeHtml(t.id)}"
+                title="Xóa đầu việc"
+                aria-label="Xóa ${escapeHtml(t.title)}"
+              >✕</button>
+            </div>
+          `;
+        })
+        .join("");
+
+      const statusPill =
+        subj.status === "hk2"
+          ? `<span class="pill pill-amber">HK2</span>`
+          : subj.status === "hk1"
+          ? `<span class="pill pill-blue">HK1</span>`
+          : "";
+
+      html += `
+        <article class="surface-card subject-task-card">
+          <div class="subject-card-head">
+            <div>
+              <h3 class="subject-card-title">${escapeHtml(subj.name)}</h3>
+              <span class="subject-card-code mono">${escapeHtml(subj.code)}${subj.credits ? ` · ${subj.credits} TC` : ""}</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.35rem;">
+              ${statusPill}
+              <span class="pill pill-brand mono">${doneForCourse}/${allForCourse.length}</span>
+            </div>
+          </div>
+
+          <div class="progress-track">
+            <div class="progress-fill-done" style="width: ${pctCourse}%"></div>
+          </div>
+
+          <div class="subject-task-list">${itemsHtml}</div>
+
+          <div class="subject-card-footer">
+            <button type="button" class="btn btn-sm" data-action="quick-add-for-course" data-id="${escapeHtml(courseId)}">+ Thêm việc cho môn này</button>
+            ${
+              doneForCourse > 0
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-action="clear-done-course" data-id="${escapeHtml(courseId)}">Dọn ${doneForCourse} việc xong</button>`
+                : ""
+            }
+          </div>
+        </article>
+      `;
+    });
+
+    container.innerHTML = html;
+  }
+
+  /* ==========================================================================
+     Tab 5: 203-Credit Curriculum
+     ========================================================================== */
+
   function renderCurriculum() {
-    // Update filter buttons active state
     document.querySelectorAll("[data-curr-filter]").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-curr-filter") === state.curriculumFilter);
     });
@@ -713,49 +1325,25 @@
       blocksHtml || `<div class="surface-card empty-state">Không tìm thấy học phần nào khớp với bộ lọc hiện tại.</div>`;
   }
 
-  // Render Tab 5: Schedule & Exams
-  function renderSchedule() {
-    const upcomingBtn = document.getElementById("sched-toggle-upcoming-btn");
-    if (upcomingBtn) {
-      upcomingBtn.classList.toggle("active", state.scheduleUpcomingOnly);
-      upcomingBtn.setAttribute("aria-pressed", state.scheduleUpcomingOnly ? "true" : "false");
-      upcomingBtn.innerHTML = state.scheduleUpcomingOnly
-        ? '<span aria-hidden="true">✓</span> Sắp tới (Từ hôm nay)'
-        : "Sắp tới (Từ hôm nay)";
-    }
+  /* ==========================================================================
+     Tab 6: Schedule & Exams (List + Week Grid + Month Grid)
+     ========================================================================== */
 
-    document.querySelectorAll("[data-sched-filter]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-sched-filter") === state.scheduleFilter);
-    });
-
-    const hideToggle = document.getElementById("toggle-hide-thls");
-    if (hideToggle) {
-      hideToggle.checked = state.hideMorningClinical;
-    }
-
+  function getFilteredScheduleEvents(ignoreUpcomingAndMonth) {
     const today = getTodayISO();
-
-    const totalBtn = document.getElementById("sched-filter-all-btn");
-    if (totalBtn) {
-      const baseCount = state.scheduleUpcomingOnly
-        ? state.events.filter((e) => e.date >= today).length
-        : state.events.length;
-      totalBtn.textContent = `Tất cả (${baseCount})`;
-    }
-
     const q = state.scheduleSearch.trim().toLowerCase();
 
-    const filtered = state.events
+    return state.events
       .filter((ev) => {
         if (state.hideMorningClinical && /^THLS Nội\s*[12]$/i.test(ev.title.trim())) {
           return false;
         }
-        if (state.scheduleUpcomingOnly && ev.date < today) return false;
+        if (!ignoreUpcomingAndMonth && state.scheduleUpcomingOnly && ev.date < today) return false;
         if (state.scheduleFilter === "exam_pretest" && ev.type === "class") return false;
         if (state.scheduleFilter === "exam_only" && ev.type !== "exam") return false;
         if (state.scheduleFilter === "class_only" && ev.type !== "class") return false;
 
-        if (state.scheduleMonth !== "all" && !ev.date.startsWith(state.scheduleMonth)) {
+        if (!ignoreUpcomingAndMonth && state.scheduleMonth !== "all" && !ev.date.startsWith(state.scheduleMonth)) {
           return false;
         }
         if (q) {
@@ -765,85 +1353,738 @@
         return true;
       })
       .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  }
 
-    const countEl = document.getElementById("schedule-result-count");
-    if (countEl) {
-      countEl.textContent = `Hiển thị ${filtered.length} sự kiện`;
-    }
+  function renderEventRowHtml(ev) {
+    const typeBadge =
+      ev.type === "exam"
+        ? `<span class="pill pill-rose">Thi chính thức</span>`
+        : ev.type === "pretest"
+        ? `<span class="pill pill-amber">Pretest</span>`
+        : `<span class="pill pill-blue">Lịch học</span>`;
 
-    const listEl = document.getElementById("schedule-days-container");
-    if (filtered.length === 0) {
-      listEl.innerHTML = `<div class="surface-card empty-state">Không có lịch học hoặc lịch thi nào khớp với bộ lọc đang chọn.</div>`;
+    return `
+      <div class="event-row type-${escapeHtml(ev.type)}">
+        <div class="event-time mono">${escapeHtml(ev.start)} – ${escapeHtml(ev.end)}</div>
+        <div class="event-main">
+          <div class="event-title">${escapeHtml(ev.title)}</div>
+          ${ev.location ? `<div class="event-loc">📍 Phòng / Địa điểm: <strong>${escapeHtml(ev.location)}</strong></div>` : ""}
+        </div>
+        <div class="event-badges">
+          ${typeBadge}
+          <button type="button" class="btn btn-ghost btn-sm" data-action="delete-event" data-id="${escapeHtml(ev.id)}" title="Xóa sự kiện này" aria-label="Xóa ${escapeHtml(ev.title)}">✕</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSelectedDayPanel(dateISO, eventsByDate) {
+    const panel = document.getElementById("schedule-selected-day-panel");
+    if (!panel) return;
+    if (!dateISO || state.scheduleView === "list") {
+      panel.style.display = "none";
       return;
     }
 
-    // Group by date
-    const byDate = new Map();
-    filtered.forEach((ev) => {
-      if (!byDate.has(ev.date)) byDate.set(ev.date, []);
-      byDate.get(ev.date).push(ev);
-    });
+    const dayEvents = eventsByDate.get(dateISO) || [];
+    panel.style.display = "block";
+    panel.innerHTML = `
+      <section class="surface-card">
+        <div class="section-header" style="margin-bottom: 0.75rem;">
+          <div>
+            <h3 class="section-title">Chi tiết ngày: ${formatDateVN(dateISO)}</h3>
+            <p class="section-desc">${dayEvents.length > 0 ? `Có ${dayEvents.length} sự kiện trong ngày này.` : "Không có sự kiện nào khớp bộ lọc trong ngày này."}</p>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" data-action="add-event-on-date" data-date="${escapeHtml(dateISO)}">+ Thêm lịch ngày này</button>
+        </div>
+        <div class="event-list">
+          ${
+            dayEvents.length > 0
+              ? dayEvents.map(renderEventRowHtml).join("")
+              : `<div class="empty-state" style="padding: 1rem;">Trống lịch — thích hợp để tự học hoặc ôn lại bài cũ.</div>`
+          }
+        </div>
+      </section>
+    `;
+  }
 
-    let html = "";
-    byDate.forEach((dayEvents, dateISO) => {
-      const diff = daysBetween(today, dateISO);
-      let countdownHtml = "";
-      if (diff === 0) {
-        countdownHtml = `<span class="pill pill-brand mono">Hôm nay</span>`;
-      } else if (diff === 1) {
-        countdownHtml = `<span class="pill pill-amber mono">Ngày mai</span>`;
-      } else if (diff > 1) {
-        countdownHtml = `<span class="pill pill-neutral mono">Còn ${diff} ngày</span>`;
-      } else {
-        countdownHtml = `<span class="pill pill-neutral mono" style="opacity: 0.7">Đã qua (${Math.abs(diff)} ngày)</span>`;
+  function renderScheduleWeek(eventsByDate) {
+    const today = getTodayISO();
+    const monISO = getMondayISO(state.scheduleCursorDate);
+    const sunISO = addDaysISO(monISO, 6);
+
+    const titleEl = document.getElementById("cal-period-title");
+    if (titleEl) {
+      titleEl.textContent = `Tuần ${formatDayMonthVN(monISO)} – ${formatShortDateVN(sunISO)}`;
+    }
+
+    let weekExam = 0;
+    let weekPretest = 0;
+    let weekClass = 0;
+    const colsHtml = [];
+
+    for (let i = 0; i < 7; i++) {
+      const dateISO = addDaysISO(monISO, i);
+      const dayEvents = eventsByDate.get(dateISO) || [];
+      let dayExams = 0;
+      let dayPretests = 0;
+      dayEvents.forEach((ev) => {
+        if (ev.type === "exam") {
+          weekExam++;
+          dayExams++;
+        } else if (ev.type === "pretest") {
+          weekPretest++;
+          dayPretests++;
+        } else {
+          weekClass++;
+        }
+      });
+
+      const isToday = dateISO === today;
+      const hasHeavy = dayExams + dayPretests >= 2;
+      const chipsHtml =
+        dayEvents.length > 0
+          ? dayEvents
+              .map(
+                (ev) => `
+              <div class="cal-event-chip type-${escapeHtml(ev.type)}" data-action="select-cal-day" data-date="${escapeHtml(dateISO)}" title="${escapeHtml(ev.start)}–${escapeHtml(ev.end)} · ${escapeHtml(ev.title)}">
+                <span class="cal-event-chip-time mono">${escapeHtml(ev.start)}–${escapeHtml(ev.end)}</span>
+                <span class="cal-event-chip-title">${escapeHtml(ev.title)}</span>
+              </div>
+            `
+              )
+              .join("")
+          : `<div style="font-size: 0.76rem; color: var(--text-muted); text-align: center; margin-top: 1.5rem;">Trống</div>`;
+
+      colsHtml.push(`
+        <div class="cal-week-col ${isToday ? "is-today" : ""} ${hasHeavy ? "has-heavy-exam" : ""}">
+          <div class="cal-week-col-head">
+            <span class="cal-week-day-name">${WEEKDAYS_SHORT_MON[i]}</span>
+            <button type="button" class="btn btn-ghost btn-sm mono cal-week-day-num" style="min-height: 28px; padding: 0 0.35rem;" data-action="select-cal-day" data-date="${escapeHtml(dateISO)}">${formatDayMonthVN(dateISO)}</button>
+          </div>
+          ${chipsHtml}
+        </div>
+      `);
+    }
+
+    const densityEl = document.getElementById("cal-density-summary");
+    if (densityEl) {
+      const pressure = weekExam + weekPretest;
+      const alertPill =
+        pressure >= 3 || weekExam >= 2
+          ? `<span class="pill pill-rose">⚠ Tuần cao điểm: ${weekExam} Thi · ${weekPretest} Pretest</span>`
+          : pressure >= 1
+          ? `<span class="pill pill-amber">${weekExam} Thi · ${weekPretest} Pretest · ${weekClass} Học</span>`
+          : `<span class="pill pill-brand">Không có thi/pretest (${weekClass} buổi học)</span>`;
+      densityEl.innerHTML = alertPill;
+    }
+
+    const calContainer = document.getElementById("schedule-calendar-container");
+    calContainer.innerHTML = `<div class="cal-week-wrap"><div class="cal-week-grid">${colsHtml.join("")}</div></div>`;
+
+    // Ensure selected date is within week or show selected day
+    renderSelectedDayPanel(state.scheduleSelectedDate, eventsByDate);
+  }
+
+  function renderScheduleMonth(eventsByDate) {
+    const today = getTodayISO();
+    const cur = parseISO(state.scheduleCursorDate);
+    const year = cur.getFullYear();
+    const month = cur.getMonth(); // 0..11
+
+    const titleEl = document.getElementById("cal-period-title");
+    if (titleEl) {
+      titleEl.textContent = `Tháng ${String(month + 1).padStart(2, "0")} / ${year}`;
+    }
+
+    const firstOfMonth = new Date(year, month, 1);
+    const firstDow = firstOfMonth.getDay(); // 0=Sun
+    const offsetToMon = firstDow === 0 ? -6 : 1 - firstDow;
+    const gridStart = new Date(year, month, 1 + offsetToMon);
+
+    const lastOfMonth = new Date(year, month + 1, 0);
+    const lastDow = lastOfMonth.getDay();
+    const offsetToSun = lastDow === 0 ? 0 : 7 - lastDow;
+    const gridEnd = new Date(year, month + 1, offsetToSun);
+
+    let monthExams = 0;
+    let monthPretests = 0;
+    let rowsHtml = "";
+    let iter = new Date(gridStart);
+    let weekIdx = 1;
+
+    while (iter <= gridEnd) {
+      let wkExams = 0;
+      let wkPretests = 0;
+      let wkCells = "";
+
+      for (let d = 0; d < 7; d++) {
+        const iso = toISO(iter);
+        const inMonth = iter.getMonth() === month;
+        const dayEvs = eventsByDate.get(iso) || [];
+        const exCount = dayEvs.filter((e) => e.type === "exam").length;
+        const preCount = dayEvs.filter((e) => e.type === "pretest").length;
+        const clsCount = dayEvs.filter((e) => e.type === "class").length;
+
+        wkExams += exCount;
+        wkPretests += preCount;
+        if (inMonth) {
+          monthExams += exCount;
+          monthPretests += preCount;
+        }
+
+        const badges = [];
+        if (exCount > 0) badges.push(`<span class="cal-mini-pill cal-mini-exam mono">${exCount} Thi</span>`);
+        if (preCount > 0) badges.push(`<span class="cal-mini-pill cal-mini-pretest mono">${preCount} Pre</span>`);
+        if (exCount === 0 && preCount === 0 && clsCount > 0) {
+          badges.push(`<span class="cal-mini-pill cal-mini-class mono">${clsCount}</span>`);
+        }
+
+        // Prioritize showing exams/pretests first in cell preview
+        const sortedPreview = [...dayEvs].sort((a, b) => {
+          const rank = { exam: 0, pretest: 1, class: 2 };
+          return rank[a.type] - rank[b.type];
+        });
+        const previewLines = sortedPreview
+          .slice(0, 2)
+          .map(
+            (ev) =>
+              `<div class="cal-day-preview-line type-${escapeHtml(ev.type)}" title="${escapeHtml(ev.title)}">${escapeHtml(ev.title)}</div>`
+          )
+          .join("");
+        const moreLine =
+          sortedPreview.length > 2
+            ? `<div style="font-size: 0.68rem; color: var(--text-muted); padding-left: 0.2rem;">+${sortedPreview.length - 2} khác</div>`
+            : "";
+
+        const clsList = ["cal-month-day-cell"];
+        if (!inMonth) clsList.push("other-month");
+        if (iso === today) clsList.push("is-today");
+        if (iso === state.scheduleSelectedDate) clsList.push("is-selected");
+
+        wkCells += `
+          <td class="${clsList.join(" ")}" data-action="select-cal-day" data-date="${escapeHtml(iso)}">
+            <div class="cal-day-top">
+              <span class="cal-day-num mono">${iter.getDate()}</span>
+              <div class="cal-day-badges">${badges.join("")}</div>
+            </div>
+            <div class="cal-day-preview">
+              ${previewLines}
+              ${moreLine}
+            </div>
+          </td>
+        `;
+
+        iter.setDate(iter.getDate() + 1);
       }
 
-      const itemsHtml = dayEvents
-        .map((ev) => {
-          const typeBadge =
-            ev.type === "exam"
-              ? `<span class="pill pill-rose">Thi chính thức</span>`
-              : ev.type === "pretest"
-              ? `<span class="pill pill-amber">Pretest</span>`
-              : `<span class="pill pill-blue">Lịch học</span>`;
+      const wkPressure = wkExams + wkPretests;
+      const wkCls =
+        wkPressure >= 3 || wkExams >= 2
+          ? "cal-month-week-cell week-heavy"
+          : wkPressure >= 1
+          ? "cal-month-week-cell week-busy"
+          : "cal-month-week-cell";
+      const wkLabel =
+        wkPressure > 0
+          ? `<div class="mono" style="font-size: 0.72rem; font-weight: 800;">${wkExams > 0 ? `${wkExams} Thi` : ""}${wkExams > 0 && wkPretests > 0 ? "<br>" : ""}${wkPretests > 0 ? `${wkPretests} Pre` : ""}</div>`
+          : `<div style="font-size: 0.7rem; color: var(--text-muted);">Nhẹ</div>`;
 
-          return `
-            <div class="event-row type-${escapeHtml(ev.type)}">
-              <div class="event-time mono">${escapeHtml(ev.start)} – ${escapeHtml(ev.end)}</div>
-              <div class="event-main">
-                <div class="event-title">${escapeHtml(ev.title)}</div>
-                ${ev.location ? `<div class="event-loc">📍 Phòng / Địa điểm: <strong>${escapeHtml(ev.location)}</strong></div>` : ""}
-              </div>
-              <div class="event-badges">
-                ${typeBadge}
-                <button type="button" class="btn btn-ghost btn-sm" data-action="delete-event" data-id="${escapeHtml(ev.id)}" title="Xóa sự kiện này" aria-label="Xóa ${escapeHtml(ev.title)}">✕</button>
-              </div>
-            </div>
-          `;
-        })
-        .join("");
-
-      html += `
-        <div class="day-group">
-          <div class="day-header">
-            <span class="day-title">${formatDateVN(dateISO)}</span>
-            ${countdownHtml}
-          </div>
-          <div class="event-list">${itemsHtml}</div>
-        </div>
+      rowsHtml += `
+        <tr>
+          <td class="${wkCls}" title="Mật độ Thi & Pretest của Tuần ${weekIdx}">
+            <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.2rem;">Tuần ${weekIdx}</div>
+            ${wkLabel}
+          </td>
+          ${wkCells}
+        </tr>
       `;
+      weekIdx++;
+    }
+
+    const densityEl = document.getElementById("cal-density-summary");
+    if (densityEl) {
+      densityEl.innerHTML = `
+        <span class="pill pill-rose mono">${monthExams} Thi chính thức</span>
+        <span class="pill pill-amber mono">${monthPretests} Pretest</span>
+        <span class="cal-legend-item" style="font-size: 0.76rem;">Bấm vào ngày để xem chi tiết</span>
+      `;
+    }
+
+    const calContainer = document.getElementById("schedule-calendar-container");
+    calContainer.innerHTML = `
+      <div class="cal-month-wrap">
+        <table class="cal-month-table">
+          <thead>
+            <tr>
+              <th>Mật độ</th>
+              ${WEEKDAYS_SHORT_MON.map((w) => `<th>${w}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+
+    renderSelectedDayPanel(state.scheduleSelectedDate, eventsByDate);
+  }
+
+  function renderSchedule() {
+    // View switcher active state
+    document.querySelectorAll("[data-sched-view]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-sched-view") === state.scheduleView);
     });
 
-    listEl.innerHTML = html;
+    const upcomingBtn = document.getElementById("sched-toggle-upcoming-btn");
+    if (upcomingBtn) {
+      upcomingBtn.classList.toggle("active", state.scheduleUpcomingOnly);
+      upcomingBtn.setAttribute("aria-pressed", state.scheduleUpcomingOnly ? "true" : "false");
+      upcomingBtn.innerHTML = state.scheduleUpcomingOnly
+        ? '<span aria-hidden="true">✓</span> Sắp tới'
+        : "Sắp tới";
+      upcomingBtn.style.display = state.scheduleView === "list" ? "" : "none";
+    }
+
+    document.querySelectorAll("[data-sched-filter]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-sched-filter") === state.scheduleFilter);
+    });
+
+    const hideToggle = document.getElementById("toggle-hide-thls");
+    if (hideToggle) hideToggle.checked = state.hideMorningClinical;
+
+    const today = getTodayISO();
+    const totalBtn = document.getElementById("sched-filter-all-btn");
+    if (totalBtn) {
+      const baseCount =
+        state.scheduleView === "list" && state.scheduleUpcomingOnly
+          ? state.events.filter((e) => e.date >= today).length
+          : state.events.length;
+      totalBtn.textContent = `Tất cả (${baseCount})`;
+    }
+
+    const listEl = document.getElementById("schedule-days-container");
+    const calBar = document.getElementById("schedule-calendar-bar");
+    const calEl = document.getElementById("schedule-calendar-container");
+    const selDayEl = document.getElementById("schedule-selected-day-panel");
+    const countEl = document.getElementById("schedule-result-count");
+
+    if (state.scheduleView === "list") {
+      calBar.style.display = "none";
+      calEl.style.display = "none";
+      selDayEl.style.display = "none";
+      listEl.style.display = "block";
+
+      const filtered = getFilteredScheduleEvents(false);
+      if (countEl) countEl.textContent = `Hiển thị ${filtered.length} sự kiện`;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="surface-card empty-state">Không có lịch học hoặc lịch thi nào khớp với bộ lọc đang chọn.</div>`;
+        return;
+      }
+
+      const byDate = new Map();
+      filtered.forEach((ev) => {
+        if (!byDate.has(ev.date)) byDate.set(ev.date, []);
+        byDate.get(ev.date).push(ev);
+      });
+
+      let html = "";
+      byDate.forEach((dayEvents, dateISO) => {
+        const diff = daysBetween(today, dateISO);
+        let countdownHtml = "";
+        if (diff === 0) {
+          countdownHtml = `<span class="pill pill-brand mono">Hôm nay</span>`;
+        } else if (diff === 1) {
+          countdownHtml = `<span class="pill pill-amber mono">Ngày mai</span>`;
+        } else if (diff > 1) {
+          countdownHtml = `<span class="pill pill-neutral mono">Còn ${diff} ngày</span>`;
+        } else {
+          countdownHtml = `<span class="pill pill-neutral mono" style="opacity: 0.7">Đã qua (${Math.abs(diff)} ngày)</span>`;
+        }
+
+        html += `
+          <div class="day-group">
+            <div class="day-header">
+              <span class="day-title">${formatDateVN(dateISO)}</span>
+              ${countdownHtml}
+            </div>
+            <div class="event-list">${dayEvents.map(renderEventRowHtml).join("")}</div>
+          </div>
+        `;
+      });
+
+      listEl.innerHTML = html;
+    } else {
+      // Week or Month Calendar Grid
+      listEl.style.display = "none";
+      calBar.style.display = "flex";
+      calEl.style.display = "block";
+
+      const gridEvents = getFilteredScheduleEvents(true);
+      if (countEl) countEl.textContent = `${gridEvents.length} sự kiện khớp bộ lọc`;
+
+      const byDate = new Map();
+      gridEvents.forEach((ev) => {
+        if (!byDate.has(ev.date)) byDate.set(ev.date, []);
+        byDate.get(ev.date).push(ev);
+      });
+
+      if (state.scheduleView === "week") {
+        renderScheduleWeek(byDate);
+      } else {
+        renderScheduleMonth(byDate);
+      }
+    }
   }
+
+  /* ==========================================================================
+     Tab 7: Medical Reference & Clinical Calculators (Offline)
+     ========================================================================== */
+
+  function setCalcResult(id, main, sub, tone) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = `calc-result ${tone ? `tone-${tone}` : ""}`;
+    el.innerHTML = `<div class="calc-result-main mono">${main}</div><div class="calc-result-sub">${sub}</div>`;
+  }
+
+  function updateAllCalculators() {
+    // 1. BMI (IDI & WPRO Asian + WHO + Devine IBW)
+    const w = parseFloat(document.getElementById("calc-bmi-w")?.value);
+    const hCm = parseFloat(document.getElementById("calc-bmi-h")?.value);
+    const bmiSex = document.getElementById("calc-bmi-sex")?.value || "male";
+    if (w > 0 && hCm > 30) {
+      const hM = hCm / 100;
+      const bmi = w / (hM * hM);
+      let asianCat = "";
+      let tone = "ok";
+      if (bmi < 18.5) {
+        asianCat = "Thiếu cân (Gầy)";
+        tone = "warn";
+      } else if (bmi < 23) {
+        asianCat = "Bình thường (Châu Á)";
+        tone = "ok";
+      } else if (bmi < 25) {
+        asianCat = "Thừa cân (Tiền béo phì — Châu Á)";
+        tone = "warn";
+      } else if (bmi < 30) {
+        asianCat = "Béo phì độ I (Châu Á)";
+        tone = "danger";
+      } else {
+        asianCat = "Béo phì độ II (Châu Á)";
+        tone = "danger";
+      }
+      const hIn = hCm / 2.54;
+      const ibw = (bmiSex === "male" ? 50 : 45.5) + 2.3 * Math.max(0, hIn - 60);
+      setCalcResult(
+        "res-bmi",
+        `BMI = ${bmi.toFixed(1)} kg/m²`,
+        `Phân loại IDI & WPRO: <strong>${asianCat}</strong> · Cân nặng lý tưởng (Devine): <strong>${ibw.toFixed(1)} kg</strong>`,
+        tone
+      );
+    }
+
+    // 2. eGFR (CKD-EPI 2021 race-free — KDIGO 2024)
+    const egfrCrRaw = parseFloat(document.getElementById("calc-egfr-cr")?.value);
+    const egfrUnit = document.getElementById("calc-egfr-unit")?.value || "umol";
+    const egfrAge = parseFloat(document.getElementById("calc-egfr-age")?.value);
+    const egfrSex = document.getElementById("calc-egfr-sex")?.value || "male";
+    if (egfrCrRaw > 0 && egfrAge >= 18) {
+      const scrMg = egfrUnit === "umol" ? egfrCrRaw / 88.4 : egfrCrRaw;
+      const kappa = egfrSex === "female" ? 0.7 : 0.9;
+      const alpha = egfrSex === "female" ? -0.241 : -0.302;
+      const sexFactor = egfrSex === "female" ? 1.012 : 1.0;
+      const ratio = scrMg / kappa;
+      const egfr =
+        142 *
+        Math.pow(Math.min(ratio, 1), alpha) *
+        Math.pow(Math.max(ratio, 1), -1.2) *
+        Math.pow(0.9938, egfrAge) *
+        sexFactor;
+
+      let stage = "G1 — Bình thường / cao";
+      let tone = "ok";
+      if (egfr < 15) {
+        stage = "G5 — Suy thận giai đoạn cuối (< 15)";
+        tone = "danger";
+      } else if (egfr < 30) {
+        stage = "G4 — Giảm nặng (15–29)";
+        tone = "danger";
+      } else if (egfr < 45) {
+        stage = "G3b — Giảm trung bình đến nặng (30–44)";
+        tone = "warn";
+      } else if (egfr < 60) {
+        stage = "G3a — Giảm nhẹ đến trung bình (45–59)";
+        tone = "warn";
+      } else if (egfr < 90) {
+        stage = "G2 — Giảm nhẹ (60–89)";
+        tone = "ok";
+      }
+      setCalcResult(
+        "res-egfr",
+        `eGFR = ${egfr.toFixed(1)} mL/phút/1.73 m²`,
+        `Phân độ KDIGO: <strong>${stage}</strong> (Scr = ${scrMg.toFixed(2)} mg/dL)`,
+        tone
+      );
+    }
+
+    // 3. Cockcroft-Gault CrCl
+    const cgCrRaw = parseFloat(document.getElementById("calc-cg-cr")?.value);
+    const cgUnit = document.getElementById("calc-cg-unit")?.value || "umol";
+    const cgAge = parseFloat(document.getElementById("calc-cg-age")?.value);
+    const cgW = parseFloat(document.getElementById("calc-cg-w")?.value);
+    const cgSex = document.getElementById("calc-cg-sex")?.value || "male";
+    if (cgCrRaw > 0 && cgAge > 0 && cgW > 0) {
+      const scrMg = cgUnit === "umol" ? cgCrRaw / 88.4 : cgCrRaw;
+      const crcl = (((140 - cgAge) * cgW) / (72 * scrMg)) * (cgSex === "female" ? 0.85 : 1.0);
+      const tone = crcl < 30 ? "danger" : crcl < 60 ? "warn" : "ok";
+      setCalcResult(
+        "res-cg",
+        `CrCl = ${crcl.toFixed(1)} mL/phút`,
+        crcl < 60
+          ? "Lưu ý chỉnh liều kháng sinh, kháng đông (DOACs) và thuốc thải trừ qua thận."
+          : "Chức năng thanh thải thận tốt (dùng chỉnh liều thuốc theo cân nặng thực/lý tưởng).",
+        tone
+      );
+    }
+
+    // 4. Corrected Sodium for Hyperglycemia (Katz 1.6 & Hillier 2.4)
+    const naMeas = parseFloat(document.getElementById("calc-na-meas")?.value);
+    const gluRaw = parseFloat(document.getElementById("calc-na-glu")?.value);
+    const gluUnit = document.getElementById("calc-na-unit")?.value || "mmol";
+    if (!isNaN(naMeas) && gluRaw >= 0) {
+      const gluMg = gluUnit === "mmol" ? gluRaw * 18.0182 : gluRaw;
+      const excess = Math.max(0, (gluMg - 100) / 100);
+      const naKatz = naMeas + 1.6 * excess;
+      const naHillier = naMeas + 2.4 * excess;
+      const primary = gluMg >= 400 ? naHillier : naKatz;
+      const tone = primary < 135 || primary > 145 ? "warn" : "ok";
+      setCalcResult(
+        "res-na",
+        `Na⁺ hiệu chỉnh = ${primary.toFixed(1)} mmol/L`,
+        `Katz (1.6): <strong>${naKatz.toFixed(1)}</strong> · Hillier (2.4, khi Glu ≥ 22.2 mmol/L): <strong>${naHillier.toFixed(1)}</strong> mmol/L (Glu ≈ ${Math.round(gluMg)} mg/dL)`,
+        tone
+      );
+    }
+
+    // 5. Anion Gap + Albumin Correction + Winter's Formula
+    const agNa = parseFloat(document.getElementById("calc-ag-na")?.value);
+    const agCl = parseFloat(document.getElementById("calc-ag-cl")?.value);
+    const agHco3 = parseFloat(document.getElementById("calc-ag-hco3")?.value);
+    const agAlb = parseFloat(document.getElementById("calc-ag-alb")?.value);
+    if (!isNaN(agNa) && !isNaN(agCl) && !isNaN(agHco3)) {
+      const ag = agNa - (agCl + agHco3);
+      const albVal = isNaN(agAlb) ? 40 : agAlb;
+      const agCorr = ag + 0.25 * (40 - albVal);
+      const winterLow = 1.5 * agHco3 + 8 - 2;
+      const winterHigh = 1.5 * agHco3 + 8 + 2;
+      const isHighAg = agCorr > 12;
+      const tone = agCorr > 16 ? "danger" : isHighAg ? "warn" : "ok";
+      let sub = `AG hiệu chỉnh (Alb ${albVal} g/L): <strong>${agCorr.toFixed(1)} mmol/L</strong> (chuẩn 8–12).`;
+      if (agHco3 < 22) {
+        sub += ` Winter's PaCO₂ dự kiến: <strong>${winterLow.toFixed(1)} – ${winterHigh.toFixed(1)} mmHg</strong>.`;
+        if (isHighAg && 24 - agHco3 > 0) {
+          const deltaRatio = (agCorr - 12) / (24 - agHco3);
+          sub += ` Delta Ratio: <strong>${deltaRatio.toFixed(2)}</strong>.`;
+        }
+      }
+      setCalcResult("res-ag", `Anion Gap = ${ag.toFixed(1)} mmol/L`, sub, tone);
+    }
+
+    // 6. Corrected Calcium
+    const caVal = parseFloat(document.getElementById("calc-ca-val")?.value);
+    const caUnit = document.getElementById("calc-ca-unit")?.value || "mmol";
+    const caAlb = parseFloat(document.getElementById("calc-ca-alb")?.value);
+    if (caVal > 0 && caAlb > 0) {
+      let caCorr = 0;
+      let status = "Bình thường";
+      let tone = "ok";
+      if (caUnit === "mmol") {
+        caCorr = caVal + 0.02 * (40 - caAlb);
+        if (caCorr < 2.15) {
+          status = "Hạ Canxi máu thực sự (< 2.15 mmol/L)";
+          tone = "warn";
+        } else if (caCorr > 2.55) {
+          status = "Tăng Canxi máu (> 2.55 mmol/L)";
+          tone = "danger";
+        }
+        setCalcResult("res-ca", `Ca²⁺ hiệu chỉnh = ${caCorr.toFixed(2)} mmol/L`, status, tone);
+      } else {
+        caCorr = caVal + 0.8 * (4.0 - caAlb / 10);
+        if (caCorr < 8.6) {
+          status = "Hạ Canxi máu thực sự (< 8.6 mg/dL)";
+          tone = "warn";
+        } else if (caCorr > 10.2) {
+          status = "Tăng Canxi máu (> 10.2 mg/dL)";
+          tone = "danger";
+        }
+        setCalcResult("res-ca", `Ca²⁺ hiệu chỉnh = ${caCorr.toFixed(2)} mg/dL`, status, tone);
+      }
+    }
+
+    // 7. Serum Osmolality
+    const osmNa = parseFloat(document.getElementById("calc-osm-na")?.value);
+    const osmGlu = parseFloat(document.getElementById("calc-osm-glu")?.value);
+    const osmUrea = parseFloat(document.getElementById("calc-osm-urea")?.value);
+    if (!isNaN(osmNa) && !isNaN(osmGlu) && !isNaN(osmUrea)) {
+      const osm = 2 * osmNa + osmGlu + osmUrea;
+      const effOsm = 2 * osmNa + osmGlu;
+      let tone = "ok";
+      let interp = "Bình thường (275 – 295 mOsm/kg)";
+      if (osm > 320) {
+        tone = "danger";
+        interp = "Tăng áp lực thẩm thấu nặng (> 320 — cảnh giác HHS)";
+      } else if (osm > 295) {
+        tone = "warn";
+        interp = "Tăng áp lực thẩm thấu máu (> 295 mOsm/kg)";
+      } else if (osm < 275) {
+        tone = "warn";
+        interp = "Giảm áp lực thẩm thấu máu (< 275 mOsm/kg)";
+      }
+      setCalcResult(
+        "res-osm",
+        `Osm = ${osm.toFixed(1)} mOsm/kg`,
+        `${interp} · Áp lực thẩm thấu hiệu dụng (2Na + Glu): <strong>${effOsm.toFixed(1)}</strong>`,
+        tone
+      );
+    }
+
+    // 8. MAP
+    const sbp = parseFloat(document.getElementById("calc-map-sbp")?.value);
+    const dbp = parseFloat(document.getElementById("calc-map-dbp")?.value);
+    if (sbp > 0 && dbp > 0) {
+      const map = (sbp + 2 * dbp) / 3;
+      const pp = sbp - dbp;
+      let tone = "ok";
+      let interp = "Đảm bảo tưới máu cơ quan (≥ 65 mmHg)";
+      if (map < 65) {
+        tone = "danger";
+        interp = "Nguy cơ giảm tưới máu cơ quan (< 65 mmHg — đánh giá sốc/bù dịch/vận mạch)";
+      } else if (map > 110) {
+        tone = "warn";
+        interp = "Huyết áp trung bình cao (> 110 mmHg)";
+      }
+      setCalcResult("res-map", `MAP = ${map.toFixed(0)} mmHg`, `${interp} · Hiệu áp (PP): <strong>${pp} mmHg</strong>`, tone);
+    }
+
+    // 9. GCS
+    const gcsE = parseInt(document.getElementById("calc-gcs-e")?.value || "4", 10);
+    const gcsV = parseInt(document.getElementById("calc-gcs-v")?.value || "5", 10);
+    const gcsM = parseInt(document.getElementById("calc-gcs-m")?.value || "6", 10);
+    const gcsTotal = gcsE + gcsV + gcsM;
+    let gcsTone = "ok";
+    let gcsDesc = "Tỉnh táo / Chấn thương sọ não nhẹ (13–15 điểm).";
+    if (gcsTotal <= 8) {
+      gcsTone = "danger";
+      gcsDesc = "Hôn mê / CTSN nặng (≤ 8 điểm) — ATLS khuyến cáo bảo vệ đường thở (đặt nội khí quản).";
+    } else if (gcsTotal <= 12) {
+      gcsTone = "warn";
+      gcsDesc = "Rối loạn tri giác / CTSN trung bình (9–12 điểm) — theo dõi sát tri giác & đồng tử.";
+    }
+    setCalcResult("res-gcs", `GCS = ${gcsTotal}/15 (E${gcsE} V${gcsV} M${gcsM})`, gcsDesc, gcsTone);
+
+    // 10. CURB-65
+    let curbScore = 0;
+    document.querySelectorAll(".curb65-cb:checked").forEach((cb) => {
+      curbScore += parseInt(cb.value, 10);
+    });
+    let curbTone = "ok";
+    let curbDesc = "Nguy cơ thấp (tử vong 30 ngày < 3%) — Cân nhắc điều trị ngoại trú.";
+    if (curbScore === 2) {
+      curbTone = "warn";
+      curbDesc = "Nguy cơ trung bình (tử vong ~9%) — Nhập viện điều trị nội trú hoặc theo dõi sát ngắn hạn.";
+    } else if (curbScore >= 3) {
+      curbTone = "danger";
+      curbDesc =
+        curbScore >= 4
+          ? "Viêm phổi nặng (tử vong 22–40%) — Nhập viện cấp cứu, cân nhắc ICU ngay."
+          : "Viêm phổi nặng (tử vong ~15–20%) — Nhập viện nội trú, đánh giá tiêu chuẩn ICU.";
+    }
+    setCalcResult("res-curb65", `CURB-65 = ${curbScore} / 5 điểm`, curbDesc, curbTone);
+
+    // 11. Alvarado Score
+    let alvScore = 0;
+    document.querySelectorAll(".alvarado-cb:checked").forEach((cb) => {
+      alvScore += parseInt(cb.value, 10);
+    });
+    let alvTone = "ok";
+    let alvDesc = "0–4 điểm: Ít khả năng viêm ruột thừa cấp (xem xét chẩn đoán phân biệt khác).";
+    if (alvScore >= 7) {
+      alvTone = "danger";
+      alvDesc = "7–10 điểm: Khả năng cao viêm ruột thừa cấp — Hội chẩn Ngoại khoa, chẩn đoán hình ảnh & chuẩn bị phẫu thuật.";
+    } else if (alvScore >= 5) {
+      alvTone = "warn";
+      alvDesc = "5–6 điểm: Nghi ngờ viêm ruột thừa — Theo dõi sát lâm sàng, siêu âm bụng / CT scan có cản quang.";
+    }
+    setCalcResult("res-alvarado", `Alvarado = ${alvScore} / 10 điểm`, alvDesc, alvTone);
+  }
+
+  function renderMedRef() {
+    document.querySelectorAll("[data-medref-sub]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-medref-sub") === state.medrefSub);
+    });
+    document.getElementById("medref-panel-calculators")?.classList.toggle("active", state.medrefSub === "calculators");
+    document.getElementById("medref-panel-labs")?.classList.toggle("active", state.medrefSub === "labs");
+
+    // Lab Category Pills
+    const pillsWrap = document.getElementById("lab-category-pills");
+    if (pillsWrap && Array.isArray(window.LAB_CATEGORIES)) {
+      pillsWrap.innerHTML = window.LAB_CATEGORIES.map(
+        (cat) =>
+          `<button type="button" class="filter-pill ${state.labCategory === cat.id ? "active" : ""}" data-lab-cat="${escapeHtml(cat.id)}">${escapeHtml(cat.label)}</button>`
+      ).join("");
+    }
+
+    // Lab Table
+    const tbody = document.getElementById("lab-table-body");
+    if (tbody && Array.isArray(window.LAB_REFERENCE_DATA)) {
+      const q = state.labSearch.trim().toLowerCase();
+      const rows = window.LAB_REFERENCE_DATA.filter((item) => {
+        if (state.labCategory !== "all" && item.category !== state.labCategory) return false;
+        if (q) {
+          const hay = `${item.name} ${item.si} ${item.conv} ${item.note} ${item.source}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Không tìm thấy chỉ số xét nghiệm khớp với từ khóa.</td></tr>`;
+      } else {
+        tbody.innerHTML = rows
+          .map(
+            (item) => `
+          <tr>
+            <td class="course-name-cell">${escapeHtml(item.name)}</td>
+            <td class="lab-val-cell mono" style="color: var(--brand-primary);">${escapeHtml(item.si)}</td>
+            <td class="lab-val-cell mono" style="color: var(--text-secondary);">${escapeHtml(item.conv)}</td>
+            <td class="lab-note-cell">
+              <div>${escapeHtml(item.note)}</div>
+              <span class="lab-source-tag">Nguồn: ${escapeHtml(item.source)}</span>
+            </td>
+          </tr>
+        `
+          )
+          .join("");
+      }
+    }
+
+    updateAllCalculators();
+  }
+
+  /* ==========================================================================
+     Render All & Tab Switching
+     ========================================================================== */
 
   function renderAll() {
     const metrics = computeMetrics();
     renderOverview(metrics);
     renderHk2(metrics);
     renderHk1(metrics);
+    renderTasks();
     renderCurriculum();
     renderSchedule();
+    renderMedRef();
   }
 
   function switchTab(tabId) {
@@ -858,16 +2099,9 @@
     });
   }
 
-  // Export & Import JSON
+  // Backup Export & Import JSON (inside Sync modal)
   function exportJson() {
-    const payload = {
-      app: "MyMedJourn",
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      hideMorningClinical: state.hideMorningClinical,
-      courses: state.courses,
-      events: state.events
-    };
+    const payload = buildPersistPayload();
     const jsonStr = JSON.stringify(payload, null, 2);
     const blob = new Blob([jsonStr], { type: "application/json" });
     const filename = `MyMedJourn_${getTodayISO()}.json`;
@@ -897,12 +2131,15 @@
         if (Array.isArray(parsed.events)) {
           state.events = normalizeEvents(parsed.events);
         }
+        if (Array.isArray(parsed.todos)) {
+          state.todos = normalizeTodos(parsed.todos);
+        }
         if (typeof parsed.hideMorningClinical === "boolean") {
           state.hideMorningClinical = parsed.hideMorningClinical;
         }
         saveState();
         renderAll();
-        showToast("Đã đồng bộ dữ liệu JSON thành công!");
+        showToast("Đã nhập dữ liệu JSON thành công!");
       } catch (err) {
         showToast("Không thể đọc file JSON. Vui lòng kiểm tra lại.");
       }
@@ -910,7 +2147,16 @@
     reader.readAsText(file);
   }
 
-  // Wire up DOM events
+  /* ==========================================================================
+     Wire Up DOM Events
+     ========================================================================== */
+
+  function openAddEventModal(prefillDate) {
+    const eventModal = document.getElementById("modal-add-event");
+    document.getElementById("ev-date").value = prefillDate || getTodayISO();
+    eventModal.classList.add("open");
+  }
+
   function bindEvents() {
     // Tab navigation
     document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -940,7 +2186,7 @@
       applyTheme();
     });
 
-    // Export / Import / Reset
+    // Export / Import JSON (fallback inside Sync modal)
     document.getElementById("btn-export-json").addEventListener("click", exportJson);
 
     const fileInput = document.getElementById("input-import-json");
@@ -954,15 +2200,86 @@
       }
     });
 
-    document.getElementById("btn-reset-data").addEventListener("click", () => {
-      if (window.confirm("Khôi phục toàn bộ bảng điểm 203 tín chỉ và 191 lịch học/thi về dữ liệu gốc ban đầu?")) {
-        state.courses = deepClone(window.INITIAL_COURSES);
-        state.events = deepClone(window.INITIAL_EVENTS);
-        state.hideMorningClinical = false;
-        saveState();
-        renderAll();
-        showToast("Đã khôi phục dữ liệu gốc.");
+    // Sync Modal
+    const syncModal = document.getElementById("modal-sync");
+    document.getElementById("btn-open-sync").addEventListener("click", () => {
+      document.getElementById("sync-token-input").value = syncCfg.token;
+      document.getElementById("sync-gist-id-input").value = syncCfg.gistId;
+      document.getElementById("sync-auto-toggle").checked = syncCfg.autoSync;
+      updateSyncUI();
+      syncModal.classList.add("open");
+    });
+    document.getElementById("btn-close-sync").addEventListener("click", () => {
+      syncModal.classList.remove("open");
+    });
+
+    document.getElementById("btn-copy-gist-id").addEventListener("click", () => {
+      const val = document.getElementById("sync-gist-id-input").value.trim();
+      if (!val) {
+        showToast("Chưa có Gist ID để sao chép.");
+        return;
       }
+      navigator.clipboard?.writeText(val).then(
+        () => showToast("Đã sao chép Gist ID!"),
+        () => showToast(`Gist ID: ${val}`)
+      );
+    });
+
+    document.getElementById("form-sync-config").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const token = document.getElementById("sync-token-input").value.trim();
+      const gistId = document.getElementById("sync-gist-id-input").value.trim();
+      const autoSync = document.getElementById("sync-auto-toggle").checked;
+      if (!token) {
+        showToast("Vui lòng nhập GitHub Personal Access Token.");
+        return;
+      }
+      syncCfg.token = token;
+      syncCfg.gistId = gistId;
+      syncCfg.autoSync = autoSync;
+      saveSyncConfig();
+
+      if (!gistId) {
+        await pushToGist(false);
+      } else {
+        await pullFromGist({ force: false, silent: false });
+      }
+    });
+
+    document.getElementById("btn-sync-now").addEventListener("click", () => {
+      if (!syncCfg.token || !syncCfg.gistId) {
+        showToast("Hãy nhập Token và bấm Lưu & Kết nối trước.");
+        return;
+      }
+      pullFromGist({ force: false, silent: false });
+    });
+
+    document.getElementById("btn-sync-push").addEventListener("click", () => {
+      if (!syncCfg.token) {
+        showToast("Hãy nhập Token và bấm Lưu & Kết nối trước.");
+        return;
+      }
+      pushToGist(false);
+    });
+
+    document.getElementById("btn-sync-pull").addEventListener("click", () => {
+      if (!syncCfg.token || !syncCfg.gistId) {
+        showToast("Cần có cả Token và Gist ID để tải từ Cloud.");
+        return;
+      }
+      pullFromGist({ force: true, silent: false });
+    });
+
+    document.getElementById("btn-sync-disconnect").addEventListener("click", () => {
+      syncCfg.token = "";
+      syncCfg.gistId = "";
+      syncCfg.lastSyncedAt = "";
+      syncCfg.pendingPush = false;
+      saveSyncConfig();
+      document.getElementById("sync-token-input").value = "";
+      document.getElementById("sync-gist-id-input").value = "";
+      setSyncState("idle", "Đã ngắt kết nối đồng bộ đám mây");
+      showToast("Đã ngắt kết nối GitHub Gist. Dữ liệu cục bộ vẫn được giữ nguyên.");
     });
 
     // HK2 Preset buttons
@@ -988,6 +2305,51 @@
       showToast("Đã áp dụng kịch bản Bứt phá an toàn (GPA HK2 3.50)");
     });
 
+    // Tab 4: Add Task Form & Filters
+    document.getElementById("form-add-task").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const courseId = document.getElementById("task-course-select").value;
+      const title = document.getElementById("task-title-input").value.trim();
+      const tag = document.getElementById("task-tag-select").value;
+      const priority = document.getElementById("task-priority-select").value;
+      const dueDate = document.getElementById("task-due-input").value;
+
+      if (!courseId || !title) return;
+
+      state.todos.push({
+        id: `todo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        courseId,
+        title,
+        tag,
+        priority,
+        dueDate,
+        done: false,
+        createdAt: new Date().toISOString()
+      });
+      saveState();
+      document.getElementById("task-title-input").value = "";
+      renderTasks();
+      const subj = getSubjectInfo(courseId);
+      showToast(`Đã thêm đầu việc vào môn ${subj.name}`);
+    });
+
+    document.querySelectorAll("[data-task-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.taskFilter = btn.getAttribute("data-task-filter");
+        renderTasks();
+      });
+    });
+
+    document.getElementById("select-task-course-filter").addEventListener("change", (e) => {
+      state.taskCourseFilter = e.target.value;
+      renderTasks();
+    });
+
+    document.getElementById("input-task-search").addEventListener("input", (e) => {
+      state.taskSearch = e.target.value;
+      renderTasks();
+    });
+
     // Delegated changes & clicks in main area
     const mainEl = document.querySelector(".app-main");
 
@@ -995,8 +2357,18 @@
       const target = e.target;
       const action = target.getAttribute("data-action");
       const id = target.getAttribute("data-id");
-      if (!action || !id) return;
 
+      if (action === "toggle-task" && id) {
+        const todo = state.todos.find((t) => t.id === id);
+        if (todo) {
+          todo.done = target.checked;
+          saveState();
+          renderTasks();
+        }
+        return;
+      }
+
+      if (!action || !id) return;
       const course = state.courses.find((c) => c.id === id);
       if (!course) return;
 
@@ -1043,6 +2415,13 @@
     });
 
     mainEl.addEventListener("click", (e) => {
+      const labCatBtn = e.target.closest("[data-lab-cat]");
+      if (labCatBtn) {
+        state.labCategory = labCatBtn.getAttribute("data-lab-cat");
+        renderMedRef();
+        return;
+      }
+
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
       const action = btn.getAttribute("data-action");
@@ -1074,6 +2453,36 @@
           renderAll();
           showToast(`Đã xóa sự kiện: ${title}`);
         }
+      } else if (action === "delete-task") {
+        const idx = state.todos.findIndex((t) => t.id === id);
+        if (idx !== -1) {
+          state.todos.splice(idx, 1);
+          saveState();
+          renderTasks();
+          showToast("Đã xóa đầu việc.");
+        }
+      } else if (action === "quick-add-for-course") {
+        const sel = document.getElementById("task-course-select");
+        const input = document.getElementById("task-title-input");
+        if (sel) sel.value = id;
+        if (input) {
+          input.scrollIntoView({ behavior: "smooth", block: "center" });
+          input.focus();
+        }
+      } else if (action === "clear-done-course") {
+        state.todos = state.todos.filter((t) => !(t.courseId === id && t.done));
+        saveState();
+        renderTasks();
+        showToast("Đã dọn các đầu việc đã hoàn thành.");
+      } else if (action === "select-cal-day") {
+        const dateISO = btn.getAttribute("data-date");
+        if (dateISO) {
+          state.scheduleSelectedDate = dateISO;
+          renderSchedule();
+        }
+      } else if (action === "add-event-on-date") {
+        const dateISO = btn.getAttribute("data-date");
+        openAddEventModal(dateISO);
       }
     });
 
@@ -1088,6 +2497,45 @@
     document.getElementById("input-curr-search").addEventListener("input", (e) => {
       state.curriculumSearch = e.target.value;
       renderCurriculum();
+    });
+
+    // Schedule View Switcher & Calendar Nav
+    document.querySelectorAll("[data-sched-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.scheduleView = btn.getAttribute("data-sched-view");
+        renderSchedule();
+      });
+    });
+
+    document.getElementById("btn-cal-prev").addEventListener("click", () => {
+      if (state.scheduleView === "week") {
+        state.scheduleCursorDate = addDaysISO(state.scheduleCursorDate, -7);
+      } else {
+        const dt = parseISO(state.scheduleCursorDate);
+        dt.setDate(1);
+        dt.setMonth(dt.getMonth() - 1);
+        state.scheduleCursorDate = toISO(dt);
+      }
+      renderSchedule();
+    });
+
+    document.getElementById("btn-cal-next").addEventListener("click", () => {
+      if (state.scheduleView === "week") {
+        state.scheduleCursorDate = addDaysISO(state.scheduleCursorDate, 7);
+      } else {
+        const dt = parseISO(state.scheduleCursorDate);
+        dt.setDate(1);
+        dt.setMonth(dt.getMonth() + 1);
+        state.scheduleCursorDate = toISO(dt);
+      }
+      renderSchedule();
+    });
+
+    document.getElementById("btn-cal-today").addEventListener("click", () => {
+      const today = getTodayISO();
+      state.scheduleCursorDate = today;
+      state.scheduleSelectedDate = today;
+      renderSchedule();
     });
 
     // Schedule filters & search
@@ -1108,6 +2556,9 @@
 
     document.getElementById("select-sched-month").addEventListener("change", (e) => {
       state.scheduleMonth = e.target.value;
+      if (e.target.value !== "all" && state.scheduleView !== "list") {
+        state.scheduleCursorDate = `${e.target.value}-01`;
+      }
       renderSchedule();
     });
 
@@ -1122,11 +2573,29 @@
       renderSchedule();
     });
 
-    // Modals: Add Event & iPad Guide
+    // Tab 7: MedRef sub-switcher, Lab search, Calculator live updates
+    document.querySelectorAll("[data-medref-sub]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.medrefSub = btn.getAttribute("data-medref-sub");
+        renderMedRef();
+      });
+    });
+
+    document.getElementById("input-lab-search").addEventListener("input", (e) => {
+      state.labSearch = e.target.value;
+      renderMedRef();
+    });
+
+    const calcPanel = document.getElementById("medref-panel-calculators");
+    if (calcPanel) {
+      calcPanel.addEventListener("input", updateAllCalculators);
+      calcPanel.addEventListener("change", updateAllCalculators);
+    }
+
+    // Modal: Add Event
     const eventModal = document.getElementById("modal-add-event");
     document.getElementById("btn-open-add-event").addEventListener("click", () => {
-      document.getElementById("ev-date").value = getTodayISO();
-      eventModal.classList.add("open");
+      openAddEventModal(state.scheduleView !== "list" ? state.scheduleSelectedDate : getTodayISO());
     });
     document.getElementById("btn-close-add-event").addEventListener("click", () => {
       eventModal.classList.remove("open");
@@ -1159,18 +2628,31 @@
       showToast(`Đã thêm lịch: ${title}`);
     });
 
-    const ipadModal = document.getElementById("modal-ipad-guide");
-    document.getElementById("btn-ipad-guide").addEventListener("click", () => {
-      ipadModal.classList.add("open");
-    });
-    document.getElementById("btn-close-ipad-guide").addEventListener("click", () => {
-      ipadModal.classList.remove("open");
-    });
-
-    [eventModal, ipadModal].forEach((modal) => {
+    [eventModal, syncModal].forEach((modal) => {
       modal.addEventListener("click", (e) => {
         if (e.target === modal) modal.classList.remove("open");
       });
+    });
+
+    // Online / Visibility Auto-Sync hooks
+    window.addEventListener("online", () => {
+      if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync) {
+        if (syncCfg.pendingPush) {
+          pushToGist(true);
+        } else {
+          pullFromGist({ force: false, silent: true });
+        }
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && syncCfg.token && syncCfg.gistId && syncCfg.autoSync) {
+        const now = Date.now();
+        if (now - lastPullAttemptMs > 30000) {
+          lastPullAttemptMs = now;
+          pullFromGist({ force: false, silent: true });
+        }
+      }
     });
   }
 
@@ -1184,10 +2666,21 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    loadSyncConfig();
     loadState();
     applyTheme();
     bindEvents();
     renderAll();
     registerPWA();
+
+    if (syncCfg.token && syncCfg.gistId) {
+      updateSyncUI();
+      if (syncCfg.autoSync && navigator.onLine) {
+        lastPullAttemptMs = Date.now();
+        pullFromGist({ force: false, silent: true });
+      }
+    } else {
+      updateSyncUI();
+    }
   });
 })();
