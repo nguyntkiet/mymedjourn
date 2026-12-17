@@ -481,7 +481,10 @@
             <button type="button" class="filter-pill" id="sched-filter-event-only-btn" data-sched-filter="event_only">Event</button>
           </div>
 
-          <button type="button" class="btn btn-primary" id="btn-open-add-event">+ Thêm lịch mới</button>
+          <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+            <button type="button" class="btn" id="btn-open-gcal-sync" title="Liên kết &amp; kéo lịch từ Google Calendar">📅 Google Calendar</button>
+            <button type="button" class="btn btn-primary" id="btn-open-add-event">+ Thêm lịch mới</button>
+          </div>
         </div>
 
         <div class="toolbar" style="margin-bottom: 0;">
@@ -1105,6 +1108,71 @@
           <button type="button" class="btn btn-sm" id="btn-import-json">⬆ Nhập JSON</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Google Calendar Sync (Apps Script Bridge) -->
+  <div class="modal-backdrop" id="modal-gcal-sync" role="dialog" aria-modal="true" aria-labelledby="modal-gcal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="section-header" style="margin-bottom: 0.4rem;">
+        <div>
+          <h2 class="section-title" id="modal-gcal-title">📅 Liên kết Google Calendar (Apps Script)</h2>
+          <p class="section-desc">Kéo thẳng lịch học, lịch thi &amp; sự kiện CLB từ Google Calendar về MyMedJourn mà không cần nhập tay 2 lần.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-gcal-sync" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="sync-status-banner">
+        <span class="sync-dot" id="gcal-status-dot"></span>
+        <div style="flex: 1;">
+          <strong id="gcal-status-text">Chưa liên kết Google Calendar</strong>
+          <div style="font-size: 0.78rem; color: var(--text-muted);" id="gcal-status-sub">Dán link Web App từ Google Apps Script để tự động kéo lịch.</div>
+        </div>
+      </div>
+
+      <form id="form-gcal-config">
+        <div class="form-grid" style="margin-top: 0.85rem;">
+          <div class="form-field full">
+            <label for="gcal-url-input">Google Apps Script Web App URL *</label>
+            <input
+              type="url"
+              id="gcal-url-input"
+              class="input-control mono"
+              placeholder="https://script.google.com/macros/s/.../exec"
+              required
+            />
+          </div>
+          <div class="form-field">
+            <label for="gcal-key-input">Mã khóa bí mật (nếu có đặt trong Script)</label>
+            <input
+              type="password"
+              id="gcal-key-input"
+              class="input-control mono"
+              placeholder="Tùy chọn (VD: mmj2026)"
+              autocomplete="off"
+            />
+          </div>
+          <div class="form-field">
+            <label for="gcal-default-type">Phân loại mặc định khi kéo về</label>
+            <select id="gcal-default-type" class="select-control">
+              <option value="event">Event (CLB / Sự kiện)</option>
+              <option value="class">Lịch học</option>
+            </select>
+          </div>
+          <div class="form-field full">
+            <label class="switch-label" for="gcal-auto-toggle" style="width: fit-content;">
+              <input type="checkbox" id="gcal-auto-toggle" class="switch-input" checked />
+              <span>Tự động kéo lịch Google Calendar mỗi khi mở app</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="sync-actions-row">
+          <button type="submit" class="btn btn-primary" id="btn-gcal-save-sync">Lưu &amp; Kéo lịch ngay</button>
+          <button type="button" class="btn" id="btn-gcal-pull-now">↻ Kéo lịch ngay</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-gcal-disconnect">Ngắt liên kết</button>
+        </div>
+      </form>
     </div>
   </div>
 

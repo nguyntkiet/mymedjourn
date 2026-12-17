@@ -7,6 +7,7 @@
 
   const STORAGE_KEY = "mymedjourn_state_v2";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
+  const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
   const GIST_FILENAME = "mymedjourn-sync.json";
   const TARGET_GPA = 3.2;
   const TOTAL_PROGRAM_CREDITS = 203;
@@ -289,6 +290,146 @@
       localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(syncCfg));
     } catch (e) {
       // ignore
+    }
+  }
+
+  /* ==========================================================================
+     Google Calendar Sync (via Google Apps Script Web App)
+     ========================================================================== */
+
+  const gcalCfg = {
+    url: "",
+    key: "",
+    defaultType: "event",
+    autoSync: true,
+    lastSyncedAt: ""
+  };
+
+  let gcalStatus = "idle"; // "idle" | "synced" | "syncing" | "error"
+  let gcalStatusMsg = "Chưa liên kết Google Calendar";
+
+  function loadGcalConfig() {
+    try {
+      const raw = localStorage.getItem(GCAL_CFG_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        gcalCfg.url = parsed.url || "";
+        gcalCfg.key = parsed.key || "";
+        gcalCfg.defaultType = parsed.defaultType === "class" ? "class" : "event";
+        gcalCfg.autoSync = parsed.autoSync !== false;
+        gcalCfg.lastSyncedAt = parsed.lastSyncedAt || "";
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  function saveGcalConfig() {
+    try {
+      localStorage.setItem(GCAL_CFG_KEY, JSON.stringify(gcalCfg));
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  function updateGcalUI() {
+    const dot = document.getElementById("gcal-status-dot");
+    const txt = document.getElementById("gcal-status-text");
+    const sub = document.getElementById("gcal-status-sub");
+    const openBtn = document.getElementById("btn-open-gcal-sync");
+
+    if (dot) dot.className = `sync-dot ${gcalStatus === "idle" ? "" : gcalStatus}`;
+    if (txt) txt.textContent = gcalStatusMsg;
+    if (sub) {
+      if (!gcalCfg.url) {
+        sub.textContent = "Dán link Web App từ Google Apps Script để tự động kéo lịch.";
+      } else if (gcalCfg.lastSyncedAt) {
+        sub.textContent = `Lần kéo lịch gần nhất: ${formatTimeShort(gcalCfg.lastSyncedAt)}`;
+      } else {
+        sub.textContent = "Đã lưu đường dẫn Google Apps Script.";
+      }
+    }
+    if (openBtn) {
+      openBtn.textContent = gcalCfg.url ? "📅 GG Calendar ✓" : "📅 Google Calendar";
+    }
+  }
+
+  function classifyGcalEventType(title, defaultType) {
+    const t = String(title || "").toLowerCase();
+    if (/\bthi\b|thi cuối|thi giữa|exam\b/.test(t)) return "exam";
+    if (/pretest|pre-test/.test(t)) return "pretest";
+    if (/lịch học|giảng đường|\bthls\b|thực hành/.test(t)) return "class";
+    return defaultType || "event";
+  }
+
+  async function syncFromGoogleCalendar(silent) {
+    if (!gcalCfg.url) {
+      if (!silent) showToast("Chưa nhập link Google Apps Script.");
+      return false;
+    }
+    if (!navigator.onLine) {
+      gcalStatus = "idle";
+      gcalStatusMsg = "Đang offline — dùng lịch đã lưu trên máy";
+      updateGcalUI();
+      return false;
+    }
+
+    gcalStatus = "syncing";
+    gcalStatusMsg = "Đang kéo lịch từ Google Calendar...";
+    updateGcalUI();
+
+    try {
+      let fetchUrl = gcalCfg.url.trim();
+      if (gcalCfg.key) {
+        const sep = fetchUrl.includes("?") ? "&" : "?";
+        fetchUrl += `${sep}key=${encodeURIComponent(gcalCfg.key.trim())}`;
+      }
+
+      const res = await fetch(fetchUrl, { method: "GET" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || data.ok === false) {
+        throw new Error((data && data.error) || "Phản hồi không hợp lệ từ Apps Script");
+      }
+
+      const incoming = Array.isArray(data.events) ? data.events : [];
+      const winStart = data.windowStart || "";
+      const winEnd = data.windowEnd || "";
+
+      // Keep non-gcal events + gcal events outside fetched window
+      const keptEvents = state.events.filter((ev) => {
+        if (!String(ev.id).startsWith("gcal_")) return true;
+        if (winStart && winEnd && (ev.date < winStart || ev.date > winEnd)) return true;
+        return false;
+      });
+
+      const importedEvents = incoming.map((item, idx) => ({
+        id: `gcal_${item.id || `${item.date}_${idx}`}`,
+        date: item.date || getTodayISO(),
+        start: item.start || "07:00",
+        end: item.end || "08:30",
+        title: item.title || "Sự kiện Google Calendar",
+        location: item.location || "",
+        type: classifyGcalEventType(item.title, gcalCfg.defaultType)
+      }));
+
+      state.events = keptEvents.concat(importedEvents);
+      gcalCfg.lastSyncedAt = new Date().toISOString();
+      saveGcalConfig();
+      saveState();
+      renderAll();
+
+      gcalStatus = "synced";
+      gcalStatusMsg = `Đã đồng bộ ${importedEvents.length} sự kiện từ Google Calendar`;
+      updateGcalUI();
+      if (!silent) showToast(`Đã kéo ${importedEvents.length} sự kiện từ Google Calendar!`);
+      return true;
+    } catch (err) {
+      gcalStatus = "error";
+      gcalStatusMsg = `Lỗi kéo lịch: ${err.message}`;
+      updateGcalUI();
+      if (!silent) showToast(`Lỗi Google Calendar: ${err.message}`);
+      return false;
     }
   }
 
@@ -2915,7 +3056,50 @@
       }
     });
 
-    [eventModal, editTaskModal, syncModal].forEach((modal) => {
+    // Modal: Google Calendar Sync
+    const gcalModal = document.getElementById("modal-gcal-sync");
+    document.getElementById("btn-open-gcal-sync").addEventListener("click", () => {
+      document.getElementById("gcal-url-input").value = gcalCfg.url;
+      document.getElementById("gcal-key-input").value = gcalCfg.key;
+      document.getElementById("gcal-default-type").value = gcalCfg.defaultType;
+      document.getElementById("gcal-auto-toggle").checked = gcalCfg.autoSync;
+      updateGcalUI();
+      gcalModal.classList.add("open");
+    });
+    document.getElementById("btn-close-gcal-sync").addEventListener("click", () => {
+      gcalModal.classList.remove("open");
+    });
+
+    document.getElementById("form-gcal-config").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const url = document.getElementById("gcal-url-input").value.trim();
+      if (!url) return;
+      gcalCfg.url = url;
+      gcalCfg.key = document.getElementById("gcal-key-input").value.trim();
+      gcalCfg.defaultType = document.getElementById("gcal-default-type").value;
+      gcalCfg.autoSync = document.getElementById("gcal-auto-toggle").checked;
+      saveGcalConfig();
+      await syncFromGoogleCalendar(false);
+    });
+
+    document.getElementById("btn-gcal-pull-now").addEventListener("click", () => {
+      syncFromGoogleCalendar(false);
+    });
+
+    document.getElementById("btn-gcal-disconnect").addEventListener("click", () => {
+      gcalCfg.url = "";
+      gcalCfg.key = "";
+      gcalCfg.lastSyncedAt = "";
+      saveGcalConfig();
+      document.getElementById("gcal-url-input").value = "";
+      document.getElementById("gcal-key-input").value = "";
+      gcalStatus = "idle";
+      gcalStatusMsg = "Đã ngắt liên kết Google Calendar";
+      updateGcalUI();
+      showToast("Đã ngắt liên kết Google Calendar.");
+    });
+
+    [eventModal, editTaskModal, syncModal, gcalModal].forEach((modal) => {
       modal.addEventListener("click", (e) => {
         if (e.target === modal) modal.classList.remove("open");
       });
@@ -2929,6 +3113,9 @@
         } else {
           pullFromGist({ force: false, silent: true });
         }
+      }
+      if (gcalCfg.url && gcalCfg.autoSync) {
+        syncFromGoogleCalendar(true);
       }
     });
 
@@ -2977,6 +3164,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     loadSyncConfig();
+    loadGcalConfig();
     loadState();
     applyTheme();
     bindEvents();
@@ -2991,6 +3179,17 @@
       }
     } else {
       updateSyncUI();
+    }
+
+    if (gcalCfg.url) {
+      gcalStatus = "synced";
+      gcalStatusMsg = "Đã liên kết Google Calendar";
+      updateGcalUI();
+      if (gcalCfg.autoSync && navigator.onLine) {
+        syncFromGoogleCalendar(true);
+      }
+    } else {
+      updateGcalUI();
     }
   });
 })();
