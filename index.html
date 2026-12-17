@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
 </head>
 <body>
   <!-- Sticky Header -->
@@ -97,41 +97,46 @@
   <main class="app-main" id="top">
     <!-- TAB 1: TỔNG QUAN -->
     <section id="panel-overview" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-overview">
-      <div class="kpi-grid">
-        <article class="surface-card">
+      <div class="kpi-privacy-bar">
+        <span class="kpi-privacy-hint" id="kpi-privacy-hint">🔒 Chỉ số GPA đang ẩn — Chạm vào 4 ô bên dưới để mở khóa (Face ID / PIN)</span>
+        <button type="button" class="btn btn-sm" id="btn-toggle-kpi-lock">🔓 Mở khóa GPA</button>
+      </div>
+
+      <div class="kpi-grid is-locked" id="overview-kpi-grid" title="Chạm để xác nhận Face ID hoặc nhập mã PIN">
+        <article class="surface-card kpi-card-lockable" role="button" tabindex="0" aria-label="Mở khóa xem GPA Tích Lũy Hiện Tại">
           <div class="kpi-label">
             <span>GPA Tích Lũy Hiện Tại</span>
             <span class="pill pill-neutral mono">Hệ 4.0</span>
           </div>
-          <div class="kpi-value mono" id="kpi-current-gpa">2.99</div>
-          <div class="kpi-sub mono" id="kpi-current-pts">260.0 điểm hệ số / 87 TC</div>
+          <div class="kpi-value mono" id="kpi-current-gpa">••••</div>
+          <div class="kpi-sub mono" id="kpi-current-pts">••• điểm hệ số / •• TC</div>
         </article>
 
-        <article class="surface-card">
+        <article class="surface-card kpi-card-lockable" role="button" tabindex="0" aria-label="Mở khóa xem Tiến Độ Chuyên Môn">
           <div class="kpi-label">
             <span>Tiến Độ Chuyên Môn</span>
             <span class="pill pill-brand">203 TC</span>
           </div>
-          <div class="kpi-value mono" id="kpi-progress-tc">87 / 203</div>
-          <div class="kpi-sub" id="kpi-progress-sub">Hoàn thành 42.9% · Đang học 18 TC HK2</div>
+          <div class="kpi-value mono" id="kpi-progress-tc">•• / •••</div>
+          <div class="kpi-sub" id="kpi-progress-sub">Chạm để mở khóa xem chi tiết</div>
         </article>
 
-        <article class="surface-card">
+        <article class="surface-card kpi-card-lockable" role="button" tabindex="0" aria-label="Mở khóa xem Tín Chỉ Còn Phải Tích Lũy">
           <div class="kpi-label">
             <span>Tín Chỉ Còn Phải Tích Lũy</span>
             <span class="pill pill-blue">Chưa chốt điểm</span>
           </div>
-          <div class="kpi-value mono" id="kpi-remaining-tc">116 TC</div>
-          <div class="kpi-sub" id="kpi-remaining-sub">18 TC đang học HK2 + 98 TC chưa học</div>
+          <div class="kpi-value mono" id="kpi-remaining-tc">••• TC</div>
+          <div class="kpi-sub" id="kpi-remaining-sub">Chạm để mở khóa xem chi tiết</div>
         </article>
 
-        <article class="surface-card">
+        <article class="surface-card kpi-card-lockable" role="button" tabindex="0" aria-label="Mở khóa xem GPA Cần Đạt Phần Còn Lại">
           <div class="kpi-label">
             <span>GPA Cần Đạt Phần Còn Lại</span>
             <span class="pill pill-amber">Mục tiêu 3.20 (Giỏi)</span>
           </div>
-          <div class="kpi-value brand mono" id="kpi-required-gpa">3.36</div>
-          <div class="kpi-sub" id="kpi-required-sub">Cần thêm 389.6 điểm trên 116 TC còn lại</div>
+          <div class="kpi-value brand mono" id="kpi-required-gpa">••••</div>
+          <div class="kpi-sub" id="kpi-required-sub">Chạm để mở khóa xem chi tiết</div>
         </article>
       </div>
 
@@ -1209,10 +1214,49 @@
     </div>
   </div>
 
+  <!-- Modal: Unlock GPA KPI (Face ID / Biometric & PIN) -->
+  <div class="modal-backdrop" id="modal-kpi-unlock" role="dialog" aria-modal="true" aria-labelledby="modal-kpi-unlock-title">
+    <div class="modal-card">
+      <div class="section-header" style="margin-bottom: 0.35rem;">
+        <div>
+          <h2 class="section-title" id="modal-kpi-unlock-title">🔒 Mở khóa chỉ số GPA</h2>
+          <p class="section-desc">Xác nhận bằng Face ID / Sinh trắc học hoặc nhập mã PIN 6 số để hiển thị 4 chỉ số GPA.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-kpi-unlock" aria-label="Đóng">✕</button>
+      </div>
+
+      <div id="kpi-bio-actions" style="display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem;">
+        <button type="button" class="btn btn-primary" id="btn-kpi-faceid-unlock" style="display: none;">🪪 Mở khóa bằng Face ID / Sinh trắc học</button>
+        <button type="button" class="btn" id="btn-kpi-faceid-setup" style="display: none;">🪪 Thiết lập Face ID / Sinh trắc học cho máy này</button>
+      </div>
+
+      <form id="form-kpi-pin" style="margin-top: 0.9rem;">
+        <div class="form-field">
+          <label for="kpi-pin-input">Hoặc nhập mã PIN (6 số)</label>
+          <input
+            type="password"
+            id="kpi-pin-input"
+            class="input-control mono"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            maxlength="8"
+            placeholder="••••••"
+            autocomplete="off"
+            required
+          />
+        </div>
+        <div id="kpi-pin-error" style="font-size: 0.8rem; color: var(--rose-text); margin-top: 0.4rem; display: none;">Mã PIN chưa chính xác, vui lòng thử lại.</div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem;">
+          <button type="submit" class="btn btn-primary">Xác nhận PIN</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./med-reference.js?v=14"></script>
-  <script src="./app.js?v=14"></script>
+  <script src="./med-reference.js?v=15"></script>
+  <script src="./app.js?v=15"></script>
 </body>
 </html>

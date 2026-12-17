@@ -1864,3 +1864,43 @@ body {
   color: var(--purple-text, hsl(268, 68%, 42%));
   font-weight: 700;
 }
+
+/* ==========================================================================
+   V4 Additions: KPI Privacy Lock (Face ID / PIN)
+   ========================================================================== */
+
+.kpi-privacy-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+
+.kpi-privacy-hint {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.kpi-grid.is-locked .kpi-card-lockable {
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.12s ease;
+}
+
+.kpi-grid.is-locked .kpi-card-lockable:hover {
+  border-color: var(--brand-primary);
+  transform: translateY(-1px);
+}
+
+.kpi-grid.is-locked .kpi-value {
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.kpi-grid.is-locked .kpi-sub {
+  color: var(--text-muted);
+  user-select: none;
+}

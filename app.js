@@ -8,6 +8,8 @@
   const STORAGE_KEY = "mymedjourn_state_v2";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
+  const BIO_CRED_KEY = "mymedjourn_bio_cred_v1";
+  const KPI_PIN = "988290";
   const GIST_FILENAME = "mymedjourn-sync.json";
   const TARGET_GPA = 3.2;
   const TOTAL_PROGRAM_CREDITS = 203;
@@ -270,6 +272,161 @@
   let syncDebounceTimer = null;
   let lastPullAttemptMs = 0;
   let pendingConflictRemote = null;
+  let kpiUnlocked = false;
+
+  /* ==========================================================================
+     KPI Privacy Lock (WebAuthn Face ID / Biometric + PIN Fallback)
+     ========================================================================== */
+
+  function uint8ToBase64Url(bytes) {
+    let bin = "";
+    bytes.forEach((b) => {
+      bin += String.fromCharCode(b);
+    });
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function base64UrlToUint8(str) {
+    const pad = str.length % 4 === 0 ? "" : "=".repeat(4 - (str.length % 4));
+    const b64 = (str + pad).replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function getSavedBioCredId() {
+    try {
+      return localStorage.getItem(BIO_CRED_KEY) || "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  async function isBiometricAvailable() {
+    try {
+      if (!window.PublicKeyCredential || !navigator.credentials) return false;
+      if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function") {
+        return false;
+      }
+      return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function registerBioCredential() {
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+    const userId = new Uint8Array(16);
+    crypto.getRandomValues(userId);
+
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: "MyMedJourn", id: location.hostname },
+        user: {
+          id: userId,
+          name: "mymedjourn-owner",
+          displayName: "MyMedJourn"
+        },
+        pubKeyCredParams: [
+          { type: "public-key", alg: -7 },
+          { type: "public-key", alg: -257 }
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: "platform",
+          userVerification: "required",
+          residentKey: "preferred"
+        },
+        timeout: 60000
+      }
+    });
+
+    if (cred && cred.rawId) {
+      const idStr = uint8ToBase64Url(new Uint8Array(cred.rawId));
+      localStorage.setItem(BIO_CRED_KEY, idStr);
+      return true;
+    }
+    return false;
+  }
+
+  async function verifyBioCredential() {
+    const credId = getSavedBioCredId();
+    if (!credId) return false;
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        allowCredentials: [
+          {
+            type: "public-key",
+            id: base64UrlToUint8(credId)
+          }
+        ],
+        userVerification: "required",
+        timeout: 60000
+      }
+    });
+    return Boolean(assertion);
+  }
+
+  function unlockKpi(msg) {
+    kpiUnlocked = true;
+    renderOverview(computeMetrics());
+    const modal = document.getElementById("modal-kpi-unlock");
+    if (modal) modal.classList.remove("open");
+    if (msg) showToast(msg);
+  }
+
+  function lockKpi(silent) {
+    kpiUnlocked = false;
+    renderOverview(computeMetrics());
+    if (!silent) showToast("Đã ẩn 4 chỉ số GPA.");
+  }
+
+  async function openKpiUnlockModal() {
+    const modal = document.getElementById("modal-kpi-unlock");
+    const faceUnlockBtn = document.getElementById("btn-kpi-faceid-unlock");
+    const faceSetupBtn = document.getElementById("btn-kpi-faceid-setup");
+    const pinInput = document.getElementById("kpi-pin-input");
+    const pinErr = document.getElementById("kpi-pin-error");
+
+    if (pinInput) pinInput.value = "";
+    if (pinErr) pinErr.style.display = "none";
+
+    const bioOk = await isBiometricAvailable();
+    const hasCred = Boolean(getSavedBioCredId());
+    if (faceUnlockBtn) faceUnlockBtn.style.display = bioOk && hasCred ? "inline-flex" : "none";
+    if (faceSetupBtn) faceSetupBtn.style.display = bioOk && !hasCred ? "inline-flex" : "none";
+
+    if (modal) {
+      modal.classList.add("open");
+      if (pinInput && (!bioOk || !hasCred)) {
+        setTimeout(() => pinInput.focus(), 60);
+      }
+    }
+  }
+
+  async function requestKpiUnlock() {
+    if (kpiUnlocked) return;
+    const bioOk = await isBiometricAvailable();
+    const hasCred = Boolean(getSavedBioCredId());
+    if (bioOk && hasCred) {
+      try {
+        const ok = await verifyBioCredential();
+        if (ok) {
+          unlockKpi("Đã mở khóa GPA!");
+          return;
+        }
+      } catch (e) {
+        // Fallback to modal with PIN / retry Face ID
+      }
+    }
+    await openKpiUnlockModal();
+  }
 
   function loadSyncConfig() {
     try {
@@ -934,32 +1091,58 @@
 
   // Render Tab 1: Overview
   function renderOverview(m) {
-    document.getElementById("kpi-current-gpa").textContent = m.currentGpa.toFixed(2);
-    document.getElementById("kpi-current-pts").textContent = `${m.completedPoints.toFixed(1)} điểm hệ số / ${m.completedCredits} TC`;
+    const kpiGridEl = document.getElementById("overview-kpi-grid");
+    const privacyHintEl = document.getElementById("kpi-privacy-hint");
+    const lockBtnEl = document.getElementById("btn-toggle-kpi-lock");
 
-    const pct = ((m.completedCredits / m.totalCredits) * 100).toFixed(1);
-    document.getElementById("kpi-progress-tc").textContent = `${m.completedCredits} / ${m.totalCredits}`;
-    const hk1SubNote = m.hk1Credits > 0 ? ` · ${m.hk1Credits} TC HK1` : "";
-    document.getElementById("kpi-progress-sub").textContent = `Hoàn thành ${pct}% · Đang học ${m.hk2Credits} TC HK2${hk1SubNote}`;
-
-    const pureRemaining = Math.max(0, m.remainingCredits - m.hk2Credits - m.hk1Credits);
-    document.getElementById("kpi-remaining-tc").textContent = `${m.remainingCredits} TC`;
-    document.getElementById("kpi-remaining-sub").textContent =
-      m.hk1Credits > 0
-        ? `${m.hk2Credits} TC HK2 + ${m.hk1Credits} TC HK1 + ${pureRemaining} TC chưa học`
-        : `${m.hk2Credits} TC đang học HK2 + ${pureRemaining} TC chưa học`;
+    if (kpiGridEl) kpiGridEl.classList.toggle("is-locked", !kpiUnlocked);
+    if (privacyHintEl) {
+      privacyHintEl.textContent = kpiUnlocked
+        ? "🔓 Chỉ số GPA đang hiển thị (tự động ẩn khi rời app)"
+        : "🔒 Chỉ số GPA đang ẩn — Chạm vào 4 ô bên dưới để mở khóa (Face ID / PIN)";
+    }
+    if (lockBtnEl) {
+      lockBtnEl.textContent = kpiUnlocked ? "🔒 Ẩn số GPA" : "🔓 Mở khóa GPA";
+    }
 
     const reqEl = document.getElementById("kpi-required-gpa");
     const reqSubEl = document.getElementById("kpi-required-sub");
-    if (m.remainingCredits === 0) {
-      reqEl.textContent = m.currentGpa >= TARGET_GPA ? "Đạt Giỏi" : m.currentGpa.toFixed(2);
-      reqSubEl.textContent = "Đã hoàn tất toàn bộ chương trình 203 TC";
-    } else if (m.requiredRemainingGpa <= 0) {
-      reqEl.textContent = "Đã đạt";
-      reqSubEl.textContent = "Điểm tích lũy đã vượt ngưỡng 3.20 (Giỏi)";
+
+    if (!kpiUnlocked) {
+      document.getElementById("kpi-current-gpa").textContent = "••••";
+      document.getElementById("kpi-current-pts").textContent = "••• điểm hệ số / •• TC";
+      document.getElementById("kpi-progress-tc").textContent = "•• / •••";
+      document.getElementById("kpi-progress-sub").textContent = "Chạm để mở khóa xem chi tiết";
+      document.getElementById("kpi-remaining-tc").textContent = "••• TC";
+      document.getElementById("kpi-remaining-sub").textContent = "Chạm để mở khóa xem chi tiết";
+      reqEl.textContent = "••••";
+      reqSubEl.textContent = "Chạm để mở khóa xem chi tiết";
     } else {
-      reqEl.textContent = m.requiredRemainingGpa.toFixed(2);
-      reqSubEl.textContent = `Cần thêm ${m.neededPoints.toFixed(1)} điểm trên ${m.remainingCredits} TC còn lại`;
+      document.getElementById("kpi-current-gpa").textContent = m.currentGpa.toFixed(2);
+      document.getElementById("kpi-current-pts").textContent = `${m.completedPoints.toFixed(1)} điểm hệ số / ${m.completedCredits} TC`;
+
+      const pct = ((m.completedCredits / m.totalCredits) * 100).toFixed(1);
+      document.getElementById("kpi-progress-tc").textContent = `${m.completedCredits} / ${m.totalCredits}`;
+      const hk1SubNote = m.hk1Credits > 0 ? ` · ${m.hk1Credits} TC HK1` : "";
+      document.getElementById("kpi-progress-sub").textContent = `Hoàn thành ${pct}% · Đang học ${m.hk2Credits} TC HK2${hk1SubNote}`;
+
+      const pureRemaining = Math.max(0, m.remainingCredits - m.hk2Credits - m.hk1Credits);
+      document.getElementById("kpi-remaining-tc").textContent = `${m.remainingCredits} TC`;
+      document.getElementById("kpi-remaining-sub").textContent =
+        m.hk1Credits > 0
+          ? `${m.hk2Credits} TC HK2 + ${m.hk1Credits} TC HK1 + ${pureRemaining} TC chưa học`
+          : `${m.hk2Credits} TC đang học HK2 + ${pureRemaining} TC chưa học`;
+
+      if (m.remainingCredits === 0) {
+        reqEl.textContent = m.currentGpa >= TARGET_GPA ? "Đạt Giỏi" : m.currentGpa.toFixed(2);
+        reqSubEl.textContent = "Đã hoàn tất toàn bộ chương trình 203 TC";
+      } else if (m.requiredRemainingGpa <= 0) {
+        reqEl.textContent = "Đã đạt";
+        reqSubEl.textContent = "Điểm tích lũy đã vượt ngưỡng 3.20 (Giỏi)";
+      } else {
+        reqEl.textContent = m.requiredRemainingGpa.toFixed(2);
+        reqSubEl.textContent = `Cần thêm ${m.neededPoints.toFixed(1)} điểm trên ${m.remainingCredits} TC còn lại`;
+      }
     }
 
     const hk2Badge = document.getElementById("nav-hk2-badge");
@@ -3212,7 +3395,72 @@
       conflictModal.classList.remove("open");
     });
 
-    [eventModal, editTaskModal, syncModal, gcalModal, conflictModal].forEach((modal) => {
+    // KPI Privacy Lock (4 Overview KPI cards + Face ID / PIN)
+    const kpiUnlockModal = document.getElementById("modal-kpi-unlock");
+    const overviewKpiGrid = document.getElementById("overview-kpi-grid");
+    if (overviewKpiGrid) {
+      overviewKpiGrid.addEventListener("click", () => {
+        if (!kpiUnlocked) requestKpiUnlock();
+      });
+      overviewKpiGrid.addEventListener("keydown", (e) => {
+        if (!kpiUnlocked && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          requestKpiUnlock();
+        }
+      });
+    }
+
+    const toggleKpiLockBtn = document.getElementById("btn-toggle-kpi-lock");
+    if (toggleKpiLockBtn) {
+      toggleKpiLockBtn.addEventListener("click", () => {
+        if (kpiUnlocked) {
+          lockKpi(false);
+        } else {
+          requestKpiUnlock();
+        }
+      });
+    }
+
+    document.getElementById("btn-close-kpi-unlock").addEventListener("click", () => {
+      kpiUnlockModal.classList.remove("open");
+    });
+
+    document.getElementById("btn-kpi-faceid-unlock").addEventListener("click", async () => {
+      try {
+        const ok = await verifyBioCredential();
+        if (ok) {
+          unlockKpi("Đã mở khóa GPA!");
+        }
+      } catch (err) {
+        showToast("Không thể xác nhận sinh trắc học. Bạn có thể nhập mã PIN.");
+      }
+    });
+
+    document.getElementById("btn-kpi-faceid-setup").addEventListener("click", async () => {
+      try {
+        const created = await registerBioCredential();
+        if (created) {
+          unlockKpi("Đã bật Face ID / Sinh trắc học & mở khóa GPA!");
+        }
+      } catch (err) {
+        showToast("Thiết lập sinh trắc học bị hủy hoặc trình duyệt chưa hỗ trợ.");
+      }
+    });
+
+    document.getElementById("form-kpi-pin").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pinVal = document.getElementById("kpi-pin-input").value.trim();
+      const errEl = document.getElementById("kpi-pin-error");
+      if (pinVal === KPI_PIN) {
+        if (errEl) errEl.style.display = "none";
+        unlockKpi("Đã mở khóa GPA!");
+      } else {
+        if (errEl) errEl.style.display = "block";
+        document.getElementById("kpi-pin-input").select();
+      }
+    });
+
+    [eventModal, editTaskModal, syncModal, gcalModal, conflictModal, kpiUnlockModal].forEach((modal) => {
       modal.addEventListener("click", (e) => {
         if (e.target === modal) modal.classList.remove("open");
       });
@@ -3229,12 +3477,23 @@
       }
     });
 
+    let hiddenSinceMs = 0;
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && syncCfg.token && syncCfg.gistId && syncCfg.autoSync) {
-        const now = Date.now();
-        if (now - lastPullAttemptMs > 30000) {
-          lastPullAttemptMs = now;
-          pullFromGist({ force: false, silent: true });
+      if (document.visibilityState === "hidden") {
+        hiddenSinceMs = Date.now();
+        return;
+      }
+      if (document.visibilityState === "visible") {
+        // Auto-lock KPI numbers if user left the app for > 15s
+        if (kpiUnlocked && hiddenSinceMs && Date.now() - hiddenSinceMs > 15000) {
+          lockKpi(true);
+        }
+        if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync) {
+          const now = Date.now();
+          if (now - lastPullAttemptMs > 30000) {
+            lastPullAttemptMs = now;
+            pullFromGist({ force: false, silent: true });
+          }
         }
       }
     });
