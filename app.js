@@ -354,12 +354,29 @@
     }
   }
 
-  function classifyGcalEventType(title, defaultType) {
+  function classifyGcalEventType(title, defaultType, calendarName, explicitType) {
     const t = String(title || "").toLowerCase();
+    const cal = String(calendarName || "").trim().toLowerCase();
+    if (cal === "exam") {
+      return /pretest|pre-test/.test(t) ? "pretest" : "exam";
+    }
+    if (cal === "ump y3") {
+      return "class";
+    }
+    if (cal === "event") {
+      return "event";
+    }
+    if (["exam", "pretest", "class", "event"].includes(explicitType)) {
+      return explicitType;
+    }
     if (/\bthi\b|thi cuối|thi giữa|exam\b/.test(t)) return "exam";
     if (/pretest|pre-test/.test(t)) return "pretest";
     if (/lịch học|giảng đường|\bthls\b|thực hành/.test(t)) return "class";
     return defaultType || "event";
+  }
+
+  function makeEventDedupeKey(ev) {
+    return `${ev.date || ""}|${ev.start || ""}|${String(ev.title || "").trim().toLowerCase()}`;
   }
 
   async function syncFromGoogleCalendar(silent) {
@@ -396,22 +413,49 @@
       const winStart = data.windowStart || "";
       const winEnd = data.windowEnd || "";
 
-      // Keep non-gcal events + gcal events outside fetched window
-      const keptEvents = state.events.filter((ev) => {
-        if (!String(ev.id).startsWith("gcal_")) return true;
-        if (winStart && winEnd && (ev.date < winStart || ev.date > winEnd)) return true;
-        return false;
+      // Keep non-gcal events + gcal events outside fetched window, and dedupe existing
+      const seenMap = new Map();
+      const keptEvents = [];
+      state.events.forEach((ev) => {
+        if (String(ev.id).startsWith("gcal_")) {
+          if (!winStart || !winEnd || (ev.date >= winStart && ev.date <= winEnd)) {
+            return;
+          }
+        }
+        const key = makeEventDedupeKey(ev);
+        const existing = seenMap.get(key);
+        if (existing) {
+          if (!existing.location && ev.location) existing.location = ev.location;
+          return;
+        }
+        seenMap.set(key, ev);
+        keptEvents.push(ev);
       });
 
-      const importedEvents = incoming.map((item, idx) => ({
-        id: `gcal_${item.id || `${item.date}_${idx}`}`,
-        date: item.date || getTodayISO(),
-        start: item.start || "07:00",
-        end: item.end || "08:30",
-        title: item.title || "Sự kiện Google Calendar",
-        location: item.location || "",
-        type: classifyGcalEventType(item.title, gcalCfg.defaultType)
-      }));
+      const importedEvents = [];
+      let skippedDupes = 0;
+      incoming.forEach((item, idx) => {
+        const candidate = {
+          id: `gcal_${item.id || `${item.date}_${idx}`}`,
+          date: item.date || getTodayISO(),
+          start: item.start || "07:00",
+          end: item.end || "08:30",
+          title: item.title || "Sự kiện Google Calendar",
+          location: item.location || "",
+          type: classifyGcalEventType(item.title, gcalCfg.defaultType, item.calendarName, item.type)
+        };
+        const key = makeEventDedupeKey(candidate);
+        const existing = seenMap.get(key);
+        if (existing) {
+          if (!existing.location && candidate.location) {
+            existing.location = candidate.location;
+          }
+          skippedDupes++;
+          return;
+        }
+        seenMap.set(key, candidate);
+        importedEvents.push(candidate);
+      });
 
       state.events = keptEvents.concat(importedEvents);
       gcalCfg.lastSyncedAt = new Date().toISOString();
@@ -420,9 +464,11 @@
       renderAll();
 
       gcalStatus = "synced";
-      gcalStatusMsg = `Đã đồng bộ ${importedEvents.length} sự kiện từ Google Calendar`;
+      gcalStatusMsg = `Đã thêm ${importedEvents.length} lịch mới từ Google Calendar (bỏ qua ${skippedDupes} lịch trùng)`;
       updateGcalUI();
-      if (!silent) showToast(`Đã kéo ${importedEvents.length} sự kiện từ Google Calendar!`);
+      if (!silent) {
+        showToast(`Đã đồng bộ ${importedEvents.length} sự kiện mới (gộp ${skippedDupes} lịch trùng)!`);
+      }
       return true;
     } catch (err) {
       gcalStatus = "error";
