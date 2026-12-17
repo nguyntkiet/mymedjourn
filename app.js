@@ -261,6 +261,7 @@
     gistId: "",
     autoSync: true,
     lastSyncedAt: "",
+    baseUpdatedAt: "",
     pendingPush: false
   };
 
@@ -268,6 +269,7 @@
   let syncStatusMsg = "Chưa kết nối đồng bộ đám mây";
   let syncDebounceTimer = null;
   let lastPullAttemptMs = 0;
+  let pendingConflictRemote = null;
 
   function loadSyncConfig() {
     try {
@@ -278,6 +280,7 @@
         syncCfg.gistId = parsed.gistId || "";
         syncCfg.autoSync = parsed.autoSync !== false;
         syncCfg.lastSyncedAt = parsed.lastSyncedAt || "";
+        syncCfg.baseUpdatedAt = parsed.baseUpdatedAt || "";
         syncCfg.pendingPush = Boolean(parsed.pendingPush);
       }
     } catch (e) {
@@ -680,6 +683,7 @@
       }
 
       syncCfg.lastSyncedAt = new Date().toISOString();
+      syncCfg.baseUpdatedAt = state.updatedAt || syncCfg.lastSyncedAt;
       syncCfg.pendingPush = false;
       saveSyncConfig();
       setSyncState("synced", "Đã đồng bộ thành công với GitHub Gist");
@@ -692,6 +696,50 @@
       if (!silent) showToast(`Lỗi đồng bộ: ${err.message}`);
       return false;
     }
+  }
+
+  function summarizePayloadStats(payload) {
+    const courses = Array.isArray(payload.courses) ? payload.courses : [];
+    const doneCourses = courses.filter((c) => c.status === "completed").length;
+    const todos = Array.isArray(payload.todos) ? payload.todos : [];
+    const pendingTodos = todos.filter((t) => !t.done).length;
+    const events = Array.isArray(payload.events) ? payload.events : [];
+    return `• Môn đã học: <strong>${doneCourses}</strong> môn<br>• Todolist: <strong>${todos.length}</strong> việc (${pendingTodos} chưa xong)<br>• Lịch học &amp; thi: <strong>${events.length}</strong> sự kiện`;
+  }
+
+  function applyRemotePayload(remote) {
+    if (Array.isArray(remote.courses)) {
+      state.courses = normalizeCourses(remote.courses);
+    }
+    if (Array.isArray(remote.events)) {
+      state.events = normalizeEvents(remote.events);
+    }
+    if (Array.isArray(remote.todos)) {
+      state.todos = normalizeTodos(remote.todos);
+    }
+    if (typeof remote.hideMorningClinical === "boolean") {
+      state.hideMorningClinical = remote.hideMorningClinical;
+    }
+    state.updatedAt = remote.updatedAt || new Date().toISOString();
+    saveState({ skipAutoPush: true, preserveTimestamp: true });
+    renderAll();
+    syncCfg.lastSyncedAt = new Date().toISOString();
+    syncCfg.baseUpdatedAt = state.updatedAt;
+    syncCfg.pendingPush = false;
+    saveSyncConfig();
+    setSyncState("synced", "Đã tải bản mới nhất từ Cloud");
+  }
+
+  function openSyncConflictModal(remote) {
+    pendingConflictRemote = remote;
+    const modal = document.getElementById("modal-sync-conflict");
+    if (!modal) return;
+
+    document.getElementById("conflict-local-time").textContent = formatTimeShort(state.updatedAt) || "Vừa sửa";
+    document.getElementById("conflict-remote-time").textContent = formatTimeShort(remote.updatedAt) || "Mới hơn";
+    document.getElementById("conflict-local-summary").innerHTML = summarizePayloadStats(buildPersistPayload());
+    document.getElementById("conflict-remote-summary").innerHTML = summarizePayloadStats(remote);
+    modal.classList.add("open");
   }
 
   async function pullFromGist(options) {
@@ -717,33 +765,31 @@
       const remote = JSON.parse(fileObj.content);
       const remoteTime = remote.updatedAt ? Date.parse(remote.updatedAt) : 0;
       const localTime = state.updatedAt ? Date.parse(state.updatedAt) : 0;
+      const baseTime = syncCfg.baseUpdatedAt ? Date.parse(syncCfg.baseUpdatedAt) : 0;
+
+      // True conflict: both local (pending offline edits) and remote changed since last agreed sync
+      const isConflict =
+        !force &&
+        syncCfg.pendingPush &&
+        baseTime > 0 &&
+        remoteTime > baseTime &&
+        remote.updatedAt !== state.updatedAt;
+
+      if (isConflict) {
+        setSyncState("pending", "Phát hiện xung đột đồng bộ — chờ bạn chọn bản giữ lại");
+        openSyncConflictModal(remote);
+        return false;
+      }
 
       if (force || remoteTime > localTime) {
-        if (Array.isArray(remote.courses)) {
-          state.courses = normalizeCourses(remote.courses);
-        }
-        if (Array.isArray(remote.events)) {
-          state.events = normalizeEvents(remote.events);
-        }
-        if (Array.isArray(remote.todos)) {
-          state.todos = normalizeTodos(remote.todos);
-        }
-        if (typeof remote.hideMorningClinical === "boolean") {
-          state.hideMorningClinical = remote.hideMorningClinical;
-        }
-        state.updatedAt = remote.updatedAt || new Date().toISOString();
-        saveState({ skipAutoPush: true, preserveTimestamp: true });
-        renderAll();
-        syncCfg.lastSyncedAt = new Date().toISOString();
-        syncCfg.pendingPush = false;
-        saveSyncConfig();
-        setSyncState("synced", "Đã tải bản mới nhất từ Cloud");
+        applyRemotePayload(remote);
         if (!silent) showToast("Đã cập nhật dữ liệu mới nhất từ Cloud!");
         return true;
       } else if (localTime > remoteTime || syncCfg.pendingPush) {
         return await pushToGist(silent);
       } else {
         syncCfg.lastSyncedAt = new Date().toISOString();
+        syncCfg.baseUpdatedAt = state.updatedAt || syncCfg.baseUpdatedAt;
         saveSyncConfig();
         setSyncState("synced", "Dữ liệu đã khớp với Cloud");
         if (!silent) showToast("Dữ liệu trên máy đã là bản mới nhất.");
@@ -3145,7 +3191,28 @@
       showToast("Đã ngắt liên kết Google Calendar.");
     });
 
-    [eventModal, editTaskModal, syncModal, gcalModal].forEach((modal) => {
+    // Modal: Sync Conflict Resolution
+    const conflictModal = document.getElementById("modal-sync-conflict");
+    document.getElementById("btn-close-sync-conflict").addEventListener("click", () => {
+      conflictModal.classList.remove("open");
+    });
+
+    document.getElementById("btn-conflict-keep-local").addEventListener("click", async () => {
+      conflictModal.classList.remove("open");
+      pendingConflictRemote = null;
+      await pushToGist(false);
+    });
+
+    document.getElementById("btn-conflict-use-remote").addEventListener("click", () => {
+      if (pendingConflictRemote) {
+        applyRemotePayload(pendingConflictRemote);
+        pendingConflictRemote = null;
+        showToast("Đã lấy bản từ Cloud về máy này!");
+      }
+      conflictModal.classList.remove("open");
+    });
+
+    [eventModal, editTaskModal, syncModal, gcalModal, conflictModal].forEach((modal) => {
       modal.addEventListener("click", (e) => {
         if (e.target === modal) modal.classList.remove("open");
       });
@@ -3154,11 +3221,8 @@
     // Online / Visibility Auto-Sync hooks
     window.addEventListener("online", () => {
       if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync) {
-        if (syncCfg.pendingPush) {
-          pushToGist(true);
-        } else {
-          pullFromGist({ force: false, silent: true });
-        }
+        // Always check remote first so offline edits don't blindly overwrite another device's cloud edits
+        pullFromGist({ force: false, silent: true });
       }
       if (gcalCfg.url && gcalCfg.autoSync) {
         syncFromGoogleCalendar(true);

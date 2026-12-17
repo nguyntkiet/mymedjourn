@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=13" />
+  <link rel="stylesheet" href="./styles.css?v=14" />
 </head>
 <body>
   <!-- Sticky Header -->
@@ -1176,10 +1176,43 @@
     </div>
   </div>
 
+  <!-- Modal: GitHub Gist Sync Conflict Resolution -->
+  <div class="modal-backdrop" id="modal-sync-conflict" role="dialog" aria-modal="true" aria-labelledby="modal-conflict-title">
+    <div class="modal-card modal-card-wide">
+      <div class="section-header" style="margin-bottom: 0.4rem;">
+        <div>
+          <h2 class="section-title" id="modal-conflict-title">⚠ Phát hiện xung đột đồng bộ</h2>
+          <p class="section-desc">Cả thiết bị này và Cloud (GitHub Gist) đều có chỉnh sửa mới kể từ lần đồng bộ trước. Hãy chọn bản bạn muốn giữ lại:</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-sync-conflict" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="today-dash-grid" style="margin-top: 0.9rem;">
+        <div class="today-dash-box">
+          <div class="today-dash-head">
+            <span class="today-dash-title">📱 Bản trên máy này</span>
+            <span class="pill pill-amber mono" id="conflict-local-time">—</span>
+          </div>
+          <div id="conflict-local-summary" style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5;"></div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-conflict-keep-local" style="margin-top: auto;">Giữ bản máy này (Đẩy lên Cloud)</button>
+        </div>
+
+        <div class="today-dash-box">
+          <div class="today-dash-head">
+            <span class="today-dash-title">☁ Bản trên Cloud</span>
+            <span class="pill pill-blue mono" id="conflict-remote-time">—</span>
+          </div>
+          <div id="conflict-remote-summary" style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5;"></div>
+          <button type="button" class="btn btn-sm" id="btn-conflict-use-remote" style="margin-top: auto;">Lấy bản Cloud (Ghi đè máy này)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./med-reference.js?v=13"></script>
-  <script src="./app.js?v=13"></script>
+  <script src="./med-reference.js?v=14"></script>
+  <script src="./app.js?v=14"></script>
 </body>
 </html>
