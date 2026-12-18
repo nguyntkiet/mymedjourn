@@ -234,6 +234,36 @@
     volunteer: { title: "🤝 Tình nguyện", max: 10, pillCls: "pill-amber", fillCls: "progress-fill-amber" }
   };
 
+  const INITIAL_DRL_ACTIVITIES = [
+    // Học thuật (HK1 2026-2027)
+    { id: "drl_hk1_a1", category: "academic", points: 2, semester: "HK1 2026-2027", date: "", title: "Tham gia Cận lâm sàng hè 2026", note: "Đoàn Trường Y - DS tham gia" },
+    { id: "drl_hk1_a2", category: "academic", points: 2, semester: "HK1 2026-2027", date: "", title: "Chương trình “Booth minigame: Giải mã hoạt chất - Giải cứu làn da mụn”", note: "Forum Trường Y" },
+    { id: "drl_hk1_a3", category: "academic", points: 2, semester: "HK1 2026-2027", date: "", title: "Thi thử OSCE Y3", note: "Forum Trường Y - OSCE Y3 HK1" },
+    { id: "drl_hk1_a4", category: "academic", points: 2, semester: "HK1 2026-2027", date: "", title: "ATCS INSIDE 2026", note: "Đoàn Trường Y" },
+    { id: "drl_hk1_a5", category: "academic", points: 3, semester: "HK1 2026-2027", date: "", title: "Talkshow “Chinh phục tiếng Anh trong giao tiếp quốc tế và phương pháp học tiếng Anh hiệu quả Linearthinking”", note: "Cấp ĐHYD" },
+    { id: "drl_hk1_a6", category: "academic", points: 3, semester: "HK1 2026-2027", date: "", title: "Tọa đàm \"Nhận diện & Phòng tránh lừa đảo trên không gian mạng\" - Sức trẻ UMP 2026", note: "Cấp ĐHYD" },
+
+    // Văn hóa (HK1 2026-2027)
+    { id: "drl_hk1_c1", category: "culture", points: 2, semester: "HK1 2026-2027", date: "", title: "Chào đón Tân sinh viên - “Your Blouse, Your Future”", note: "CLB TNTY" },
+    { id: "drl_hk1_c2", category: "culture", points: 2, semester: "HK1 2026-2027", date: "", title: "Chào đón Tân sinh viên Y2026 “FIRST TUNE: WELCOME Y2026”", note: "ĐCTY" },
+    { id: "drl_hk1_c3", category: "culture", points: 2, semester: "HK1 2026-2027", date: "", title: "Chương trình “The Open Book”", note: "CLBBCXTSTY" },
+    { id: "drl_hk1_c4", category: "culture", points: 2, semester: "HK1 2026-2027", date: "", title: "Chương trình “Chào đón Tân sinh viên: Welcome Y26”", note: "S.E.E. CLUB" },
+    { id: "drl_hk1_c5", category: "culture", points: 2, semester: "HK1 2026-2027", date: "", title: "Chương trình “Nhịp cầu văn hoá mùa 2: Cổ sắc tân thanh”", note: "S.E.E. CLUB" },
+    { id: "drl_hk1_c6", category: "culture", points: 2, semester: "HK1 2026-2027", date: "", title: "Chương trình “S.E.E. FACT”", note: "S.E.E. CLUB" },
+    { id: "drl_hk1_c7", category: "culture", points: 3, semester: "HK1 2026-2027", date: "", title: "CLUBDAY 2026", note: "HSVTY - Cấp ĐHYD" },
+    { id: "drl_hk1_c8", category: "culture", points: 3, semester: "HK1 2026-2027", date: "", title: "Ngày hội Thanh niên khỏe \"Guinness Y Dược\" năm 2026", note: "Cấp ĐHYD" },
+    { id: "drl_hk1_c9", category: "culture", points: 3, semester: "HK1 2026-2027", date: "", title: "CHƯƠNG TRÌNH LE RÊVE EN BLANC", note: "CFump - Cấp ĐHYD" },
+    { id: "drl_hk1_c10", category: "culture", points: 1, semester: "HK1 2026-2027", date: "", title: "BTC Chương trình “Chào đón Tân sinh viên: Welcome Y26”", note: "S.E.E. CLUB" },
+    { id: "drl_hk1_c11", category: "culture", points: 1, semester: "HK1 2026-2027", date: "", title: "BTC Chương trình “Nhịp cầu văn hoá mùa 2: Cổ sắc tân thanh”", note: "S.E.E. CLUB" },
+    { id: "drl_hk1_c12", category: "culture", points: 1, semester: "HK1 2026-2027", date: "", title: "BTC Chương trình “S.E.E. FACT”", note: "S.E.E. CLUB" },
+    { id: "drl_hk1_c13", category: "culture", points: 2, semester: "HK1 2026-2027", date: "", title: "Thành viên hoàn thành xuất sắc nhiệm vụ (S.E.E. CLUB)", note: "S.E.E. CLUB" },
+    { id: "drl_hk1_c14", category: "culture", points: 2, semester: "HK1 2026-2027", date: "", title: "Đạt Danh hiệu Thanh niên Khỏe cấp Đại học Y Dược", note: "Điểm thưởng 3.2.3" },
+
+    // Tình nguyện (HK1 2026-2027)
+    { id: "drl_hk1_v1", category: "volunteer", points: 3, semester: "HK1 2026-2027", date: "", title: "Tham gia Ngày chủ nhật xanh lần thứ 166 năm 2026", note: "Cấp ĐHYD" },
+    { id: "drl_hk1_v2", category: "volunteer", points: 5, semester: "HK1 2026-2027", date: "2026-07-12", title: "Hiến máu tình nguyện", note: "Điểm thưởng 4.2" }
+  ];
+
   function normalizeDrl(rawDrl) {
     if (!Array.isArray(rawDrl)) return [];
     const validCats = ["culture", "academic", "volunteer"];
@@ -242,7 +272,7 @@
       title: String(d.title || "").trim() || "Hoạt động rèn luyện",
       category: validCats.includes(d.category) ? d.category : "culture",
       points: Math.max(0, Number(d.points) || 0),
-      semester: d.semester || "HK1 2026-2027",
+      semester: d.semester || "HK2 2026-2027",
       date: d.date || "",
       note: d.note || "",
       createdAt: d.createdAt || new Date().toISOString()
@@ -282,7 +312,7 @@
     courses: deepClone(window.INITIAL_COURSES),
     events: deepClone(window.INITIAL_EVENTS),
     todos: [],
-    drlActivities: []
+    drlActivities: deepClone(INITIAL_DRL_ACTIVITIES)
   };
 
   const syncCfg = {
@@ -838,8 +868,10 @@
         if (Array.isArray(parsed.todos)) {
           state.todos = normalizeTodos(parsed.todos);
         }
-        if (Array.isArray(parsed.drlActivities)) {
+        if (Array.isArray(parsed.drlActivities) && parsed.drlActivities.length > 0) {
           state.drlActivities = normalizeDrl(parsed.drlActivities);
+        } else {
+          state.drlActivities = deepClone(INITIAL_DRL_ACTIVITIES);
         }
         if (typeof parsed.hideMorningClinical === "boolean") {
           state.hideMorningClinical = parsed.hideMorningClinical;
@@ -2829,26 +2861,10 @@
       }
     });
 
-    let totalCapped = 0;
-    let totalRaw = 0;
     Object.keys(DRL_META).forEach((cat) => {
       const max = DRL_META[cat].max;
       stats[cat].capped = Math.min(max, stats[cat].raw);
-      totalCapped += stats[cat].capped;
-      totalRaw += stats[cat].raw;
     });
-
-    const navBadge = document.getElementById("nav-drl-badge");
-    if (navBadge) navBadge.textContent = `${formatDrlPts(totalCapped)}/40`;
-
-    // Update 4 KPI cards
-    const totalEl = document.getElementById("drl-kpi-total");
-    const totalSubEl = document.getElementById("drl-kpi-total-sub");
-    if (totalEl) totalEl.textContent = `${formatDrlPts(totalCapped)} / 40`;
-    if (totalSubEl) {
-      const extraNote = totalRaw > totalCapped ? ` · Tích lũy thực: ${formatDrlPts(totalRaw)}đ` : "";
-      totalSubEl.textContent = `${baseList.length} hoạt động đã ghi nhận${extraNote}`;
-    }
 
     ["culture", "academic", "volunteer"].forEach((cat) => {
       const meta = DRL_META[cat];
@@ -2895,7 +2911,7 @@
             }
             return true;
           })
-          .sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt));
+          .sort((a, b) => (b.date || b.createdAt || "").localeCompare(a.date || a.createdAt || ""));
 
         const itemsHtml =
           items.length > 0
@@ -3479,6 +3495,7 @@
       document.getElementById("drl-edit-id").value = "";
       document.getElementById("form-add-drl").reset();
       document.getElementById("drl-points-input").value = "2";
+      document.getElementById("drl-semester-select").value = "HK2 2026-2027";
       document.getElementById("drl-form-title").textContent = "Thêm hoạt động cộng điểm rèn luyện";
       document.getElementById("btn-drl-submit").textContent = "+ Thêm hoạt động";
       document.getElementById("btn-drl-cancel-edit").style.display = "none";

@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=18" />
+  <link rel="stylesheet" href="./styles.css?v=19" />
 </head>
 <body>
   <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
@@ -89,7 +89,6 @@
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-drl" data-tab="drl">
           <span>6. ĐRL</span>
-          <span class="tab-badge mono" id="nav-drl-badge">0/40</span>
         </button>
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-curriculum" data-tab="curriculum">
           <span>7. Chương trình</span>
@@ -554,16 +553,7 @@
 
     <!-- TAB 6: ĐIỂM RÈN LUYỆN (ĐRL) -->
     <section id="panel-drl" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-drl">
-      <div class="kpi-grid">
-        <article class="surface-card">
-          <div class="kpi-label">
-            <span>Tổng ĐRL (3 Mảng)</span>
-            <span class="pill pill-brand mono">Tối đa 40đ</span>
-          </div>
-          <div class="kpi-value brand mono" id="drl-kpi-total">0 / 40</div>
-          <div class="kpi-sub" id="drl-kpi-total-sub">0 hoạt động đã ghi nhận</div>
-        </article>
-
+      <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
         <article class="surface-card">
           <div class="kpi-label">
             <span>🎭 Văn hóa</span>
@@ -597,7 +587,7 @@
         <div class="section-header" style="margin-bottom: 0.75rem;">
           <div>
             <h2 class="section-title" id="drl-form-title">Thêm hoạt động cộng điểm rèn luyện</h2>
-            <p class="section-desc">Ghi lại các hoạt động Văn hóa (20đ), Học thuật (10đ), Tình nguyện (10đ) để theo dõi tổng điểm thực tế và mức trần từng mảng.</p>
+            <p class="section-desc">Ghi lại các hoạt động Văn hóa, Học thuật, Tình nguyện để theo dõi điểm tích lũy theo từng học kỳ.</p>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-drl-cancel-edit" style="display: none;">Hủy sửa</button>
         </div>
@@ -615,12 +605,12 @@
                 required
               />
             </div>
-            <div class="form-field" style="min-width: 175px; flex: 1;">
+            <div class="form-field" style="min-width: 165px; flex: 1;">
               <label for="drl-cat-select">Phân loại *</label>
               <select id="drl-cat-select" class="select-control" required>
-                <option value="culture">Văn hóa (tối đa 20đ)</option>
-                <option value="academic">Học thuật (tối đa 10đ)</option>
-                <option value="volunteer">Tình nguyện (tối đa 10đ)</option>
+                <option value="culture">Văn hóa</option>
+                <option value="academic">Học thuật</option>
+                <option value="volunteer">Tình nguyện</option>
               </select>
             </div>
             <div class="form-field" style="min-width: 110px; max-width: 140px;">
@@ -642,10 +632,8 @@
             <div class="form-field">
               <label for="drl-semester-select">Học kỳ</label>
               <select id="drl-semester-select" class="select-control">
+                <option value="HK2 2026-2027" selected>HK2 2026-2027</option>
                 <option value="HK1 2026-2027">HK1 2026-2027</option>
-                <option value="HK2 2026-2027">HK2 2026-2027</option>
-                <option value="HK1 2025-2026">HK1 2025-2026</option>
-                <option value="HK2 2025-2026">HK2 2025-2026</option>
               </select>
             </div>
             <div class="form-field">
@@ -673,18 +661,16 @@
       <div class="toolbar">
         <div class="filter-pills" role="group" aria-label="Bộ lọc mảng ĐRL">
           <button type="button" class="filter-pill active" data-drl-filter="all">Tất cả</button>
-          <button type="button" class="filter-pill" data-drl-filter="culture">Văn hóa (20đ)</button>
-          <button type="button" class="filter-pill" data-drl-filter="academic">Học thuật (10đ)</button>
-          <button type="button" class="filter-pill" data-drl-filter="volunteer">Tình nguyện (10đ)</button>
+          <button type="button" class="filter-pill" data-drl-filter="culture">Văn hóa</button>
+          <button type="button" class="filter-pill" data-drl-filter="academic">Học thuật</button>
+          <button type="button" class="filter-pill" data-drl-filter="volunteer">Tình nguyện</button>
         </div>
 
         <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center;">
           <select id="select-drl-semester" class="select-control" aria-label="Lọc theo học kỳ">
             <option value="all">Tất cả học kỳ</option>
-            <option value="HK1 2026-2027">HK1 2026-2027</option>
             <option value="HK2 2026-2027">HK2 2026-2027</option>
-            <option value="HK1 2025-2026">HK1 2025-2026</option>
-            <option value="HK2 2025-2026">HK2 2025-2026</option>
+            <option value="HK1 2026-2027">HK1 2026-2027</option>
           </select>
           <input
             type="search"
@@ -1420,7 +1406,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./med-reference.js?v=18"></script>
-  <script src="./app.js?v=18"></script>
+  <script src="./med-reference.js?v=19"></script>
+  <script src="./app.js?v=19"></script>
 </body>
 </html>
