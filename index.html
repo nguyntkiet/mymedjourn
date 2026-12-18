@@ -22,28 +22,39 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=15" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
 </head>
 <body>
+  <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
+
   <!-- Sticky Header -->
   <header class="app-header">
     <div class="header-inner">
       <a href="#top" class="brand" id="brand-home-link" aria-label="MyMedJourn Trang chủ">
-        <svg class="brand-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <defs>
-            <linearGradient id="mmjShieldGrad" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#14a87e" />
-              <stop offset="100%" stop-color="#0b6e58" />
-            </linearGradient>
-          </defs>
-          <rect width="64" height="64" rx="16" fill="url(#mmjShieldGrad)" />
-          <path d="M32 11L48 17.2V30.4C48 41.2 41.1 49.9 32 53.5C22.9 49.9 16 41.2 16 30.4V17.2L32 11Z" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.55)" stroke-width="2" stroke-linejoin="round" />
-          <path d="M15 33.5H23.5L26.8 25.5L31.4 41.5L35.8 29.5L38.6 33.5H49" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
+        <span class="brand-logo-wrap">
+          <svg class="brand-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="mmjShieldGrad" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#14a87e" />
+                <stop offset="100%" stop-color="#0b6e58" />
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="16" fill="url(#mmjShieldGrad)" />
+            <path d="M32 11L48 17.2V30.4C48 41.2 41.1 49.9 32 53.5C22.9 49.9 16 41.2 16 30.4V17.2L32 11Z" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.55)" stroke-width="2" stroke-linejoin="round" />
+            <path d="M15 33.5H23.5L26.8 25.5L31.4 41.5L35.8 29.5L38.6 33.5H49" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <svg class="xmas-santa-hat" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M8 25C10 14 19 8 30 11C28 15 28 21 29 25H8Z" fill="#e11d48" />
+            <circle cx="31.5" cy="11.5" r="3.8" fill="#ffffff" />
+            <rect x="6" y="23" width="25" height="6.5" rx="3.25" fill="#ffffff" />
+          </svg>
+        </span>
         <h1 class="brand-title">My<span class="brand-med">Med</span>Journ</h1>
+        <span class="xmas-badge" id="xmas-badge" style="display: none;">🎄 Xmas</span>
       </a>
 
       <div class="header-actions">
+        <button type="button" class="btn btn-icon" id="btn-xmas-snow" style="display: none;" title="Bật / tắt hiệu ứng tuyết rơi" aria-label="Bật hoặc tắt tuyết rơi">❄️</button>
         <button type="button" class="btn btn-sync" id="btn-open-sync" title="Đồng bộ tự động qua GitHub Gist giữa iPad &amp; Laptop">
           <span class="sync-dot" id="header-sync-dot" aria-hidden="true"></span>
           <span id="header-sync-label">☁ Đồng bộ</span>
@@ -1256,7 +1267,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./med-reference.js?v=15"></script>
-  <script src="./app.js?v=15"></script>
+  <script src="./med-reference.js?v=16"></script>
+  <script src="./app.js?v=16"></script>
 </body>
 </html>

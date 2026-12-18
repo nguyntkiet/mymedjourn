@@ -1904,3 +1904,60 @@ body {
   color: var(--text-muted);
   user-select: none;
 }
+
+/* ==========================================================================
+   V5 Seasonal: Christmas Snowfall & Festive Icons (Auto-expires after 31/12)
+   ========================================================================== */
+
+#xmas-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 45;
+  display: none;
+}
+
+body.xmas-active.xmas-snow-on #xmas-snow-canvas {
+  display: block;
+}
+
+.brand-logo-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.xmas-santa-hat {
+  position: absolute;
+  top: -11px;
+  left: -7px;
+  width: 26px;
+  height: 26px;
+  transform: rotate(-16deg);
+  pointer-events: none;
+  display: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+}
+
+body.xmas-active .xmas-santa-hat {
+  display: block;
+}
+
+.xmas-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  background: var(--rose-soft);
+  color: var(--rose-text);
+  border: 1px solid hsla(352, 78%, 62%, 0.32);
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .xmas-badge {
+    display: none !important;
+  }
+}

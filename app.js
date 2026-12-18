@@ -3531,6 +3531,110 @@
     }
   }
 
+  /* ==========================================================================
+     Christmas Seasonal UI (Auto-expires after 2026-12-31)
+     ========================================================================== */
+
+  function initChristmasSeason() {
+    const today = getTodayISO();
+    const xmasEnd = "2026-12-31";
+    const badge = document.getElementById("xmas-badge");
+    const snowBtn = document.getElementById("btn-xmas-snow");
+    const canvas = document.getElementById("xmas-snow-canvas");
+
+    if (today > xmasEnd) {
+      document.body.classList.remove("xmas-active", "xmas-snow-on");
+      if (badge) badge.style.display = "none";
+      if (snowBtn) snowBtn.style.display = "none";
+      return;
+    }
+
+    document.body.classList.add("xmas-active");
+    if (badge) badge.style.display = "inline-flex";
+    if (snowBtn) snowBtn.style.display = "inline-flex";
+
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let snowOn = localStorage.getItem("mymedjourn_xmas_snow") !== "off" && !reducedMotion;
+    let rafId = null;
+    let flakes = [];
+
+    function resizeCanvas() {
+      if (!canvas) return;
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const count = window.innerWidth < 768 ? 24 : 42;
+      flakes = Array.from({ length: count }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: 1.2 + Math.random() * 2.4,
+        vy: 0.45 + Math.random() * 0.85,
+        vx: (Math.random() - 0.5) * 0.45,
+        alpha: 0.22 + Math.random() * 0.45
+      }));
+    }
+
+    function drawSnow() {
+      if (!snowOn || document.hidden || !canvas) {
+        rafId = null;
+        return;
+      }
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < flakes.length; i++) {
+        const f = flakes[i];
+        f.y += f.vy;
+        f.x += f.vx + Math.sin(f.y * 0.015) * 0.25;
+        if (f.y > canvas.height + 6) {
+          f.y = -6;
+          f.x = Math.random() * canvas.width;
+        }
+        if (f.x > canvas.width + 6) f.x = -6;
+        if (f.x < -6) f.x = canvas.width + 6;
+
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(226, 240, 255, ${f.alpha})`;
+        ctx.fill();
+      }
+      rafId = requestAnimationFrame(drawSnow);
+    }
+
+    function applySnowState() {
+      document.body.classList.toggle("xmas-snow-on", snowOn);
+      if (snowBtn) {
+        snowBtn.style.opacity = snowOn ? "1" : "0.55";
+        snowBtn.title = snowOn ? "Tắt tuyết rơi" : "Bật tuyết rơi";
+      }
+      if (snowOn) {
+        if (!flakes.length) resizeCanvas();
+        if (!rafId) rafId = requestAnimationFrame(drawSnow);
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    if (snowBtn) {
+      snowBtn.addEventListener("click", () => {
+        snowOn = !snowOn;
+        localStorage.setItem("mymedjourn_xmas_snow", snowOn ? "on" : "off");
+        applySnowState();
+      });
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && snowOn && !rafId) {
+        rafId = requestAnimationFrame(drawSnow);
+      }
+    });
+
+    resizeCanvas();
+    applySnowState();
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     loadSyncConfig();
     loadGcalConfig();
@@ -3539,6 +3643,7 @@
     bindEvents();
     renderAll();
     registerPWA();
+    initChristmasSeason();
 
     if (syncCfg.token && syncCfg.gistId) {
       updateSyncUI();
