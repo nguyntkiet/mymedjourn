@@ -199,6 +199,7 @@
     }
     return rawEvents.map((ev, idx) => ({
       id: ev.id || `ev_custom_${idx + 1}`,
+      gcalEventId: ev.gcalEventId || "",
       date: ev.date || getTodayISO(),
       start: ev.start || "07:00",
       end: ev.end || "08:30",
@@ -462,6 +463,7 @@
     key: "",
     defaultType: "event",
     autoSync: true,
+    twoWay: true,
     lastSyncedAt: ""
   };
 
@@ -477,6 +479,7 @@
         gcalCfg.key = parsed.key || "";
         gcalCfg.defaultType = parsed.defaultType === "class" ? "class" : "event";
         gcalCfg.autoSync = parsed.autoSync !== false;
+        gcalCfg.twoWay = parsed.twoWay !== false;
         gcalCfg.lastSyncedAt = parsed.lastSyncedAt || "";
       }
     } catch (e) {
@@ -502,9 +505,9 @@
     if (txt) txt.textContent = gcalStatusMsg;
     if (sub) {
       if (!gcalCfg.url) {
-        sub.textContent = "Dán link Web App từ Google Apps Script để tự động kéo lịch.";
+        sub.textContent = "Dán link Web App từ Google Apps Script để tự động đồng bộ 2 chiều.";
       } else if (gcalCfg.lastSyncedAt) {
-        sub.textContent = `Lần kéo lịch gần nhất: ${formatTimeShort(gcalCfg.lastSyncedAt)}`;
+        sub.textContent = `Lần đồng bộ gần nhất: ${formatTimeShort(gcalCfg.lastSyncedAt)}`;
       } else {
         sub.textContent = "Đã lưu đường dẫn Google Apps Script.";
       }
@@ -537,6 +540,150 @@
 
   function makeEventDedupeKey(ev) {
     return `${ev.date || ""}|${ev.start || ""}|${String(ev.title || "").trim().toLowerCase()}`;
+  }
+
+  async function gcalPost(payload) {
+    if (!gcalCfg.url || !navigator.onLine) return null;
+    const res = await fetch(gcalCfg.url.trim(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
+      body: JSON.stringify({
+        key: gcalCfg.key ? gcalCfg.key.trim() : "",
+        ...payload
+      })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data || data.ok === false) {
+      throw new Error((data && data.error) || "Apps Script từ chối yêu cầu");
+    }
+    return data;
+  }
+
+  async function pushEventToGcal(ev, silent) {
+    if (!gcalCfg.url || !gcalCfg.twoWay || !navigator.onLine || !ev) return false;
+    try {
+      const data = await gcalPost({
+        action: "upsert",
+        event: {
+          id: ev.id,
+          gcalEventId: ev.gcalEventId || "",
+          date: ev.date,
+          start: ev.start,
+          end: ev.end,
+          title: ev.title,
+          location: ev.location || "",
+          type: ev.type
+        }
+      });
+      if (data && data.gcalEventId) {
+        ev.gcalEventId = data.gcalEventId;
+        saveState();
+      }
+      gcalCfg.lastSyncedAt = new Date().toISOString();
+      saveGcalConfig();
+      gcalStatus = "synced";
+      gcalStatusMsg = `Đã đẩy "${ev.title}" sang Google Calendar`;
+      updateGcalUI();
+      return true;
+    } catch (err) {
+      if (!silent) showToast(`Chưa đẩy được sang GG Calendar: ${err.message}`);
+      return false;
+    }
+  }
+
+  async function pushBatchEventsToGcal(eventsList, silent) {
+    if (!gcalCfg.url || !navigator.onLine || !Array.isArray(eventsList) || eventsList.length === 0) {
+      return 0;
+    }
+    let pushed = 0;
+    const CHUNK = 35;
+    for (let i = 0; i < eventsList.length; i += CHUNK) {
+      const slice = eventsList.slice(i, i + CHUNK);
+      const data = await gcalPost({
+        action: "batch_upsert",
+        events: slice.map((ev) => ({
+          id: ev.id,
+          gcalEventId: ev.gcalEventId || "",
+          date: ev.date,
+          start: ev.start,
+          end: ev.end,
+          title: ev.title,
+          location: ev.location || "",
+          type: ev.type
+        }))
+      });
+      if (data && Array.isArray(data.results)) {
+        data.results.forEach((r, idx) => {
+          if (r && r.gcalEventId && slice[idx]) {
+            slice[idx].gcalEventId = r.gcalEventId;
+            pushed++;
+          }
+        });
+      }
+    }
+    saveState();
+    gcalCfg.lastSyncedAt = new Date().toISOString();
+    saveGcalConfig();
+    if (!silent) showToast(`Đã đẩy ${pushed} lịch sang Google Calendar!`);
+    return pushed;
+  }
+
+  async function deleteEventFromGcal(ev) {
+    if (!gcalCfg.url || !gcalCfg.twoWay || !navigator.onLine || !ev) return false;
+    try {
+      await gcalPost({
+        action: "delete",
+        event: {
+          id: ev.id,
+          gcalEventId: ev.gcalEventId || "",
+          date: ev.date,
+          start: ev.start,
+          end: ev.end,
+          title: ev.title,
+          type: ev.type
+        }
+      });
+      gcalCfg.lastSyncedAt = new Date().toISOString();
+      saveGcalConfig();
+      return true;
+    } catch (err) {
+      showToast(`Đã xóa trên MMJ, nhưng chưa xóa được trên GG Calendar: ${err.message}`);
+      return false;
+    }
+  }
+
+  async function pushAllUpcomingToGcal() {
+    if (!gcalCfg.url) {
+      showToast("Chưa nhập link Google Apps Script.");
+      return;
+    }
+    if (!navigator.onLine) {
+      showToast("Đang offline, không thể đẩy lên Google Calendar.");
+      return;
+    }
+    const today = getTodayISO();
+    const upcoming = state.events.filter((ev) => ev.date >= today);
+    if (upcoming.length === 0) {
+      showToast("Không có lịch sắp tới nào để đẩy.");
+      return;
+    }
+    gcalStatus = "syncing";
+    gcalStatusMsg = `Đang đẩy ${upcoming.length} lịch sắp tới lên Google Calendar...`;
+    updateGcalUI();
+    try {
+      const count = await pushBatchEventsToGcal(upcoming, false);
+      gcalStatus = "synced";
+      gcalStatusMsg = `Đã đẩy ${count} lịch sắp tới lên Google Calendar`;
+      updateGcalUI();
+    } catch (err) {
+      gcalStatus = "error";
+      gcalStatusMsg = `Lỗi đẩy lịch: ${err.message}`;
+      updateGcalUI();
+      showToast(`Lỗi đẩy lên GG Calendar: ${err.message}`);
+    }
   }
 
   async function syncFromGoogleCalendar(silent) {
@@ -586,6 +733,7 @@
         const existing = seenMap.get(key);
         if (existing) {
           if (!existing.location && ev.location) existing.location = ev.location;
+          if (!existing.gcalEventId && ev.gcalEventId) existing.gcalEventId = ev.gcalEventId;
           return;
         }
         seenMap.set(key, ev);
@@ -597,6 +745,7 @@
       incoming.forEach((item, idx) => {
         const candidate = {
           id: `gcal_${item.id || `${item.date}_${idx}`}`,
+          gcalEventId: item.gcalEventId || "",
           date: item.date || getTodayISO(),
           start: item.start || "07:00",
           end: item.end || "08:30",
@@ -609,6 +758,9 @@
         if (existing) {
           if (!existing.location && candidate.location) {
             existing.location = candidate.location;
+          }
+          if (!existing.gcalEventId && candidate.gcalEventId) {
+            existing.gcalEventId = candidate.gcalEventId;
           }
           skippedDupes++;
           return;
@@ -3066,11 +3218,12 @@
       } else if (action === "delete-event") {
         const idx = state.events.findIndex((ev) => ev.id === id);
         if (idx !== -1) {
-          const title = state.events[idx].title;
+          const removedEv = state.events[idx];
           state.events.splice(idx, 1);
           saveState();
           renderAll();
-          showToast(`Đã xóa sự kiện: ${title}`);
+          showToast(`Đã xóa sự kiện: ${removedEv.title}`);
+          deleteEventFromGcal(removedEv);
         }
       } else if (action === "toggle-today-sched") {
         state.todaySchedExpanded = !state.todaySchedExpanded;
@@ -3258,6 +3411,7 @@
           existing.type = type;
         }
 
+        const batchUpdated = existing ? [existing] : [];
         let batchCount = 0;
         if (batchApply && origTitle) {
           state.events.forEach((ev) => {
@@ -3271,6 +3425,7 @@
               ev.end = end;
               ev.location = location;
               ev.type = type;
+              batchUpdated.push(ev);
               batchCount++;
             }
           });
@@ -3285,21 +3440,29 @@
             ? `Đã cập nhật ${batchCount + 1} buổi "${title}" từ ${formatShortDateVN(origDate)} trở đi`
             : `Đã cập nhật lịch: ${title}`
         );
+        if (batchUpdated.length === 1) {
+          pushEventToGcal(batchUpdated[0], false);
+        } else if (batchUpdated.length > 1 && gcalCfg.url && gcalCfg.twoWay) {
+          pushBatchEventsToGcal(batchUpdated, false).catch(() => {});
+        }
       } else {
-        state.events.push({
+        const newEv = {
           id: `ev_user_${Date.now()}`,
+          gcalEventId: "",
           date,
           start,
           end,
           title,
           location,
           type
-        });
+        };
+        state.events.push(newEv);
         saveState();
         eventModal.classList.remove("open");
         e.target.reset();
         renderAll();
         showToast(`Đã thêm lịch: ${title}`);
+        pushEventToGcal(newEv, false);
       }
     });
 
@@ -3338,6 +3501,7 @@
       document.getElementById("gcal-key-input").value = gcalCfg.key;
       document.getElementById("gcal-default-type").value = gcalCfg.defaultType;
       document.getElementById("gcal-auto-toggle").checked = gcalCfg.autoSync;
+      document.getElementById("gcal-twoway-toggle").checked = gcalCfg.twoWay;
       updateGcalUI();
       gcalModal.classList.add("open");
     });
@@ -3353,12 +3517,17 @@
       gcalCfg.key = document.getElementById("gcal-key-input").value.trim();
       gcalCfg.defaultType = document.getElementById("gcal-default-type").value;
       gcalCfg.autoSync = document.getElementById("gcal-auto-toggle").checked;
+      gcalCfg.twoWay = document.getElementById("gcal-twoway-toggle").checked;
       saveGcalConfig();
       await syncFromGoogleCalendar(false);
     });
 
     document.getElementById("btn-gcal-pull-now").addEventListener("click", () => {
       syncFromGoogleCalendar(false);
+    });
+
+    document.getElementById("btn-gcal-push-all").addEventListener("click", () => {
+      pushAllUpcomingToGcal();
     });
 
     document.getElementById("btn-gcal-disconnect").addEventListener("click", () => {

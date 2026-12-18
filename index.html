@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=16" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
 </head>
 <body>
   <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
@@ -1181,11 +1181,18 @@
               <span>Tự động kéo lịch Google Calendar mỗi khi mở app</span>
             </label>
           </div>
+          <div class="form-field full">
+            <label class="switch-label" for="gcal-twoway-toggle" style="width: fit-content;">
+              <input type="checkbox" id="gcal-twoway-toggle" class="switch-input" checked />
+              <span>Đồng bộ 2 chiều: Tự đẩy Thêm / Sửa / Xóa từ MMJ sang Google Calendar</span>
+            </label>
+          </div>
         </div>
 
         <div class="sync-actions-row">
           <button type="submit" class="btn btn-primary" id="btn-gcal-save-sync">Lưu &amp; Kéo lịch ngay</button>
           <button type="button" class="btn" id="btn-gcal-pull-now">↻ Kéo lịch ngay</button>
+          <button type="button" class="btn btn-sm" id="btn-gcal-push-all" title="Đẩy toàn bộ lịch sắp tới trên MMJ sang Google Calendar (Exam, UMP Y3, Event)">⬆ Đẩy lịch MMJ lên GG</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-gcal-disconnect">Ngắt liên kết</button>
         </div>
       </form>
@@ -1267,7 +1274,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./med-reference.js?v=16"></script>
-  <script src="./app.js?v=16"></script>
+  <script src="./med-reference.js?v=17"></script>
+  <script src="./app.js?v=17"></script>
 </body>
 </html>
