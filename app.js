@@ -279,6 +279,51 @@
     }));
   }
 
+  function getCurrentDrlSemester(dateObj = new Date()) {
+    const year = dateObj.getFullYear();
+    const month = dateObj.getMonth() + 1;
+    if (month >= 6 && month <= 9) {
+      return `HK1 ${year}-${year + 1}`;
+    }
+    if (month >= 10) {
+      return `HK2 ${year}-${year + 1}`;
+    }
+    return `HK2 ${year - 1}-${year}`;
+  }
+
+  function parseDrlSemester(semStr) {
+    const m = /^HK([12])\s+(\d{4})-(\d{4})$/.exec(String(semStr || "").trim());
+    if (!m) return null;
+    return { hk: Number(m[1]), startYear: Number(m[2]), endYear: Number(m[3]) };
+  }
+
+  function getDrlSemesterOptions() {
+    const current = getCurrentDrlSemester();
+    const curParsed = parseDrlSemester(current) || { hk: 2, startYear: 2026, endYear: 2027 };
+    const set = new Set();
+    for (let y = 2026; y <= curParsed.startYear; y++) {
+      set.add(`HK1 ${y}-${y + 1}`);
+      if (y < curParsed.startYear || curParsed.hk >= 2) {
+        set.add(`HK2 ${y}-${y + 1}`);
+      }
+    }
+    set.add(current);
+    (state.drlActivities || []).forEach((d) => {
+      if (d && d.semester) set.add(d.semester);
+    });
+    return Array.from(set).sort((a, b) => {
+      const pa = parseDrlSemester(a);
+      const pb = parseDrlSemester(b);
+      if (pa && pb) {
+        if (pb.startYear !== pa.startYear) return pb.startYear - pa.startYear;
+        return pb.hk - pa.hk;
+      }
+      if (pa) return -1;
+      if (pb) return 1;
+      return b.localeCompare(a);
+    });
+  }
+
   const state = {
     activeTab: "overview",
     theme: "dark",
@@ -302,7 +347,7 @@
     hideMorningClinical: false,
     // DRL (Tab 6)
     drlFilter: "all",
-    drlSemester: "all",
+    drlSemester: getCurrentDrlSemester(),
     drlSearch: "",
     // MedRef (Tab 8)
     medrefSub: "calculators",
@@ -2841,12 +2886,35 @@
     return Number.isInteger(n) ? String(n) : n.toFixed(1);
   }
 
+  function populateDrlSemesterSelects() {
+    const options = getDrlSemesterOptions();
+    const current = getCurrentDrlSemester();
+    if (!state.drlSemester || state.drlSemester === "all" || !options.includes(state.drlSemester)) {
+      state.drlSemester = current;
+    }
+
+    const formSel = document.getElementById("drl-semester-select");
+    if (formSel) {
+      const prevFormVal = formSel.value && options.includes(formSel.value) ? formSel.value : current;
+      formSel.innerHTML = options
+        .map((sem) => `<option value="${escapeHtml(sem)}">${escapeHtml(sem)}</option>`)
+        .join("");
+      formSel.value = prevFormVal;
+    }
+
+    const filterSel = document.getElementById("select-drl-semester");
+    if (filterSel) {
+      filterSel.innerHTML = options
+        .map((sem) => `<option value="${escapeHtml(sem)}">${escapeHtml(sem)}</option>`)
+        .join("");
+      filterSel.value = state.drlSemester;
+    }
+  }
+
   function renderDrl() {
-    const semFilter = state.drlSemester;
-    const baseList =
-      semFilter === "all"
-        ? state.drlActivities
-        : state.drlActivities.filter((d) => d.semester === semFilter);
+    populateDrlSemesterSelects();
+    const semFilter = state.drlSemester || getCurrentDrlSemester();
+    const baseList = state.drlActivities.filter((d) => d.semester === semFilter);
 
     const stats = {
       culture: { raw: 0, capped: 0, count: 0 },
@@ -3469,7 +3537,7 @@
           document.getElementById("drl-title-input").value = item.title;
           document.getElementById("drl-cat-select").value = item.category;
           document.getElementById("drl-points-input").value = item.points;
-          document.getElementById("drl-semester-select").value = item.semester || "HK1 2026-2027";
+          document.getElementById("drl-semester-select").value = item.semester || getCurrentDrlSemester();
           document.getElementById("drl-date-input").value = item.date || "";
           document.getElementById("drl-note-input").value = item.note || "";
           document.getElementById("drl-form-title").textContent = "Chỉnh sửa hoạt động ĐRL";
@@ -3495,7 +3563,7 @@
       document.getElementById("drl-edit-id").value = "";
       document.getElementById("form-add-drl").reset();
       document.getElementById("drl-points-input").value = "2";
-      document.getElementById("drl-semester-select").value = "HK2 2026-2027";
+      document.getElementById("drl-semester-select").value = getCurrentDrlSemester();
       document.getElementById("drl-form-title").textContent = "Thêm hoạt động cộng điểm rèn luyện";
       document.getElementById("btn-drl-submit").textContent = "+ Thêm hoạt động";
       document.getElementById("btn-drl-cancel-edit").style.display = "none";
