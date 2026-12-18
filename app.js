@@ -324,6 +324,118 @@
     });
   }
 
+  function getCurrentSv5tYear(dateObj = new Date()) {
+    const year = dateObj.getFullYear();
+    const month = dateObj.getMonth() + 1;
+    // Năm học SV5T tính từ cuối tháng 7 năm trước đến tháng 7 năm sau (VD: 12/2026 -> 2026-2027)
+    if (month >= 7) return `${year}-${year + 1}`;
+    return `${year - 1}-${year}`;
+  }
+
+  function normalizeSv5tActivities(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map((item, idx) => ({
+      id: item.id || `sv5t_${Date.now()}_${idx}`,
+      criterion: item.criterion || "hoctap_opt",
+      title: String(item.title || "").trim(),
+      points: Number(item.points) || 0,
+      year: item.year || getCurrentSv5tYear(),
+      date: item.date || "",
+      note: String(item.note || "").trim(),
+      hasProof: Boolean(item.hasProof),
+      createdAt: item.createdAt || new Date().toISOString()
+    }));
+  }
+
+  const SV5T_PILLARS = [
+    {
+      id: "daoduc",
+      title: "1. Đạo đức tốt",
+      icon: "❤️",
+      pillCls: "pill-rose",
+      targetSummary: "Bắt buộc đạt đủ cả 2 điều kiện (ĐRL TB năm ≥ 75đ, từng HK ≥ 70đ & không vi phạm).",
+      criteriaKeys: ["daoduc"],
+      checks: [
+        { id: "daoduc_drl", label: "ĐRL trung bình cả năm ≥ 75 điểm (từng HK ≥ 70 điểm)" },
+        { id: "daoduc_conduct", label: "Không vi phạm pháp luật, nội quy lớp/trường/địa phương; có lòng yêu nước" }
+      ],
+      details: [
+        "Có lòng yêu nước, trung thành với mục tiêu, lý tưởng cách mạng của Đảng.",
+        "Không vi phạm pháp luật, các nội quy, quy chế của lớp, trường, địa phương nơi cư trú và công cộng.",
+        "ĐRL TB cả năm ≥ 75đ (từng HK ≥ 70đ).",
+        "Minh chứng: Giấy ghi ĐRL cả 2 HK & TB cả năm có xác nhận Lớp trưởng hoặc Bí thư."
+      ]
+    },
+    {
+      id: "hoctap",
+      title: "2. Học tập tốt",
+      icon: "📚",
+      pillCls: "pill-blue",
+      targetSummary: "Đạt 2.1 (ĐTB năm ≥ 7.0/10 hoặc ≥ 2.8/4, không nợ môn) VÀ ≥ 1 tiêu chí 2.2 (VD: ≥ 03 HĐ học thuật cấp Trường Y+).",
+      criteriaKeys: ["hoctap_req", "hoctap_opt"],
+      checks: [
+        { id: "hoctap_gpa", label: "2.1 Bắt buộc: ĐTB cả năm ≥ 7.00 (hệ 10) hoặc ≥ 2.8 (hệ 4), không nợ môn/kỷ luật thi" },
+        { id: "hoctap_other", label: "2.2 Hoặc đạt tiêu chí khác: Giải học thuật / NCKH ≥ 7.0đ / Bài báo / Đội tuyển / BCN-CTV ≥ 3 HĐ" }
+      ],
+      details: [
+        "2.1 Bắt buộc: Trung thực thi cử, chuyên cần, không nợ học phần/tín chỉ (trừ GDTC, GDQP). ĐTB cả năm ≥ 7.00 (hệ 10) hoặc ≥ 2.8 (hệ 4).",
+        "2.2 Chọn ít nhất 1: Tham gia ≥ 03 HĐ học thuật cấp Trường Y trở lên (hội thảo, seminar, cuộc thi học thuật... không tính online/minigame); HOẶC đạt giải học thuật cấp Trường Y+; HOẶC NCKH nghiệm thu ≥ 7.0đ; HOẶC bài viết chuyên môn/tham luận; HOẶC thành viên đội tuyển; HOẶC BCN/CTV CLB học thuật tổ chức ≥ 03 HĐ.",
+        "Minh chứng: Bảng điểm Phòng Đào tạo, giấy chứng nhận BTC, biên bản NCKH..."
+      ]
+    },
+    {
+      id: "theluc",
+      title: "3. Thể lực tốt",
+      icon: "🏃",
+      pillCls: "pill-emerald",
+      targetSummary: "Đạt ít nhất 01 tiêu chí (Danh hiệu SV khỏe / Giải hội thao / CLB TDTT định kỳ / Thi đấu giải thể thao).",
+      criteriaKeys: ["theluc"],
+      checks: [
+        { id: "theluc_ok", label: "Đã đạt ≥ 1 tiêu chí Thể lực tốt (hoặc thêm hoạt động minh chứng bên dưới)" }
+      ],
+      details: [
+        "Đạt danh hiệu 'Sinh viên khỏe' cấp Trường Y trở lên.",
+        "Đạt giải thưởng trong các hội thao cấp Trường Y trở lên.",
+        "Tham gia rèn luyện thể thao định kỳ tại 01 CLB TDTT (VD: CLB bóng rổ, thể hình...).",
+        "Tham gia thi đấu / là thành viên đội tuyển tại các giải thể thao các cấp trong năm học.",
+        "Minh chứng: Giấy chứng nhận BTC hoặc xác nhận của thủ trưởng đơn vị."
+      ]
+    },
+    {
+      id: "tinhnguyen",
+      title: "4. Tình nguyện tốt",
+      icon: "🤝",
+      pillCls: "pill-amber",
+      targetSummary: "Đạt ít nhất 5 điểm quy đổi từ các hoạt động tình nguyện (không tính online & quyên góp hiện vật/hiện kim).",
+      criteriaKeys: ["tinhnguyen"],
+      checks: [],
+      details: [
+        "Tuyên dương/khen thưởng các cấp về tình nguyện: 5đ/lần.",
+        "Chiến dịch tình nguyện ≥ 5 ngày (XTN, Mùa hè xanh, TSMT...): 5đ/HĐ.",
+        "Chương trình tình nguyện 2 đến < 5 ngày cấp Trường Y+: 2đ/HĐ.",
+        "Hiến máu tình nguyện; hiến tóc; hiến tiểu cầu: 2đ/lần (Giọt máu Vàng / giấy chứng nhận).",
+        "Tình nguyện trong ngày (Chủ nhật Xanh, T7TN, Khám phát thuốc...), BTC cấp Trường Y+, hoặc tình nguyện địa phương: 1đ/HĐ."
+      ]
+    },
+    {
+      id: "hoinhap",
+      title: "5. Hội nhập tốt",
+      icon: "🌐",
+      pillCls: "pill-purple",
+      targetSummary: "Đạt cả 5.1 Ngoại ngữ (ĐTB NN ≥ 9.0 / B1+ / IELTS ≥ 4.5 / Giao lưu QT...) VÀ 5.2 Kỹ năng (≥ 02 HĐ kỹ năng THXH hoặc thành tích Đoàn-Hội).",
+      criteriaKeys: ["hoinhap_lang", "hoinhap_skill"],
+      checks: [
+        { id: "hoinhap_lang_ok", label: "5.1 Ngoại ngữ: Đạt ≥ 1 tiêu chí (ĐTB NN ≥ 9.0 / B1+ / IELTS ≥ 4.5 / thi thử B1 / giao lưu QT...)" },
+        { id: "hoinhap_skill_ok", label: "5.2 Kỹ năng: Đạt ≥ 1 tiêu chí (≥ 2 HĐ kỹ năng / tổ chức-đạt giải kỹ năng / khen thưởng Đoàn-Hội / BCN-CTV ≥ 3 HĐ)" }
+      ],
+      details: [
+        "5.1 Ngoại ngữ (≥ 1): ĐTB ngoại ngữ năm trước ≥ 9.0 (Y2, Y3); HOẶC chứng chỉ B1+ (IELTS ≥ 4.5, TOEIC ≥ 450, TOEFL iBT ≥ 45, HSK 3, JLPT N4... còn hạn); HOẶC thi thử B1 liên kết Đoàn-Hội; HOẶC giải cuộc thi ngoại ngữ cấp Trường Y+; HOẶC ≥ 01 HĐ giao lưu quốc tế; HOẶC BCN/CTV CLB ngoại ngữ tổ chức ≥ 02 HĐ.",
+        "5.2 Kỹ năng (≥ 1): Tham gia ≥ 02 HĐ/khóa học kỹ năng thực hành xã hội (Phụ lục 2 hoặc mục kỹ năng ĐRL) cấp Trường Y+; HOẶC tổ chức/đạt giải cuộc thi kỹ năng cấp Trường Y+; HOẶC khen thưởng Đoàn-Hội xuất sắc; HOẶC UV BCH Đoàn-Hội / BCN CLB / CTV tổ chức ≥ 03 HĐ.",
+        "Minh chứng: Bảng điểm/chứng chỉ scan có dấu xác nhận, giấy chứng nhận BTC."
+      ]
+    }
+  ];
+
   const state = {
     activeTab: "overview",
     theme: "dark",
@@ -349,6 +461,8 @@
     drlFilter: "all",
     drlSemester: getCurrentDrlSemester(),
     drlSearch: "",
+    // SV5T (Tab 6)
+    sv5tYear: getCurrentSv5tYear(),
     // MedRef (Tab 8)
     medrefSub: "calculators",
     labCategory: "all",
@@ -357,7 +471,9 @@
     courses: deepClone(window.INITIAL_COURSES),
     events: deepClone(window.INITIAL_EVENTS),
     todos: [],
-    drlActivities: deepClone(INITIAL_DRL_ACTIVITIES)
+    drlActivities: deepClone(INITIAL_DRL_ACTIVITIES),
+    sv5tActivities: [],
+    sv5tChecks: {}
   };
 
   const syncCfg = {
@@ -918,6 +1034,12 @@
         } else {
           state.drlActivities = deepClone(INITIAL_DRL_ACTIVITIES);
         }
+        if (Array.isArray(parsed.sv5tActivities)) {
+          state.sv5tActivities = normalizeSv5tActivities(parsed.sv5tActivities);
+        }
+        if (parsed.sv5tChecks && typeof parsed.sv5tChecks === "object") {
+          state.sv5tChecks = parsed.sv5tChecks;
+        }
         if (typeof parsed.hideMorningClinical === "boolean") {
           state.hideMorningClinical = parsed.hideMorningClinical;
         }
@@ -939,7 +1061,9 @@
       courses: state.courses,
       events: state.events,
       todos: state.todos,
-      drlActivities: state.drlActivities
+      drlActivities: state.drlActivities,
+      sv5tActivities: state.sv5tActivities,
+      sv5tChecks: state.sv5tChecks
     };
   }
 
@@ -1121,7 +1245,8 @@
     const pendingTodos = todos.filter((t) => !t.done).length;
     const events = Array.isArray(payload.events) ? payload.events : [];
     const drl = Array.isArray(payload.drlActivities) ? payload.drlActivities : [];
-    return `• Môn đã học: <strong>${doneCourses}</strong> môn<br>• Todolist: <strong>${todos.length}</strong> việc (${pendingTodos} chưa xong)<br>• Lịch: <strong>${events.length}</strong> sự kiện · ĐRL: <strong>${drl.length}</strong> hoạt động`;
+    const sv5t = Array.isArray(payload.sv5tActivities) ? payload.sv5tActivities : [];
+    return `• Môn đã học: <strong>${doneCourses}</strong> môn<br>• Todolist: <strong>${todos.length}</strong> việc (${pendingTodos} chưa xong)<br>• Lịch: <strong>${events.length}</strong> sự kiện · ĐRL: <strong>${drl.length}</strong> · SV5T: <strong>${sv5t.length}</strong>`;
   }
 
   function applyRemotePayload(remote) {
@@ -1136,6 +1261,12 @@
     }
     if (Array.isArray(remote.drlActivities)) {
       state.drlActivities = normalizeDrl(remote.drlActivities);
+    }
+    if (Array.isArray(remote.sv5tActivities)) {
+      state.sv5tActivities = normalizeSv5tActivities(remote.sv5tActivities);
+    }
+    if (remote.sv5tChecks && typeof remote.sv5tChecks === "object") {
+      state.sv5tChecks = remote.sv5tChecks;
     }
     if (typeof remote.hideMorningClinical === "boolean") {
       state.hideMorningClinical = remote.hideMorningClinical;
@@ -3025,6 +3156,210 @@
       .join("");
 
     container.innerHTML = cardsHtml;
+    renderSv5t();
+  }
+
+  function getSv5tCheckKey(year, checkId) {
+    return `${year}::${checkId}`;
+  }
+
+  function isSv5tChecked(year, checkId) {
+    return Boolean(state.sv5tChecks && state.sv5tChecks[getSv5tCheckKey(year, checkId)]);
+  }
+
+  function computeSv5tPillarStatus(pillar, yearActivities, year) {
+    const acts = yearActivities.filter((a) => pillar.criteriaKeys.includes(a.criterion));
+    if (pillar.id === "daoduc") {
+      const drlOk = isSv5tChecked(year, "daoduc_drl");
+      const condOk = isSv5tChecked(year, "daoduc_conduct");
+      const done = drlOk && condOk;
+      return {
+        done,
+        badge: done ? "Đạt tiêu chí" : `${(drlOk ? 1 : 0) + (condOk ? 1 : 0)}/2 mục`,
+        subText: `${acts.length} minh chứng · ${done ? "Đủ điều kiện Đạo đức" : "Cần tick đủ 2 mục"}`,
+        pct: ((drlOk ? 1 : 0) + (condOk ? 1 : 0)) * 50,
+        acts
+      };
+    }
+    if (pillar.id === "hoctap") {
+      const gpaOk = isSv5tChecked(year, "hoctap_gpa");
+      const otherOk = isSv5tChecked(year, "hoctap_other");
+      const optCount = acts.filter((a) => a.criterion === "hoctap_opt").length;
+      const optMet = optCount >= 3 || otherOk;
+      const done = gpaOk && optMet;
+      return {
+        done,
+        badge: done ? "Đạt tiêu chí" : `2.2: ${Math.min(3, optCount)}/3 HĐ`,
+        subText: `${gpaOk ? "Đạt 2.1 ĐTB" : "Chưa tick 2.1"} · ${optCount} HĐ học thuật`,
+        pct: Math.round(((gpaOk ? 0.5 : 0) + (optMet ? 0.5 : Math.min(1, optCount / 3) * 0.5)) * 100),
+        acts
+      };
+    }
+    if (pillar.id === "theluc") {
+      const manualOk = isSv5tChecked(year, "theluc_ok");
+      const done = manualOk || acts.length >= 1;
+      return {
+        done,
+        badge: done ? "Đạt tiêu chí" : "0/1 hoạt động",
+        subText: `${acts.length} hoạt động thể lực`,
+        pct: done ? 100 : 0,
+        acts
+      };
+    }
+    if (pillar.id === "tinhnguyen") {
+      const pts = acts.reduce((s, a) => s + (Number(a.points) || 0), 0);
+      const done = pts >= 5;
+      return {
+        done,
+        badge: `${formatDrlPts(pts)} / 5 điểm`,
+        subText: `${acts.length} hoạt động · ${done ? "Đủ điểm TN" : `Còn thiếu ${formatDrlPts(Math.max(0, 5 - pts))}đ`}`,
+        pct: Math.min(100, Math.round((pts / 5) * 100)),
+        acts
+      };
+    }
+    // hoinhap
+    const langActs = acts.filter((a) => a.criterion === "hoinhap_lang").length;
+    const skillActs = acts.filter((a) => a.criterion === "hoinhap_skill").length;
+    const langOk = isSv5tChecked(year, "hoinhap_lang_ok") || langActs >= 1;
+    const skillOk = isSv5tChecked(year, "hoinhap_skill_ok") || skillActs >= 2;
+    const done = langOk && skillOk;
+    return {
+      done,
+      badge: done ? "Đạt tiêu chí" : `NN: ${langOk ? "✓" : "0/1"} · KN: ${skillOk ? "✓" : `${skillActs}/2`}`,
+      subText: `5.1 ${langOk ? "Đạt" : "Chưa đạt"} · 5.2 ${skillOk ? "Đạt" : `${skillActs}/2 HĐ`}`,
+      pct: Math.round(((langOk ? 0.5 : 0) + (skillOk ? 0.5 : Math.min(1, skillActs / 2) * 0.5)) * 100),
+      acts
+    };
+  }
+
+  function renderSv5t() {
+    const yearSel = document.getElementById("select-sv5t-year");
+    const formYearSel = document.getElementById("sv5t-year-select");
+    const kpiGrid = document.getElementById("sv5t-kpi-grid");
+    const pillarsContainer = document.getElementById("sv5t-pillars-container");
+    const overallBadge = document.getElementById("sv5t-overall-badge");
+    if (!kpiGrid || !pillarsContainer) return;
+
+    const year = state.sv5tYear || getCurrentSv5tYear();
+    if (yearSel && yearSel.value !== year) yearSel.value = year;
+    if (formYearSel && !document.getElementById("sv5t-edit-id").value) {
+      formYearSel.value = year;
+    }
+
+    const yearActivities = (state.sv5tActivities || []).filter((a) => a.year === year);
+    let achievedCount = 0;
+
+    const statuses = SV5T_PILLARS.map((pillar) => {
+      const st = computeSv5tPillarStatus(pillar, yearActivities, year);
+      if (st.done) achievedCount++;
+      return { pillar, st };
+    });
+
+    if (overallBadge) {
+      overallBadge.textContent = `Đạt ${achievedCount} / 5 tiêu chí`;
+      overallBadge.className = `pill ${achievedCount === 5 ? "pill-emerald" : "pill-amber"} mono`;
+    }
+
+    kpiGrid.innerHTML = statuses
+      .map(
+        ({ pillar, st }) => `
+        <article class="surface-card">
+          <div class="kpi-label">
+            <span>${pillar.icon} ${escapeHtml(pillar.title.replace(/^\d+\.\s*/, ""))}</span>
+            <span class="pill ${st.done ? "pill-emerald" : pillar.pillCls} mono">${escapeHtml(st.badge)}</span>
+          </div>
+          <div class="kpi-value mono" style="font-size: 1.35rem;">${st.done ? "Đạt ✓" : `${st.pct}%`}</div>
+          <div class="kpi-sub">${escapeHtml(st.subText)}</div>
+        </article>
+      `
+      )
+      .join("");
+
+    const criterionLabelMap = {
+      daoduc: "1. Đạo đức",
+      hoctap_req: "2.1 Học tập (Bắt buộc)",
+      hoctap_opt: "2.2 Học tập (HĐ/Thành tích)",
+      theluc: "3. Thể lực",
+      tinhnguyen: "4. Tình nguyện",
+      hoinhap_lang: "5.1 Ngoại ngữ",
+      hoinhap_skill: "5.2 Kỹ năng"
+    };
+
+    pillarsContainer.innerHTML = statuses
+      .map(({ pillar, st }) => {
+        const checksHtml = pillar.checks
+          .map((chk) => {
+            const checked = isSv5tChecked(year, chk.id);
+            return `
+              <label class="sv5t-check-row">
+                <input type="checkbox" data-sv5t-check="${escapeHtml(chk.id)}" ${checked ? "checked" : ""} />
+                <span>${escapeHtml(chk.label)}</span>
+              </label>
+            `;
+          })
+          .join("");
+
+        const detailsHtml = pillar.details.map((d) => `<li>${escapeHtml(d)}</li>`).join("");
+
+        const sortedActs = [...st.acts].sort((a, b) =>
+          (b.date || b.createdAt || "").localeCompare(a.date || a.createdAt || "")
+        );
+
+        const actsHtml =
+          sortedActs.length > 0
+            ? sortedActs
+                .map(
+                  (a) => `
+              <div class="drl-item">
+                <div class="drl-item-main">
+                  <div class="drl-item-title">${escapeHtml(a.title)}</div>
+                  <div class="drl-item-meta">
+                    <span class="pill ${pillar.pillCls}">${escapeHtml(criterionLabelMap[a.criterion] || pillar.title)}</span>
+                    ${a.points > 0 ? `<span class="pill pill-amber mono">+${formatDrlPts(a.points)}đ TN</span>` : ""}
+                    <span class="pill ${a.hasProof ? "pill-emerald" : "pill-rose"}">${a.hasProof ? "✓ Có minh chứng" : "⏳ Chờ minh chứng"}</span>
+                    ${a.date ? `<span class="mono">📅 ${formatShortDateVN(a.date)}</span>` : ""}
+                    ${a.note ? `<span>· ${escapeHtml(a.note)}</span>` : ""}
+                  </div>
+                </div>
+                <div class="drl-item-right">
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-sv5t-proof" data-id="${escapeHtml(a.id)}" title="Đổi trạng thái minh chứng">${a.hasProof ? "✓" : "○"}</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="edit-sv5t" data-id="${escapeHtml(a.id)}" title="Sửa hoạt động">✎</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="delete-sv5t" data-id="${escapeHtml(a.id)}" title="Xóa hoạt động">✕</button>
+                </div>
+              </div>
+            `
+                )
+                .join("")
+            : `<div class="empty-state" style="padding: 1rem 0.5rem;">Chưa có hoạt động nào cho tiêu chí này.</div>`;
+
+        return `
+          <article class="surface-card sv5t-pillar-card">
+            <div class="drl-cat-head">
+              <div>
+                <h3 class="drl-cat-title">${pillar.icon} ${escapeHtml(pillar.title)}</h3>
+                <span class="drl-cat-sub">${escapeHtml(st.subText)}</span>
+              </div>
+              <span class="pill ${st.done ? "pill-emerald" : pillar.pillCls} mono">${escapeHtml(st.badge)}</span>
+            </div>
+
+            <div class="progress-track">
+              <div class="${st.done ? "progress-fill" : "progress-fill-blue"}" style="width: ${st.pct}%"></div>
+            </div>
+
+            <div class="sv5t-criteria-box">
+              <div class="sv5t-criteria-target">🎯 Mục tiêu: ${escapeHtml(pillar.targetSummary)}</div>
+              ${checksHtml ? `<div style="display:flex;flex-direction:column;gap:0.3rem;margin-top:0.4rem;">${checksHtml}</div>` : ""}
+              <details class="sv5t-criteria-details">
+                <summary>Xem chi tiết tiêu chí &amp; minh chứng chuẩn</summary>
+                <ul class="sv5t-criteria-list">${detailsHtml}</ul>
+              </details>
+            </div>
+
+            <div class="drl-activity-list">${actsHtml}</div>
+          </article>
+        `;
+      })
+      .join("");
   }
 
   /* ==========================================================================
@@ -3536,7 +3871,7 @@
           document.getElementById("drl-edit-id").value = item.id;
           document.getElementById("drl-title-input").value = item.title;
           document.getElementById("drl-cat-select").value = item.category;
-          document.getElementById("drl-points-input").value = item.points;
+          document.getElementById("drl-points-input").value = Number(item.points) === 3 ? "3" : "2";
           document.getElementById("drl-semester-select").value = item.semester || getCurrentDrlSemester();
           document.getElementById("drl-date-input").value = item.date || "";
           document.getElementById("drl-note-input").value = item.note || "";
@@ -3554,6 +3889,40 @@
           saveState();
           renderDrl();
           showToast(`Đã xóa hoạt động ĐRL: ${title}`);
+        }
+      } else if (action === "toggle-sv5t-proof") {
+        const item = (state.sv5tActivities || []).find((a) => a.id === id);
+        if (item) {
+          item.hasProof = !item.hasProof;
+          saveState();
+          renderSv5t();
+        }
+      } else if (action === "edit-sv5t") {
+        const item = (state.sv5tActivities || []).find((a) => a.id === id);
+        if (item) {
+          document.getElementById("sv5t-edit-id").value = item.id;
+          document.getElementById("sv5t-criterion-select").value = item.criterion || "hoctap_opt";
+          document.getElementById("sv5t-title-input").value = item.title;
+          document.getElementById("sv5t-points-input").value = String(item.points || 0);
+          document.getElementById("sv5t-year-select").value = item.year || state.sv5tYear || getCurrentSv5tYear();
+          document.getElementById("sv5t-date-input").value = item.date || "";
+          document.getElementById("sv5t-note-input").value = item.note || "";
+          document.getElementById("sv5t-proof-check").checked = Boolean(item.hasProof);
+          document.getElementById("sv5t-form-title").textContent = "Chỉnh sửa hoạt động Sinh viên 5 Tốt";
+          document.getElementById("btn-sv5t-submit").textContent = "Lưu thay đổi";
+          document.getElementById("btn-sv5t-cancel-edit").style.display = "inline-flex";
+          syncSv5tPointsVisibility();
+          document.getElementById("sv5t-title-input").scrollIntoView({ behavior: "smooth", block: "center" });
+          document.getElementById("sv5t-title-input").focus();
+        }
+      } else if (action === "delete-sv5t") {
+        const idx = (state.sv5tActivities || []).findIndex((a) => a.id === id);
+        if (idx !== -1) {
+          const title = state.sv5tActivities[idx].title;
+          state.sv5tActivities.splice(idx, 1);
+          saveState();
+          renderSv5t();
+          showToast(`Đã xóa hoạt động SV5T: ${title}`);
         }
       }
     });
@@ -3576,12 +3945,12 @@
       const editId = document.getElementById("drl-edit-id").value.trim();
       const title = document.getElementById("drl-title-input").value.trim();
       const category = document.getElementById("drl-cat-select").value;
-      const points = Math.max(0, parseFloat(document.getElementById("drl-points-input").value) || 0);
+      const points = parseInt(document.getElementById("drl-points-input").value, 10) === 3 ? 3 : 2;
       const semester = document.getElementById("drl-semester-select").value;
       const date = document.getElementById("drl-date-input").value;
       const note = document.getElementById("drl-note-input").value.trim();
 
-      if (!title || points <= 0) return;
+      if (!title) return;
 
       if (editId) {
         const existing = state.drlActivities.find((d) => d.id === editId);
@@ -3613,6 +3982,101 @@
         renderDrl();
         showToast(`Đã cộng +${formatDrlPts(points)}đ vào ${DRL_META[category].title}`);
       }
+    });
+
+    // Tab 6: SV5T Form, Checkboxes & Year Filter
+    function syncSv5tPointsVisibility() {
+      const crit = document.getElementById("sv5t-criterion-select").value;
+      const wrap = document.getElementById("sv5t-points-wrap");
+      const ptsEl = document.getElementById("sv5t-points-input");
+      if (!wrap || !ptsEl) return;
+      if (crit === "tinhnguyen") {
+        wrap.style.display = "";
+        if (ptsEl.value === "0") ptsEl.value = "1";
+      } else {
+        wrap.style.display = "none";
+        ptsEl.value = "0";
+      }
+    }
+
+    function resetSv5tForm() {
+      document.getElementById("sv5t-edit-id").value = "";
+      document.getElementById("form-add-sv5t").reset();
+      document.getElementById("sv5t-criterion-select").value = "hoctap_opt";
+      document.getElementById("sv5t-year-select").value = state.sv5tYear || getCurrentSv5tYear();
+      document.getElementById("sv5t-form-title").textContent = "Thêm hoạt động / minh chứng Sinh viên 5 Tốt";
+      document.getElementById("btn-sv5t-submit").textContent = "+ Thêm hoạt động SV5T";
+      document.getElementById("btn-sv5t-cancel-edit").style.display = "none";
+      syncSv5tPointsVisibility();
+    }
+
+    syncSv5tPointsVisibility();
+    document.getElementById("sv5t-criterion-select").addEventListener("change", syncSv5tPointsVisibility);
+    document.getElementById("btn-sv5t-cancel-edit").addEventListener("click", resetSv5tForm);
+
+    document.getElementById("form-add-sv5t").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("sv5t-edit-id").value.trim();
+      const criterion = document.getElementById("sv5t-criterion-select").value;
+      const title = document.getElementById("sv5t-title-input").value.trim();
+      const points = criterion === "tinhnguyen" ? Math.max(0, parseFloat(document.getElementById("sv5t-points-input").value) || 0) : 0;
+      const year = document.getElementById("sv5t-year-select").value || getCurrentSv5tYear();
+      const date = document.getElementById("sv5t-date-input").value;
+      const note = document.getElementById("sv5t-note-input").value.trim();
+      const hasProof = document.getElementById("sv5t-proof-check").checked;
+
+      if (!title) return;
+      if (!Array.isArray(state.sv5tActivities)) state.sv5tActivities = [];
+
+      if (editId) {
+        const existing = state.sv5tActivities.find((a) => a.id === editId);
+        if (existing) {
+          existing.criterion = criterion;
+          existing.title = title;
+          existing.points = points;
+          existing.year = year;
+          existing.date = date;
+          existing.note = note;
+          existing.hasProof = hasProof;
+        }
+        saveState();
+        resetSv5tForm();
+        renderSv5t();
+        showToast(`Đã cập nhật hoạt động SV5T: ${title}`);
+      } else {
+        state.sv5tActivities.push({
+          id: `sv5t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          criterion,
+          title,
+          points,
+          year,
+          date,
+          note,
+          hasProof,
+          createdAt: new Date().toISOString()
+        });
+        state.sv5tYear = year;
+        saveState();
+        resetSv5tForm();
+        renderSv5t();
+        showToast(`Đã thêm vào Sinh viên 5 Tốt: ${title}`);
+      }
+    });
+
+    document.getElementById("select-sv5t-year").addEventListener("change", (e) => {
+      state.sv5tYear = e.target.value;
+      renderSv5t();
+    });
+
+    document.getElementById("sv5t-pillars-container").addEventListener("change", (e) => {
+      const cb = e.target.closest("input[data-sv5t-check]");
+      if (!cb) return;
+      const checkId = cb.getAttribute("data-sv5t-check");
+      const year = state.sv5tYear || getCurrentSv5tYear();
+      if (!state.sv5tChecks || typeof state.sv5tChecks !== "object") state.sv5tChecks = {};
+      state.sv5tChecks[getSv5tCheckKey(year, checkId)] = cb.checked;
+      saveState();
+      renderSv5t();
     });
 
     document.querySelectorAll("[data-drl-filter]").forEach((btn) => {

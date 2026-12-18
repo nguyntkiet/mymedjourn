@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=20" />
+  <link rel="stylesheet" href="./styles.css?v=21" />
 </head>
 <body>
   <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
@@ -613,18 +613,12 @@
                 <option value="volunteer">Tình nguyện</option>
               </select>
             </div>
-            <div class="form-field" style="min-width: 110px; max-width: 140px;">
+            <div class="form-field" style="min-width: 120px; max-width: 150px;">
               <label for="drl-points-input">Điểm cộng *</label>
-              <input
-                type="number"
-                id="drl-points-input"
-                class="input-control mono"
-                step="0.5"
-                min="0.5"
-                max="40"
-                value="2"
-                required
-              />
+              <select id="drl-points-input" class="select-control mono" required>
+                <option value="2" selected>+2 điểm</option>
+                <option value="3">+3 điểm</option>
+              </select>
             </div>
           </div>
 
@@ -641,12 +635,12 @@
               <input type="date" id="drl-date-input" class="input-control mono" />
             </div>
             <div class="form-field">
-              <label for="drl-note-input">Ghi chú / Minh chứng</label>
+              <label for="drl-note-input">CLB tổ chức</label>
               <input
                 type="text"
                 id="drl-note-input"
                 class="input-control"
-                placeholder="Giấy xác nhận, ảnh, mã..."
+                placeholder="Tên CLB / đơn vị tổ chức..."
               />
             </div>
             <div class="form-field task-submit-wrap">
@@ -684,6 +678,110 @@
 
       <!-- 3 Category Cards Container -->
       <div id="drl-groups-container" class="drl-groups-grid"></div>
+
+      <!-- SV5T: QUẢN LÝ XÉT DUYỆT SINH VIÊN 5 TỐT -->
+      <section id="sv5t-section" style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--border-subtle);">
+        <div class="section-header" style="margin-bottom: 1rem;">
+          <div>
+            <h2 class="section-title">🏅 Quản lý xét duyệt Sinh viên 5 Tốt (SV5T)</h2>
+            <p class="section-desc">Theo chuẩn SV5T cấp Trường Y - ĐHYD TP.HCM (không tính hoạt động/cuộc thi/minigame online). Theo dõi mục tiêu 5 tiêu chí &amp; lưu hoạt động minh chứng.</p>
+          </div>
+          <div style="display: flex; gap: 0.55rem; align-items: center; flex-wrap: wrap;">
+            <select id="select-sv5t-year" class="select-control" aria-label="Năm học xét SV5T">
+              <option value="2026-2027" selected>Năm học 2026-2027</option>
+              <option value="2025-2026">Năm học 2025-2026</option>
+            </select>
+            <span class="pill pill-amber mono" id="sv5t-overall-badge">Đạt 0 / 5 tiêu chí</span>
+          </div>
+        </div>
+
+        <!-- 5-Pillar Summary Cards -->
+        <div id="sv5t-kpi-grid" class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-bottom: 1.15rem;"></div>
+
+        <!-- Add / Edit SV5T Activity Form -->
+        <section class="surface-card" style="margin-bottom: 1.15rem;">
+          <div class="section-header" style="margin-bottom: 0.75rem;">
+            <div>
+              <h3 class="section-title" id="sv5t-form-title" style="font-size: 1rem;">Thêm hoạt động / minh chứng Sinh viên 5 Tốt</h3>
+              <p class="section-desc">Chọn đúng tiêu chí để tự động cộng tiến độ mục tiêu (đặc biệt mục Học thuật ≥ 3 hoạt động, Tình nguyện ≥ 5 điểm, Kỹ năng ≥ 2 hoạt động).</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sv5t-cancel-edit" style="display: none;">Hủy sửa</button>
+          </div>
+
+          <form id="form-add-sv5t" class="task-composer">
+            <input type="hidden" id="sv5t-edit-id" value="" />
+            <div class="task-composer-row">
+              <div class="form-field" style="min-width: 220px; flex: 1.2;">
+                <label for="sv5t-criterion-select">Tiêu chí SV5T *</label>
+                <select id="sv5t-criterion-select" class="select-control" required>
+                  <option value="daoduc">1. Đạo đức tốt</option>
+                  <option value="hoctap_req">2.1 Học tập tốt (Điều kiện bắt buộc)</option>
+                  <option value="hoctap_opt" selected>2.2 Học tập tốt (Hoạt động / Thành tích)</option>
+                  <option value="theluc">3. Thể lực tốt</option>
+                  <option value="tinhnguyen">4. Tình nguyện tốt</option>
+                  <option value="hoinhap_lang">5.1 Hội nhập tốt (Ngoại ngữ)</option>
+                  <option value="hoinhap_skill">5.2 Hội nhập tốt (Kỹ năng)</option>
+                </select>
+              </div>
+              <div class="form-field" style="min-width: 240px; flex: 2;">
+                <label for="sv5t-title-input">Tên hoạt động / Thành tích *</label>
+                <input
+                  type="text"
+                  id="sv5t-title-input"
+                  class="input-control"
+                  placeholder="VD: Hiến máu tình nguyện, Hội thảo khoa học Trường Y, IELTS 6.5..."
+                  required
+                />
+              </div>
+              <div class="form-field" id="sv5t-points-wrap" style="min-width: 130px; max-width: 160px;">
+                <label for="sv5t-points-input">Điểm TN (nếu có)</label>
+                <select id="sv5t-points-input" class="select-control mono">
+                  <option value="0">Không tính điểm</option>
+                  <option value="1">+1đ (Trong ngày / BTC)</option>
+                  <option value="2">+2đ (Hiến máu / 2-4 ngày)</option>
+                  <option value="5">+5đ (Chiến dịch ≥5 ngày / Khen thưởng)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="task-composer-row task-composer-meta">
+              <div class="form-field">
+                <label for="sv5t-year-select">Năm học</label>
+                <select id="sv5t-year-select" class="select-control">
+                  <option value="2026-2027" selected>2026-2027</option>
+                  <option value="2025-2026">2025-2026</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="sv5t-date-input">Ngày tham gia</label>
+                <input type="date" id="sv5t-date-input" class="input-control mono" />
+              </div>
+              <div class="form-field" style="flex: 1.5;">
+                <label for="sv5t-note-input">CLB / Đơn vị &amp; Minh chứng</label>
+                <input
+                  type="text"
+                  id="sv5t-note-input"
+                  class="input-control"
+                  placeholder="CLB tổ chức, giấy xác nhận BTC / Giọt máu Vàng..."
+                />
+              </div>
+              <div class="form-field" style="min-width: 155px; justify-content: flex-end;">
+                <label class="toggle-chip" style="height: 38px; justify-content: center;">
+                  <input type="checkbox" id="sv5t-proof-check" />
+                  <span>Đã có minh chứng</span>
+                </label>
+              </div>
+              <div class="form-field task-submit-wrap">
+                <label aria-hidden="true">&nbsp;</label>
+                <button type="submit" class="btn btn-primary" id="btn-sv5t-submit" style="width: 100%;">+ Thêm hoạt động SV5T</button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- 5 Detailed Criteria & Activity Cards -->
+        <div id="sv5t-pillars-container" class="sv5t-pillars-grid"></div>
+      </section>
     </section>
 
     <!-- TAB 8: TRA CỨU Y KHOA (CÔNG THỨC & XÉT NGHIỆM OFFLINE) -->
@@ -1405,7 +1503,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./med-reference.js?v=20"></script>
-  <script src="./app.js?v=20"></script>
+  <script src="./med-reference.js?v=21"></script>
+  <script src="./app.js?v=21"></script>
 </body>
 </html>
