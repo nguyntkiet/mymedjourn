@@ -1961,3 +1961,119 @@ body.xmas-active .xmas-santa-hat {
     display: none !important;
   }
 }
+
+/* ==========================================================================
+   V6 Additions: Điểm rèn luyện (ĐRL) 3-Category Grid & Activity Cards
+   ========================================================================== */
+
+.drl-groups-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .drl-groups-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.drl-category-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.drl-cat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.drl-cat-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.drl-cat-sub {
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  margin-top: 0.16rem;
+  display: block;
+}
+
+.drl-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.drl-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.68rem 0.78rem;
+  border-radius: 11px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.15s ease;
+}
+
+.drl-item:hover {
+  border-color: var(--border-strong);
+}
+
+.drl-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.drl-item-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.drl-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.drl-item-right {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.progress-fill-purple {
+  background: var(--purple-text, hsl(268, 72%, 62%));
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.progress-fill-amber {
+  background: var(--amber-accent);
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.progress-fill-blue {
+  background: var(--blue-accent);
+  height: 100%;
+  transition: width 0.35s ease;
+}

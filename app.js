@@ -228,6 +228,27 @@
     });
   }
 
+  const DRL_META = {
+    culture: { title: "🎭 Văn hóa", max: 20, pillCls: "pill-purple", fillCls: "progress-fill-purple" },
+    academic: { title: "🎓 Học thuật", max: 10, pillCls: "pill-blue", fillCls: "progress-fill-blue" },
+    volunteer: { title: "🤝 Tình nguyện", max: 10, pillCls: "pill-amber", fillCls: "progress-fill-amber" }
+  };
+
+  function normalizeDrl(rawDrl) {
+    if (!Array.isArray(rawDrl)) return [];
+    const validCats = ["culture", "academic", "volunteer"];
+    return rawDrl.map((d, idx) => ({
+      id: d.id || `drl_${idx + 1}_${Date.now()}`,
+      title: String(d.title || "").trim() || "Hoạt động rèn luyện",
+      category: validCats.includes(d.category) ? d.category : "culture",
+      points: Math.max(0, Number(d.points) || 0),
+      semester: d.semester || "HK1 2026-2027",
+      date: d.date || "",
+      note: d.note || "",
+      createdAt: d.createdAt || new Date().toISOString()
+    }));
+  }
+
   const state = {
     activeTab: "overview",
     theme: "dark",
@@ -240,7 +261,7 @@
     taskFilter: "all",
     taskCourseFilter: "all",
     taskSearch: "",
-    // Schedule (Tab 6)
+    // Schedule (Tab 5)
     scheduleView: "list", // "list" | "week" | "month"
     scheduleCursorDate: getTodayISO(),
     scheduleSelectedDate: getTodayISO(),
@@ -249,14 +270,19 @@
     scheduleMonth: "all",
     scheduleSearch: "",
     hideMorningClinical: false,
-    // MedRef (Tab 7)
+    // DRL (Tab 6)
+    drlFilter: "all",
+    drlSemester: "all",
+    drlSearch: "",
+    // MedRef (Tab 8)
     medrefSub: "calculators",
     labCategory: "all",
     labSearch: "",
     // Persisted Data
     courses: deepClone(window.INITIAL_COURSES),
     events: deepClone(window.INITIAL_EVENTS),
-    todos: []
+    todos: [],
+    drlActivities: []
   };
 
   const syncCfg = {
@@ -812,6 +838,9 @@
         if (Array.isArray(parsed.todos)) {
           state.todos = normalizeTodos(parsed.todos);
         }
+        if (Array.isArray(parsed.drlActivities)) {
+          state.drlActivities = normalizeDrl(parsed.drlActivities);
+        }
         if (typeof parsed.hideMorningClinical === "boolean") {
           state.hideMorningClinical = parsed.hideMorningClinical;
         }
@@ -832,7 +861,8 @@
       hideMorningClinical: state.hideMorningClinical,
       courses: state.courses,
       events: state.events,
-      todos: state.todos
+      todos: state.todos,
+      drlActivities: state.drlActivities
     };
   }
 
@@ -1013,7 +1043,8 @@
     const todos = Array.isArray(payload.todos) ? payload.todos : [];
     const pendingTodos = todos.filter((t) => !t.done).length;
     const events = Array.isArray(payload.events) ? payload.events : [];
-    return `• Môn đã học: <strong>${doneCourses}</strong> môn<br>• Todolist: <strong>${todos.length}</strong> việc (${pendingTodos} chưa xong)<br>• Lịch học &amp; thi: <strong>${events.length}</strong> sự kiện`;
+    const drl = Array.isArray(payload.drlActivities) ? payload.drlActivities : [];
+    return `• Môn đã học: <strong>${doneCourses}</strong> môn<br>• Todolist: <strong>${todos.length}</strong> việc (${pendingTodos} chưa xong)<br>• Lịch: <strong>${events.length}</strong> sự kiện · ĐRL: <strong>${drl.length}</strong> hoạt động`;
   }
 
   function applyRemotePayload(remote) {
@@ -1025,6 +1056,9 @@
     }
     if (Array.isArray(remote.todos)) {
       state.todos = normalizeTodos(remote.todos);
+    }
+    if (Array.isArray(remote.drlActivities)) {
+      state.drlActivities = normalizeDrl(remote.drlActivities);
     }
     if (typeof remote.hideMorningClinical === "boolean") {
       state.hideMorningClinical = remote.hideMorningClinical;
@@ -2767,6 +2801,149 @@
   }
 
   /* ==========================================================================
+     Tab 6: Điểm rèn luyện (ĐRL)
+     ========================================================================== */
+
+  function formatDrlPts(num) {
+    const n = Number(num) || 0;
+    return Number.isInteger(n) ? String(n) : n.toFixed(1);
+  }
+
+  function renderDrl() {
+    const semFilter = state.drlSemester;
+    const baseList =
+      semFilter === "all"
+        ? state.drlActivities
+        : state.drlActivities.filter((d) => d.semester === semFilter);
+
+    const stats = {
+      culture: { raw: 0, capped: 0, count: 0 },
+      academic: { raw: 0, capped: 0, count: 0 },
+      volunteer: { raw: 0, capped: 0, count: 0 }
+    };
+
+    baseList.forEach((d) => {
+      if (stats[d.category]) {
+        stats[d.category].raw += Number(d.points) || 0;
+        stats[d.category].count++;
+      }
+    });
+
+    let totalCapped = 0;
+    let totalRaw = 0;
+    Object.keys(DRL_META).forEach((cat) => {
+      const max = DRL_META[cat].max;
+      stats[cat].capped = Math.min(max, stats[cat].raw);
+      totalCapped += stats[cat].capped;
+      totalRaw += stats[cat].raw;
+    });
+
+    const navBadge = document.getElementById("nav-drl-badge");
+    if (navBadge) navBadge.textContent = `${formatDrlPts(totalCapped)}/40`;
+
+    // Update 4 KPI cards
+    const totalEl = document.getElementById("drl-kpi-total");
+    const totalSubEl = document.getElementById("drl-kpi-total-sub");
+    if (totalEl) totalEl.textContent = `${formatDrlPts(totalCapped)} / 40`;
+    if (totalSubEl) {
+      const extraNote = totalRaw > totalCapped ? ` · Tích lũy thực: ${formatDrlPts(totalRaw)}đ` : "";
+      totalSubEl.textContent = `${baseList.length} hoạt động đã ghi nhận${extraNote}`;
+    }
+
+    ["culture", "academic", "volunteer"].forEach((cat) => {
+      const meta = DRL_META[cat];
+      const st = stats[cat];
+      const valEl = document.getElementById(`drl-kpi-${cat}`);
+      const subEl = document.getElementById(`drl-kpi-${cat}-sub`);
+      if (valEl) valEl.textContent = `${formatDrlPts(st.capped)} / ${meta.max}`;
+      if (subEl) {
+        const rem = Math.max(0, meta.max - st.raw);
+        const statusTxt =
+          st.raw > meta.max
+            ? `Đủ trần (tích lũy ${formatDrlPts(st.raw)}đ)`
+            : rem === 0
+            ? "Đã đạt tối đa"
+            : `Còn thiếu ${formatDrlPts(rem)}đ`;
+        subEl.textContent = `${statusTxt} · ${st.count} hoạt động`;
+      }
+    });
+
+    // Active filter pills
+    document.querySelectorAll("[data-drl-filter]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-drl-filter") === state.drlFilter);
+    });
+
+    const q = state.drlSearch.trim().toLowerCase();
+    const catsToShow =
+      state.drlFilter === "all" ? ["culture", "academic", "volunteer"] : [state.drlFilter];
+
+    const container = document.getElementById("drl-groups-container");
+    if (!container) return;
+
+    const cardsHtml = catsToShow
+      .map((cat) => {
+        const meta = DRL_META[cat];
+        const st = stats[cat];
+        const pct = Math.min(100, Math.round((st.capped / meta.max) * 100));
+
+        const items = baseList
+          .filter((d) => {
+            if (d.category !== cat) return false;
+            if (q) {
+              const hay = `${d.title} ${d.note || ""} ${d.semester || ""}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt));
+
+        const itemsHtml =
+          items.length > 0
+            ? items
+                .map(
+                  (d) => `
+              <div class="drl-item">
+                <div class="drl-item-main">
+                  <div class="drl-item-title">${escapeHtml(d.title)}</div>
+                  <div class="drl-item-meta">
+                    <span class="pill ${meta.pillCls} mono">+${formatDrlPts(d.points)}đ</span>
+                    ${d.date ? `<span class="mono">📅 ${formatShortDateVN(d.date)}</span>` : ""}
+                    ${d.semester ? `<span>${escapeHtml(d.semester)}</span>` : ""}
+                    ${d.note ? `<span>· ${escapeHtml(d.note)}</span>` : ""}
+                  </div>
+                </div>
+                <div class="drl-item-right">
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="edit-drl" data-id="${escapeHtml(d.id)}" title="Sửa hoạt động" aria-label="Sửa ${escapeHtml(d.title)}">✎</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="delete-drl" data-id="${escapeHtml(d.id)}" title="Xóa hoạt động" aria-label="Xóa ${escapeHtml(d.title)}">✕</button>
+                </div>
+              </div>
+            `
+                )
+                .join("")
+            : `<div class="empty-state" style="padding: 1.25rem 0.5rem;">Chưa có hoạt động nào trong mảng này.</div>`;
+
+        return `
+          <article class="surface-card drl-category-card">
+            <div class="drl-cat-head">
+              <div>
+                <h3 class="drl-cat-title">${meta.title}</h3>
+                <span class="drl-cat-sub mono">${formatDrlPts(st.capped)} / ${meta.max} điểm${st.raw > meta.max ? ` (thực tế ${formatDrlPts(st.raw)}đ)` : ""}</span>
+              </div>
+              <span class="pill ${meta.pillCls} mono">${pct}%</span>
+            </div>
+            <div class="progress-track">
+              <div class="${meta.fillCls}" style="width: ${pct}%"></div>
+            </div>
+            <div class="drl-activity-list">${itemsHtml}</div>
+          </article>
+        `;
+      })
+      .join("");
+
+    container.innerHTML = cardsHtml;
+  }
+
+  /* ==========================================================================
      Render All & Tab Switching
      ========================================================================== */
 
@@ -2776,8 +2953,9 @@
     renderHk2(metrics);
     renderHk1(metrics);
     renderTasks();
-    renderCurriculum();
     renderSchedule();
+    renderDrl();
+    renderCurriculum();
     renderMedRef();
   }
 
@@ -2827,6 +3005,9 @@
         }
         if (Array.isArray(parsed.todos)) {
           state.todos = normalizeTodos(parsed.todos);
+        }
+        if (Array.isArray(parsed.drlActivities)) {
+          state.drlActivities = normalizeDrl(parsed.drlActivities);
         }
         if (typeof parsed.hideMorningClinical === "boolean") {
           state.hideMorningClinical = parsed.hideMorningClinical;
@@ -3265,7 +3446,105 @@
       } else if (action === "add-event-on-date") {
         const dateISO = btn.getAttribute("data-date");
         openAddEventModal(dateISO);
+      } else if (action === "edit-drl") {
+        const item = state.drlActivities.find((d) => d.id === id);
+        if (item) {
+          document.getElementById("drl-edit-id").value = item.id;
+          document.getElementById("drl-title-input").value = item.title;
+          document.getElementById("drl-cat-select").value = item.category;
+          document.getElementById("drl-points-input").value = item.points;
+          document.getElementById("drl-semester-select").value = item.semester || "HK1 2026-2027";
+          document.getElementById("drl-date-input").value = item.date || "";
+          document.getElementById("drl-note-input").value = item.note || "";
+          document.getElementById("drl-form-title").textContent = "Chỉnh sửa hoạt động ĐRL";
+          document.getElementById("btn-drl-submit").textContent = "Lưu thay đổi";
+          document.getElementById("btn-drl-cancel-edit").style.display = "inline-flex";
+          document.getElementById("drl-title-input").scrollIntoView({ behavior: "smooth", block: "center" });
+          document.getElementById("drl-title-input").focus();
+        }
+      } else if (action === "delete-drl") {
+        const idx = state.drlActivities.findIndex((d) => d.id === id);
+        if (idx !== -1) {
+          const title = state.drlActivities[idx].title;
+          state.drlActivities.splice(idx, 1);
+          saveState();
+          renderDrl();
+          showToast(`Đã xóa hoạt động ĐRL: ${title}`);
+        }
       }
+    });
+
+    // Tab 6: DRL Form & Filters
+    function resetDrlForm() {
+      document.getElementById("drl-edit-id").value = "";
+      document.getElementById("form-add-drl").reset();
+      document.getElementById("drl-points-input").value = "2";
+      document.getElementById("drl-form-title").textContent = "Thêm hoạt động cộng điểm rèn luyện";
+      document.getElementById("btn-drl-submit").textContent = "+ Thêm hoạt động";
+      document.getElementById("btn-drl-cancel-edit").style.display = "none";
+    }
+
+    document.getElementById("btn-drl-cancel-edit").addEventListener("click", resetDrlForm);
+
+    document.getElementById("form-add-drl").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("drl-edit-id").value.trim();
+      const title = document.getElementById("drl-title-input").value.trim();
+      const category = document.getElementById("drl-cat-select").value;
+      const points = Math.max(0, parseFloat(document.getElementById("drl-points-input").value) || 0);
+      const semester = document.getElementById("drl-semester-select").value;
+      const date = document.getElementById("drl-date-input").value;
+      const note = document.getElementById("drl-note-input").value.trim();
+
+      if (!title || points <= 0) return;
+
+      if (editId) {
+        const existing = state.drlActivities.find((d) => d.id === editId);
+        if (existing) {
+          existing.title = title;
+          existing.category = category;
+          existing.points = points;
+          existing.semester = semester;
+          existing.date = date;
+          existing.note = note;
+        }
+        saveState();
+        resetDrlForm();
+        renderDrl();
+        showToast(`Đã cập nhật hoạt động ĐRL: ${title}`);
+      } else {
+        state.drlActivities.push({
+          id: `drl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          title,
+          category,
+          points,
+          semester,
+          date,
+          note,
+          createdAt: new Date().toISOString()
+        });
+        saveState();
+        resetDrlForm();
+        renderDrl();
+        showToast(`Đã cộng +${formatDrlPts(points)}đ vào ${DRL_META[category].title}`);
+      }
+    });
+
+    document.querySelectorAll("[data-drl-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.drlFilter = btn.getAttribute("data-drl-filter");
+        renderDrl();
+      });
+    });
+
+    document.getElementById("select-drl-semester").addEventListener("change", (e) => {
+      state.drlSemester = e.target.value;
+      renderDrl();
+    });
+
+    document.getElementById("input-drl-search").addEventListener("input", (e) => {
+      state.drlSearch = e.target.value;
+      renderDrl();
     });
 
     // Curriculum filters & search
