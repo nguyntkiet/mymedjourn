@@ -1050,6 +1050,28 @@
         if (parsed.bsntTopicData && typeof parsed.bsntTopicData === "object") {
           state.bsntTopicData = parsed.bsntTopicData;
         }
+        try {
+          if (!localStorage.getItem("mmj_bsnt_v24_cleanup")) {
+            const oldDefaults = new Set([
+              "Đọc kỹ giáo trình chính thức (nắm định nghĩa, phân loại, cơ chế)",
+              "Tóm tắt sơ đồ / bảng so sánh / từ khóa High-Yield",
+              "Làm bộ câu hỏi trắc nghiệm / đề thi các năm",
+              "Tạo hoặc ôn thẻ Anki (Spaced Repetition)",
+              "Ôn lại lần cuối & ghi chú bẫy trắc nghiệm"
+            ]);
+            if (state.bsntTopicData && state.bsntTopicData["hue_sl_1"]) {
+              state.bsntTopicData["hue_sl_1"].reviewCount = 0;
+              state.bsntTopicData["hue_sl_1"].lastReviewedAt = "";
+            }
+            Object.values(state.bsntTopicData || {}).forEach((td) => {
+              if (td && Array.isArray(td.todos) && td.todos.length === 5 && td.todos.every((x) => !x.done && oldDefaults.has(x.text))) {
+                td.todos = [];
+              }
+            });
+            localStorage.setItem("mmj_bsnt_v24_cleanup", "1");
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(buildPersistPayload()));
+          }
+        } catch (_) {}
         if (typeof parsed.hideMorningClinical === "boolean") {
           state.hideMorningClinical = parsed.hideMorningClinical;
         }
@@ -2695,14 +2717,6 @@
      Tab 8: Ôn thi Bác sĩ Nội trú (BSNT — Y Huế & YDS)
      ========================================================================== */
 
-  const BSNT_DEFAULT_TOPIC_TODOS = [
-    "Đọc kỹ giáo trình chính thức (nắm định nghĩa, phân loại, cơ chế)",
-    "Tóm tắt sơ đồ / bảng so sánh / từ khóa High-Yield",
-    "Làm bộ câu hỏi trắc nghiệm / đề thi các năm",
-    "Tạo hoặc ôn thẻ Anki (Spaced Repetition)",
-    "Ôn lại lần cuối & ghi chú bẫy trắc nghiệm"
-  ];
-
   const BSNT_STAGES = [
     { val: 0, label: "○ Chưa ôn", short: "", pillCls: "pill-neutral" },
     { val: 1, label: "📘 Lượt 1 (Đọc hiểu)", short: "Lượt 1", pillCls: "pill-blue" },
@@ -2733,19 +2747,38 @@
       const initStage = state.bsntProgress && state.bsntProgress[topicId] ? 3 : 0;
       state.bsntTopicData[topicId] = {
         stage: initStage,
-        todos: BSNT_DEFAULT_TOPIC_TODOS.map((text, idx) => ({
-          id: `bt_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-          text,
-          done: false
-        })),
-        notes: "",
-        link: "",
+        todos: [],
+        links: [],
+        noteItems: [],
         reviewCount: 0,
         lastReviewedAt: ""
       };
     }
     const td = state.bsntTopicData[topicId];
     if (!Array.isArray(td.todos)) td.todos = [];
+    if (!Array.isArray(td.links)) {
+      td.links = [];
+      if (td.link && String(td.link).trim()) {
+        td.links.push({
+          id: `bl_${Date.now()}`,
+          title: "",
+          url: String(td.link).trim(),
+          createdAt: new Date().toISOString()
+        });
+      }
+      delete td.link;
+    }
+    if (!Array.isArray(td.noteItems)) {
+      td.noteItems = [];
+      if (td.notes && String(td.notes).trim()) {
+        td.noteItems.push({
+          id: `bn_${Date.now()}`,
+          text: String(td.notes).trim(),
+          createdAt: new Date().toISOString()
+        });
+      }
+      delete td.notes;
+    }
     return td;
   }
 
@@ -2805,10 +2838,45 @@
           `
             )
             .join("")
-        : `<div class="empty-state" style="padding: 1rem 0.5rem;">Chưa có mục cần làm nào. Thêm việc mới ở trên hoặc khôi phục mẫu 5 bước BSNT.</div>`;
+        : `<div class="empty-state" style="padding: 1rem 0.5rem;">Chưa có mục cần làm nào.</div>`;
 
-    const cleanLink = (td.link || "").trim();
-    const safeHref = /^https?:\/\//i.test(cleanLink) ? cleanLink : "";
+    const linksHtml =
+      td.links.length > 0
+        ? td.links
+            .map((lk) => {
+              const href = /^https?:\/\//i.test(lk.url) ? lk.url : "";
+              const label = lk.title || lk.url;
+              return `
+                <div class="bsnt-link-item">
+                  ${
+                    href
+                      ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="bsnt-link-anchor" title="${escapeHtml(lk.url)}">🔗 ${escapeHtml(label)}</a>`
+                      : `<span class="bsnt-link-anchor">${escapeHtml(label)}</span>`
+                  }
+                  <button type="button" class="btn btn-ghost btn-sm" data-bsnt-link-del="${escapeHtml(lk.id)}" title="Xóa link" aria-label="Xóa link">✕</button>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="empty-state" style="padding: 0.75rem 0.5rem;">Chưa có link tài liệu nào.</div>`;
+
+    const notesHtml =
+      td.noteItems.length > 0
+        ? [...td.noteItems]
+            .reverse()
+            .map(
+              (nt) => `
+            <div class="bsnt-note-card">
+              <div style="flex: 1; min-width: 0;">
+                <div class="bsnt-note-card-body">${escapeHtml(nt.text)}</div>
+                ${nt.createdAt ? `<div class="bsnt-note-card-meta mono">${formatShortDateVN(nt.createdAt.slice(0, 10))}</div>` : ""}
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-bsnt-note-del="${escapeHtml(nt.id)}" title="Xóa ghi chú" aria-label="Xóa ghi chú">✕</button>
+            </div>
+          `
+            )
+            .join("")
+        : `<div class="empty-state" style="padding: 0.75rem 0.5rem;">Chưa có ghi chú nào.</div>`;
 
     detailEl.innerHTML = `
       <div class="bsnt-detail-topbar">
@@ -2826,6 +2894,7 @@
               <span class="pill ${subj.pillCls}">${escapeHtml(subj.name)}</span>
               ${topic.section ? `<span class="pill pill-neutral">${escapeHtml(topic.section)}</span>` : ""}
               <span class="pill pill-neutral mono">Số lần ôn: ${td.reviewCount || 0}</span>
+              ${td.reviewCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-bsnt-reset-review" title="Đặt lại số lượt ôn về 0" style="padding: 0.15rem 0.45rem; font-size: 0.74rem;">↺ Reset</button>` : ""}
               ${td.lastReviewedAt ? `<span class="pill pill-neutral mono">Ôn gần nhất: ${formatShortDateVN(td.lastReviewedAt)}</span>` : ""}
             </div>
             <h2 class="section-title" style="font-size: 1.2rem;">${escapeHtml(topic.title)}</h2>
@@ -2850,7 +2919,6 @@
           <div class="section-header" style="margin-bottom: 0.6rem;">
             <div>
               <h3 class="section-title" style="font-size: 1rem;">✅ Các mục cần làm</h3>
-              <p class="section-desc">Checklist ôn tập riêng cho bài học này.</p>
             </div>
             <span class="pill pill-brand mono">${todosDone} / ${todosTotal}</span>
           </div>
@@ -2860,7 +2928,7 @@
               type="text"
               id="input-bsnt-topic-todo"
               class="input-control"
-              placeholder="Thêm việc cần làm cho bài này..."
+              placeholder="Thêm việc cần làm..."
               style="flex: 1; min-width: 180px;"
               required
             />
@@ -2868,42 +2936,52 @@
           </form>
 
           <div class="bsnt-todo-list">${todosHtml}</div>
-
-          <div style="margin-top: 0.75rem; display: flex; justify-content: flex-end;">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-bsnt-reset-todos">↺ Khôi phục mẫu 5 bước BSNT</button>
-          </div>
         </section>
 
         <section class="surface-card">
           <div class="section-header" style="margin-bottom: 0.6rem;">
             <div>
-              <h3 class="section-title" style="font-size: 1rem;">📝 Ghi chú High-Yield &amp; Tài liệu</h3>
-              <p class="section-desc">Lưu các mốc số, phân loại, bẫy trắc nghiệm và link Drive/Anki riêng của bài.</p>
+              <h3 class="section-title" style="font-size: 1rem;">📝 Ghi chú &amp; Tài liệu</h3>
             </div>
           </div>
 
-          <div class="form-field" style="margin-bottom: 0.8rem;">
-            <label for="input-bsnt-topic-link">🔗 Link tài liệu / Anki / Slide riêng của bài</label>
-            <div style="display: flex; gap: 0.45rem; align-items: center;">
+          <div style="margin-bottom: 1rem;">
+            <div style="font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.4rem;">🔗 Link tài liệu</div>
+            <form id="form-bsnt-topic-link" style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+              <input
+                type="text"
+                id="input-bsnt-link-title"
+                class="input-control"
+                placeholder="Tên tài liệu (tùy chọn)"
+                style="flex: 1; min-width: 130px;"
+              />
               <input
                 type="url"
-                id="input-bsnt-topic-link"
+                id="input-bsnt-link-url"
                 class="input-control"
-                placeholder="https://drive.google.com/... hoặc Notion / Anki"
-                value="${escapeHtml(cleanLink)}"
-                style="flex: 1;"
+                placeholder="https://..."
+                style="flex: 1.4; min-width: 170px;"
+                required
               />
-              ${safeHref ? `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Mở ↗</a>` : ""}
-            </div>
+              <button type="submit" class="btn btn-primary btn-sm">+ Thêm link</button>
+            </form>
+            <div class="bsnt-link-list">${linksHtml}</div>
           </div>
 
-          <div class="form-field">
-            <label for="input-bsnt-topic-notes">📌 Ghi chú trọng tâm &amp; Lỗi sai hay gặp</label>
-            <textarea
-              id="input-bsnt-topic-notes"
-              class="bsnt-notes-area"
-              placeholder="Ghi nhanh các ý cốt lõi, tiêu chuẩn chẩn đoán, phân độ, hoặc câu hỏi hay sai..."
-            >${escapeHtml(td.notes || "")}</textarea>
+          <div style="border-top: 1px solid var(--border-subtle); padding-top: 0.85rem;">
+            <div style="font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.4rem;">📌 Ghi chú trọng tâm</div>
+            <form id="form-bsnt-topic-note" style="display: flex; flex-direction: column; gap: 0.45rem;">
+              <textarea
+                id="input-bsnt-topic-note"
+                class="bsnt-notes-area"
+                placeholder="Nhập ghi chú..."
+                required
+              ></textarea>
+              <div style="display: flex; justify-content: flex-end;">
+                <button type="submit" class="btn btn-primary btn-sm">+ Lưu ghi chú</button>
+              </div>
+            </form>
+            <div class="bsnt-note-list">${notesHtml}</div>
           </div>
         </section>
       </div>
@@ -4335,6 +4413,16 @@
           return;
         }
 
+        if (e.target.closest("#btn-bsnt-reset-review")) {
+          const td = ensureBsntTopicData(topicId);
+          td.reviewCount = 0;
+          td.lastReviewedAt = "";
+          saveState();
+          renderBsntTopicDetail(topicId);
+          showToast("Đã đặt lại số lượt ôn về 0.");
+          return;
+        }
+
         if (e.target.closest("#btn-bsnt-push-todo")) {
           const meta = findBsntTopicMeta(topicId);
           if (meta) {
@@ -4355,24 +4443,31 @@
           return;
         }
 
-        if (e.target.closest("#btn-bsnt-reset-todos")) {
+        const delTodoBtn = e.target.closest("[data-bsnt-todo-del]");
+        if (delTodoBtn) {
+          const todoId = delTodoBtn.getAttribute("data-bsnt-todo-del");
           const td = ensureBsntTopicData(topicId);
-          td.todos = BSNT_DEFAULT_TOPIC_TODOS.map((text, idx) => ({
-            id: `bt_${Date.now()}_${idx}`,
-            text,
-            done: false
-          }));
+          td.todos = td.todos.filter((x) => x.id !== todoId);
           saveState();
           renderBsntTopicDetail(topicId);
-          showToast("Đã khôi phục mẫu 5 bước ôn BSNT.");
           return;
         }
 
-        const delBtn = e.target.closest("[data-bsnt-todo-del]");
-        if (delBtn) {
-          const todoId = delBtn.getAttribute("data-bsnt-todo-del");
+        const delLinkBtn = e.target.closest("[data-bsnt-link-del]");
+        if (delLinkBtn) {
+          const linkId = delLinkBtn.getAttribute("data-bsnt-link-del");
           const td = ensureBsntTopicData(topicId);
-          td.todos = td.todos.filter((x) => x.id !== todoId);
+          td.links = td.links.filter((x) => x.id !== linkId);
+          saveState();
+          renderBsntTopicDetail(topicId);
+          return;
+        }
+
+        const delNoteBtn = e.target.closest("[data-bsnt-note-del]");
+        if (delNoteBtn) {
+          const noteId = delNoteBtn.getAttribute("data-bsnt-note-del");
+          const td = ensureBsntTopicData(topicId);
+          td.noteItems = td.noteItems.filter((x) => x.id !== noteId);
           saveState();
           renderBsntTopicDetail(topicId);
         }
@@ -4389,42 +4484,64 @@
           if (item) item.done = cb.checked;
           saveState();
           renderBsntTopicDetail(topicId);
-          return;
-        }
-        if (e.target.id === "input-bsnt-topic-link") {
-          const td = ensureBsntTopicData(topicId);
-          td.link = e.target.value.trim();
-          saveState();
-          renderBsntTopicDetail(topicId);
-          showToast("Đã lưu link tài liệu bài học.");
-        }
-      });
-
-      bsntDetailEl.addEventListener("input", (e) => {
-        const topicId = state.bsntActiveTopicId;
-        if (!topicId) return;
-        if (e.target.id === "input-bsnt-topic-notes") {
-          const td = ensureBsntTopicData(topicId);
-          td.notes = e.target.value;
-          saveState();
         }
       });
 
       bsntDetailEl.addEventListener("submit", (e) => {
-        if (e.target.id !== "form-bsnt-topic-todo") return;
-        e.preventDefault();
         const topicId = state.bsntActiveTopicId;
-        const inp = document.getElementById("input-bsnt-topic-todo");
-        const txt = inp ? inp.value.trim() : "";
-        if (!topicId || !txt) return;
-        const td = ensureBsntTopicData(topicId);
-        td.todos.push({
-          id: `bt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          text: txt,
-          done: false
-        });
-        saveState();
-        renderBsntTopicDetail(topicId);
+        if (!topicId) return;
+
+        if (e.target.id === "form-bsnt-topic-todo") {
+          e.preventDefault();
+          const inp = document.getElementById("input-bsnt-topic-todo");
+          const txt = inp ? inp.value.trim() : "";
+          if (!txt) return;
+          const td = ensureBsntTopicData(topicId);
+          td.todos.push({
+            id: `bt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            text: txt,
+            done: false
+          });
+          saveState();
+          renderBsntTopicDetail(topicId);
+          return;
+        }
+
+        if (e.target.id === "form-bsnt-topic-link") {
+          e.preventDefault();
+          const titleInp = document.getElementById("input-bsnt-link-title");
+          const urlInp = document.getElementById("input-bsnt-link-url");
+          const url = urlInp ? urlInp.value.trim() : "";
+          const title = titleInp ? titleInp.value.trim() : "";
+          if (!url) return;
+          const td = ensureBsntTopicData(topicId);
+          td.links.push({
+            id: `bl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            title,
+            url,
+            createdAt: new Date().toISOString()
+          });
+          saveState();
+          renderBsntTopicDetail(topicId);
+          showToast("Đã thêm link tài liệu.");
+          return;
+        }
+
+        if (e.target.id === "form-bsnt-topic-note") {
+          e.preventDefault();
+          const noteInp = document.getElementById("input-bsnt-topic-note");
+          const txt = noteInp ? noteInp.value.trim() : "";
+          if (!txt) return;
+          const td = ensureBsntTopicData(topicId);
+          td.noteItems.push({
+            id: `bn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            text: txt,
+            createdAt: new Date().toISOString()
+          });
+          saveState();
+          renderBsntTopicDetail(topicId);
+          showToast("Đã lưu ghi chú.");
+        }
       });
     }
 

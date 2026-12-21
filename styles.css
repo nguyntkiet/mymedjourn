@@ -2365,9 +2365,9 @@ body.xmas-active .xmas-santa-hat {
 
 .bsnt-notes-area {
   width: 100%;
-  min-height: 145px;
+  min-height: 76px;
   resize: vertical;
-  padding: 0.65rem 0.75rem;
+  padding: 0.6rem 0.75rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
@@ -2381,6 +2381,69 @@ body.xmas-active .xmas-santa-hat {
   outline: none;
   border-color: var(--brand-primary);
 }
+
+.bsnt-link-list,
+.bsnt-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+
+.bsnt-link-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.48rem 0.65rem;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.bsnt-link-anchor {
+  flex: 1;
+  min-width: 0;
+  color: var(--brand-primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bsnt-link-anchor:hover {
+  text-decoration: underline;
+}
+
+.bsnt-note-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.55rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.bsnt-note-card-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  line-height: 1.48;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bsnt-note-card-meta {
+  font-size: 0.72rem;
+  color: var(--text-tertiary);
+  margin-top: 0.25rem;
+}
+
 
 
 
