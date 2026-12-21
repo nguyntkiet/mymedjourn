@@ -2237,4 +2237,150 @@ body.xmas-active .xmas-santa-hat {
   flex-shrink: 0;
 }
 
+.bsnt-topic-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.bsnt-topic-item-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--border-subtle);
+}
+
+.bsnt-topic-item-row.is-done .bsnt-topic-open-btn {
+  opacity: 0.68;
+  text-decoration: line-through;
+}
+
+.bsnt-topic-open-btn {
+  flex: 1;
+  background: none;
+  border: none;
+  padding: 0.15rem 0;
+  margin: 0;
+  text-align: left;
+  font-family: inherit;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+  line-height: 1.38;
+  cursor: pointer;
+}
+
+.bsnt-topic-open-btn:hover {
+  color: var(--brand-primary);
+}
+
+.bsnt-detail-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.bsnt-stage-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+
+.bsnt-stage-btn {
+  padding: 0.42rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.bsnt-stage-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--text-primary);
+}
+
+.bsnt-stage-btn.active {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #fff;
+}
+
+.bsnt-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.bsnt-todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.bsnt-todo-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.48rem 0.65rem;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.bsnt-todo-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex: 1;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.bsnt-todo-label input[type="checkbox"] {
+  margin-top: 0.2rem;
+  accent-color: var(--emerald-accent, #10b981);
+  flex-shrink: 0;
+}
+
+.bsnt-todo-item.is-done .bsnt-todo-label span {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+
+.bsnt-notes-area {
+  width: 100%;
+  min-height: 145px;
+  resize: vertical;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.bsnt-notes-area:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+}
+
+
 

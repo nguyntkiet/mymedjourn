@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=22" />
+  <link rel="stylesheet" href="./styles.css?v=23" />
 </head>
 <body>
   <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
@@ -786,6 +786,7 @@
 
     <!-- TAB 8: ÔN THI BÁC SĨ NỘI TRÚ (BSNT) -->
     <section id="panel-bsnt" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-bsnt">
+      <div id="bsnt-main-view">
       <div class="surface-card" style="margin-bottom: 1.15rem;">
         <div class="section-header" style="margin-bottom: 0;">
           <div>
@@ -872,6 +873,10 @@
           </div>
         </div>
       </div>
+      </div>
+
+      <!-- Topic Drill-down Workspace (replaces main view when a topic is clicked) -->
+      <div id="bsnt-topic-detail-view" style="display: none;"></div>
     </section>
   </main>
 
@@ -1200,7 +1205,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./bsnt-data.js?v=22"></script>
-  <script src="./app.js?v=22"></script>
+  <script src="./bsnt-data.js?v=23"></script>
+  <script src="./app.js?v=23"></script>
 </body>
 </html>
