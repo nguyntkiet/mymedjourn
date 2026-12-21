@@ -463,17 +463,19 @@
     drlSearch: "",
     // SV5T (Tab 6)
     sv5tYear: getCurrentSv5tYear(),
-    // MedRef (Tab 8)
-    medrefSub: "calculators",
-    labCategory: "all",
-    labSearch: "",
+    // BSNT (Tab 8)
+    bsntSchool: "hue", // "hue" | "yds"
+    bsntSubjectFilter: "all",
+    bsntUnstudiedOnly: false,
+    bsntSearch: "",
     // Persisted Data
     courses: deepClone(window.INITIAL_COURSES),
     events: deepClone(window.INITIAL_EVENTS),
     todos: [],
     drlActivities: deepClone(INITIAL_DRL_ACTIVITIES),
     sv5tActivities: [],
-    sv5tChecks: {}
+    sv5tChecks: {},
+    bsntProgress: {}
   };
 
   const syncCfg = {
@@ -1040,6 +1042,9 @@
         if (parsed.sv5tChecks && typeof parsed.sv5tChecks === "object") {
           state.sv5tChecks = parsed.sv5tChecks;
         }
+        if (parsed.bsntProgress && typeof parsed.bsntProgress === "object") {
+          state.bsntProgress = parsed.bsntProgress;
+        }
         if (typeof parsed.hideMorningClinical === "boolean") {
           state.hideMorningClinical = parsed.hideMorningClinical;
         }
@@ -1063,7 +1068,8 @@
       todos: state.todos,
       drlActivities: state.drlActivities,
       sv5tActivities: state.sv5tActivities,
-      sv5tChecks: state.sv5tChecks
+      sv5tChecks: state.sv5tChecks,
+      bsntProgress: state.bsntProgress
     };
   }
 
@@ -1267,6 +1273,9 @@
     }
     if (remote.sv5tChecks && typeof remote.sv5tChecks === "object") {
       state.sv5tChecks = remote.sv5tChecks;
+    }
+    if (remote.bsntProgress && typeof remote.bsntProgress === "object") {
+      state.bsntProgress = remote.bsntProgress;
     }
     if (typeof remote.hideMorningClinical === "boolean") {
       state.hideMorningClinical = remote.hideMorningClinical;
@@ -2674,338 +2683,158 @@
   }
 
   /* ==========================================================================
-     Tab 7: Medical Reference & Clinical Calculators (Offline)
+     Tab 8: Ôn thi Bác sĩ Nội trú (BSNT — Y Huế & YDS)
      ========================================================================== */
 
-  function setCalcResult(id, main, sub, tone) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.className = `calc-result ${tone ? `tone-${tone}` : ""}`;
-    el.innerHTML = `<div class="calc-result-main mono">${main}</div><div class="calc-result-sub">${sub}</div>`;
-  }
-
-  function updateAllCalculators() {
-    // 1. BMI (IDI & WPRO Asian + WHO + Devine IBW)
-    const w = parseFloat(document.getElementById("calc-bmi-w")?.value);
-    const hCm = parseFloat(document.getElementById("calc-bmi-h")?.value);
-    const bmiSex = document.getElementById("calc-bmi-sex")?.value || "male";
-    if (w > 0 && hCm > 30) {
-      const hM = hCm / 100;
-      const bmi = w / (hM * hM);
-      let asianCat = "";
-      let tone = "ok";
-      if (bmi < 18.5) {
-        asianCat = "Thiếu cân (Gầy)";
-        tone = "warn";
-      } else if (bmi < 23) {
-        asianCat = "Bình thường (Châu Á)";
-        tone = "ok";
-      } else if (bmi < 25) {
-        asianCat = "Thừa cân (Tiền béo phì — Châu Á)";
-        tone = "warn";
-      } else if (bmi < 30) {
-        asianCat = "Béo phì độ I (Châu Á)";
-        tone = "danger";
-      } else {
-        asianCat = "Béo phì độ II (Châu Á)";
-        tone = "danger";
-      }
-      const hIn = hCm / 2.54;
-      const ibw = (bmiSex === "male" ? 50 : 45.5) + 2.3 * Math.max(0, hIn - 60);
-      setCalcResult(
-        "res-bmi",
-        `BMI = ${bmi.toFixed(1)} kg/m²`,
-        `Phân loại IDI & WPRO: <strong>${asianCat}</strong> · Cân nặng lý tưởng (Devine): <strong>${ibw.toFixed(1)} kg</strong>`,
-        tone
-      );
-    }
-
-    // 2. eGFR (CKD-EPI 2021 race-free — KDIGO 2024)
-    const egfrCrRaw = parseFloat(document.getElementById("calc-egfr-cr")?.value);
-    const egfrUnit = document.getElementById("calc-egfr-unit")?.value || "umol";
-    const egfrAge = parseFloat(document.getElementById("calc-egfr-age")?.value);
-    const egfrSex = document.getElementById("calc-egfr-sex")?.value || "male";
-    if (egfrCrRaw > 0 && egfrAge >= 18) {
-      const scrMg = egfrUnit === "umol" ? egfrCrRaw / 88.4 : egfrCrRaw;
-      const kappa = egfrSex === "female" ? 0.7 : 0.9;
-      const alpha = egfrSex === "female" ? -0.241 : -0.302;
-      const sexFactor = egfrSex === "female" ? 1.012 : 1.0;
-      const ratio = scrMg / kappa;
-      const egfr =
-        142 *
-        Math.pow(Math.min(ratio, 1), alpha) *
-        Math.pow(Math.max(ratio, 1), -1.2) *
-        Math.pow(0.9938, egfrAge) *
-        sexFactor;
-
-      let stage = "G1 — Bình thường / cao";
-      let tone = "ok";
-      if (egfr < 15) {
-        stage = "G5 — Suy thận giai đoạn cuối (< 15)";
-        tone = "danger";
-      } else if (egfr < 30) {
-        stage = "G4 — Giảm nặng (15–29)";
-        tone = "danger";
-      } else if (egfr < 45) {
-        stage = "G3b — Giảm trung bình đến nặng (30–44)";
-        tone = "warn";
-      } else if (egfr < 60) {
-        stage = "G3a — Giảm nhẹ đến trung bình (45–59)";
-        tone = "warn";
-      } else if (egfr < 90) {
-        stage = "G2 — Giảm nhẹ (60–89)";
-        tone = "ok";
-      }
-      setCalcResult(
-        "res-egfr",
-        `eGFR = ${egfr.toFixed(1)} mL/phút/1.73 m²`,
-        `Phân độ KDIGO: <strong>${stage}</strong> (Scr = ${scrMg.toFixed(2)} mg/dL)`,
-        tone
-      );
-    }
-
-    // 3. Cockcroft-Gault CrCl
-    const cgCrRaw = parseFloat(document.getElementById("calc-cg-cr")?.value);
-    const cgUnit = document.getElementById("calc-cg-unit")?.value || "umol";
-    const cgAge = parseFloat(document.getElementById("calc-cg-age")?.value);
-    const cgW = parseFloat(document.getElementById("calc-cg-w")?.value);
-    const cgSex = document.getElementById("calc-cg-sex")?.value || "male";
-    if (cgCrRaw > 0 && cgAge > 0 && cgW > 0) {
-      const scrMg = cgUnit === "umol" ? cgCrRaw / 88.4 : cgCrRaw;
-      const crcl = (((140 - cgAge) * cgW) / (72 * scrMg)) * (cgSex === "female" ? 0.85 : 1.0);
-      const tone = crcl < 30 ? "danger" : crcl < 60 ? "warn" : "ok";
-      setCalcResult(
-        "res-cg",
-        `CrCl = ${crcl.toFixed(1)} mL/phút`,
-        crcl < 60
-          ? "Lưu ý chỉnh liều kháng sinh, kháng đông (DOACs) và thuốc thải trừ qua thận."
-          : "Chức năng thanh thải thận tốt (dùng chỉnh liều thuốc theo cân nặng thực/lý tưởng).",
-        tone
-      );
-    }
-
-    // 4. Corrected Sodium for Hyperglycemia (Katz 1.6 & Hillier 2.4)
-    const naMeas = parseFloat(document.getElementById("calc-na-meas")?.value);
-    const gluRaw = parseFloat(document.getElementById("calc-na-glu")?.value);
-    const gluUnit = document.getElementById("calc-na-unit")?.value || "mmol";
-    if (!isNaN(naMeas) && gluRaw >= 0) {
-      const gluMg = gluUnit === "mmol" ? gluRaw * 18.0182 : gluRaw;
-      const excess = Math.max(0, (gluMg - 100) / 100);
-      const naKatz = naMeas + 1.6 * excess;
-      const naHillier = naMeas + 2.4 * excess;
-      const primary = gluMg >= 400 ? naHillier : naKatz;
-      const tone = primary < 135 || primary > 145 ? "warn" : "ok";
-      setCalcResult(
-        "res-na",
-        `Na⁺ hiệu chỉnh = ${primary.toFixed(1)} mmol/L`,
-        `Katz (1.6): <strong>${naKatz.toFixed(1)}</strong> · Hillier (2.4, khi Glu ≥ 22.2 mmol/L): <strong>${naHillier.toFixed(1)}</strong> mmol/L (Glu ≈ ${Math.round(gluMg)} mg/dL)`,
-        tone
-      );
-    }
-
-    // 5. Anion Gap + Albumin Correction + Winter's Formula
-    const agNa = parseFloat(document.getElementById("calc-ag-na")?.value);
-    const agCl = parseFloat(document.getElementById("calc-ag-cl")?.value);
-    const agHco3 = parseFloat(document.getElementById("calc-ag-hco3")?.value);
-    const agAlb = parseFloat(document.getElementById("calc-ag-alb")?.value);
-    if (!isNaN(agNa) && !isNaN(agCl) && !isNaN(agHco3)) {
-      const ag = agNa - (agCl + agHco3);
-      const albVal = isNaN(agAlb) ? 40 : agAlb;
-      const agCorr = ag + 0.25 * (40 - albVal);
-      const winterLow = 1.5 * agHco3 + 8 - 2;
-      const winterHigh = 1.5 * agHco3 + 8 + 2;
-      const isHighAg = agCorr > 12;
-      const tone = agCorr > 16 ? "danger" : isHighAg ? "warn" : "ok";
-      let sub = `AG hiệu chỉnh (Alb ${albVal} g/L): <strong>${agCorr.toFixed(1)} mmol/L</strong> (chuẩn 8–12).`;
-      if (agHco3 < 22) {
-        sub += ` Winter's PaCO₂ dự kiến: <strong>${winterLow.toFixed(1)} – ${winterHigh.toFixed(1)} mmHg</strong>.`;
-        if (isHighAg && 24 - agHco3 > 0) {
-          const deltaRatio = (agCorr - 12) / (24 - agHco3);
-          sub += ` Delta Ratio: <strong>${deltaRatio.toFixed(2)}</strong>.`;
-        }
-      }
-      setCalcResult("res-ag", `Anion Gap = ${ag.toFixed(1)} mmol/L`, sub, tone);
-    }
-
-    // 6. Corrected Calcium
-    const caVal = parseFloat(document.getElementById("calc-ca-val")?.value);
-    const caUnit = document.getElementById("calc-ca-unit")?.value || "mmol";
-    const caAlb = parseFloat(document.getElementById("calc-ca-alb")?.value);
-    if (caVal > 0 && caAlb > 0) {
-      let caCorr = 0;
-      let status = "Bình thường";
-      let tone = "ok";
-      if (caUnit === "mmol") {
-        caCorr = caVal + 0.02 * (40 - caAlb);
-        if (caCorr < 2.15) {
-          status = "Hạ Canxi máu thực sự (< 2.15 mmol/L)";
-          tone = "warn";
-        } else if (caCorr > 2.55) {
-          status = "Tăng Canxi máu (> 2.55 mmol/L)";
-          tone = "danger";
-        }
-        setCalcResult("res-ca", `Ca²⁺ hiệu chỉnh = ${caCorr.toFixed(2)} mmol/L`, status, tone);
-      } else {
-        caCorr = caVal + 0.8 * (4.0 - caAlb / 10);
-        if (caCorr < 8.6) {
-          status = "Hạ Canxi máu thực sự (< 8.6 mg/dL)";
-          tone = "warn";
-        } else if (caCorr > 10.2) {
-          status = "Tăng Canxi máu (> 10.2 mg/dL)";
-          tone = "danger";
-        }
-        setCalcResult("res-ca", `Ca²⁺ hiệu chỉnh = ${caCorr.toFixed(2)} mg/dL`, status, tone);
-      }
-    }
-
-    // 7. Serum Osmolality
-    const osmNa = parseFloat(document.getElementById("calc-osm-na")?.value);
-    const osmGlu = parseFloat(document.getElementById("calc-osm-glu")?.value);
-    const osmUrea = parseFloat(document.getElementById("calc-osm-urea")?.value);
-    if (!isNaN(osmNa) && !isNaN(osmGlu) && !isNaN(osmUrea)) {
-      const osm = 2 * osmNa + osmGlu + osmUrea;
-      const effOsm = 2 * osmNa + osmGlu;
-      let tone = "ok";
-      let interp = "Bình thường (275 – 295 mOsm/kg)";
-      if (osm > 320) {
-        tone = "danger";
-        interp = "Tăng áp lực thẩm thấu nặng (> 320 — cảnh giác HHS)";
-      } else if (osm > 295) {
-        tone = "warn";
-        interp = "Tăng áp lực thẩm thấu máu (> 295 mOsm/kg)";
-      } else if (osm < 275) {
-        tone = "warn";
-        interp = "Giảm áp lực thẩm thấu máu (< 275 mOsm/kg)";
-      }
-      setCalcResult(
-        "res-osm",
-        `Osm = ${osm.toFixed(1)} mOsm/kg`,
-        `${interp} · Áp lực thẩm thấu hiệu dụng (2Na + Glu): <strong>${effOsm.toFixed(1)}</strong>`,
-        tone
-      );
-    }
-
-    // 8. MAP
-    const sbp = parseFloat(document.getElementById("calc-map-sbp")?.value);
-    const dbp = parseFloat(document.getElementById("calc-map-dbp")?.value);
-    if (sbp > 0 && dbp > 0) {
-      const map = (sbp + 2 * dbp) / 3;
-      const pp = sbp - dbp;
-      let tone = "ok";
-      let interp = "Đảm bảo tưới máu cơ quan (≥ 65 mmHg)";
-      if (map < 65) {
-        tone = "danger";
-        interp = "Nguy cơ giảm tưới máu cơ quan (< 65 mmHg — đánh giá sốc/bù dịch/vận mạch)";
-      } else if (map > 110) {
-        tone = "warn";
-        interp = "Huyết áp trung bình cao (> 110 mmHg)";
-      }
-      setCalcResult("res-map", `MAP = ${map.toFixed(0)} mmHg`, `${interp} · Hiệu áp (PP): <strong>${pp} mmHg</strong>`, tone);
-    }
-
-    // 9. GCS
-    const gcsE = parseInt(document.getElementById("calc-gcs-e")?.value || "4", 10);
-    const gcsV = parseInt(document.getElementById("calc-gcs-v")?.value || "5", 10);
-    const gcsM = parseInt(document.getElementById("calc-gcs-m")?.value || "6", 10);
-    const gcsTotal = gcsE + gcsV + gcsM;
-    let gcsTone = "ok";
-    let gcsDesc = "Tỉnh táo / Chấn thương sọ não nhẹ (13–15 điểm).";
-    if (gcsTotal <= 8) {
-      gcsTone = "danger";
-      gcsDesc = "Hôn mê / CTSN nặng (≤ 8 điểm) — ATLS khuyến cáo bảo vệ đường thở (đặt nội khí quản).";
-    } else if (gcsTotal <= 12) {
-      gcsTone = "warn";
-      gcsDesc = "Rối loạn tri giác / CTSN trung bình (9–12 điểm) — theo dõi sát tri giác & đồng tử.";
-    }
-    setCalcResult("res-gcs", `GCS = ${gcsTotal}/15 (E${gcsE} V${gcsV} M${gcsM})`, gcsDesc, gcsTone);
-
-    // 10. CURB-65
-    let curbScore = 0;
-    document.querySelectorAll(".curb65-cb:checked").forEach((cb) => {
-      curbScore += parseInt(cb.value, 10);
+  function renderBsnt() {
+    document.querySelectorAll("[data-bsnt-school]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-bsnt-school") === state.bsntSchool);
     });
-    let curbTone = "ok";
-    let curbDesc = "Nguy cơ thấp (tử vong 30 ngày < 3%) — Cân nhắc điều trị ngoại trú.";
-    if (curbScore === 2) {
-      curbTone = "warn";
-      curbDesc = "Nguy cơ trung bình (tử vong ~9%) — Nhập viện điều trị nội trú hoặc theo dõi sát ngắn hạn.";
-    } else if (curbScore >= 3) {
-      curbTone = "danger";
-      curbDesc =
-        curbScore >= 4
-          ? "Viêm phổi nặng (tử vong 22–40%) — Nhập viện cấp cứu, cân nhắc ICU ngay."
-          : "Viêm phổi nặng (tử vong ~15–20%) — Nhập viện nội trú, đánh giá tiêu chuẩn ICU.";
-    }
-    setCalcResult("res-curb65", `CURB-65 = ${curbScore} / 5 điểm`, curbDesc, curbTone);
+    document.getElementById("bsnt-panel-hue")?.classList.toggle("active", state.bsntSchool === "hue");
+    document.getElementById("bsnt-panel-yds")?.classList.toggle("active", state.bsntSchool === "yds");
 
-    // 11. Alvarado Score
-    let alvScore = 0;
-    document.querySelectorAll(".alvarado-cb:checked").forEach((cb) => {
-      alvScore += parseInt(cb.value, 10);
-    });
-    let alvTone = "ok";
-    let alvDesc = "0–4 điểm: Ít khả năng viêm ruột thừa cấp (xem xét chẩn đoán phân biệt khác).";
-    if (alvScore >= 7) {
-      alvTone = "danger";
-      alvDesc = "7–10 điểm: Khả năng cao viêm ruột thừa cấp — Hội chẩn Ngoại khoa, chẩn đoán hình ảnh & chuẩn bị phẫu thuật.";
-    } else if (alvScore >= 5) {
-      alvTone = "warn";
-      alvDesc = "5–6 điểm: Nghi ngờ viêm ruột thừa — Theo dõi sát lâm sàng, siêu âm bụng / CT scan có cản quang.";
-    }
-    setCalcResult("res-alvarado", `Alvarado = ${alvScore} / 10 điểm`, alvDesc, alvTone);
-  }
+    if (state.bsntSchool !== "hue") return;
 
-  function renderMedRef() {
-    document.querySelectorAll("[data-medref-sub]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-medref-sub") === state.medrefSub);
-    });
-    document.getElementById("medref-panel-calculators")?.classList.toggle("active", state.medrefSub === "calculators");
-    document.getElementById("medref-panel-labs")?.classList.toggle("active", state.medrefSub === "labs");
+    const data = window.BSNT_HUE_SURGERY_DATA;
+    const kpiGrid = document.getElementById("bsnt-hue-kpi-grid");
+    const container = document.getElementById("bsnt-subjects-container");
+    if (!data || !kpiGrid || !container) return;
 
-    // Lab Category Pills
-    const pillsWrap = document.getElementById("lab-category-pills");
-    if (pillsWrap && Array.isArray(window.LAB_CATEGORIES)) {
-      pillsWrap.innerHTML = window.LAB_CATEGORIES.map(
-        (cat) =>
-          `<button type="button" class="filter-pill ${state.labCategory === cat.id ? "active" : ""}" data-lab-cat="${escapeHtml(cat.id)}">${escapeHtml(cat.label)}</button>`
-      ).join("");
-    }
+    const progress = state.bsntProgress || {};
+    let totalTopics = 0;
+    let totalDone = 0;
+    let basicTopics = 0;
+    let basicDone = 0;
+    let clinTopics = 0;
+    let clinDone = 0;
 
-    // Lab Table
-    const tbody = document.getElementById("lab-table-body");
-    if (tbody && Array.isArray(window.LAB_REFERENCE_DATA)) {
-      const q = state.labSearch.trim().toLowerCase();
-      const rows = window.LAB_REFERENCE_DATA.filter((item) => {
-        if (state.labCategory !== "all" && item.category !== state.labCategory) return false;
-        if (q) {
-          const hay = `${item.name} ${item.si} ${item.conv} ${item.note} ${item.source}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
-
-      if (rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Không tìm thấy chỉ số xét nghiệm khớp với từ khóa.</td></tr>`;
+    data.subjects.forEach((subj) => {
+      const doneCnt = subj.topics.filter((t) => progress[t.id]).length;
+      totalTopics += subj.topics.length;
+      totalDone += doneCnt;
+      if (subj.group === "basic") {
+        basicTopics += subj.topics.length;
+        basicDone += doneCnt;
       } else {
-        tbody.innerHTML = rows
-          .map(
-            (item) => `
-          <tr>
-            <td class="course-name-cell">${escapeHtml(item.name)}</td>
-            <td class="lab-val-cell mono" style="color: var(--brand-primary);">${escapeHtml(item.si)}</td>
-            <td class="lab-val-cell mono" style="color: var(--text-secondary);">${escapeHtml(item.conv)}</td>
-            <td class="lab-note-cell">
-              <div>${escapeHtml(item.note)}</div>
-              <span class="lab-source-tag">Nguồn: ${escapeHtml(item.source)}</span>
-            </td>
-          </tr>
-        `
-          )
+        clinTopics += subj.topics.length;
+        clinDone += doneCnt;
+      }
+    });
+
+    const totalPct = totalTopics > 0 ? Math.round((totalDone / totalTopics) * 100) : 0;
+    const basicPct = basicTopics > 0 ? Math.round((basicDone / basicTopics) * 100) : 0;
+    const clinPct = clinTopics > 0 ? Math.round((clinDone / clinTopics) * 100) : 0;
+
+    kpiGrid.innerHTML = `
+      <article class="surface-card">
+        <div class="kpi-label">
+          <span>🎯 Tổng tiến độ (6 môn)</span>
+          <span class="pill pill-brand mono">${totalPct}%</span>
+        </div>
+        <div class="kpi-value mono">${totalDone} / ${totalTopics}</div>
+        <div class="kpi-sub">Bài học đã ôn xong</div>
+      </article>
+      <article class="surface-card">
+        <div class="kpi-label">
+          <span>🧬 Khối Y cơ sở (4 môn)</span>
+          <span class="pill pill-blue mono">${basicPct}%</span>
+        </div>
+        <div class="kpi-value mono">${basicDone} / ${basicTopics}</div>
+        <div class="kpi-sub">Sinh lý, Giải phẫu, Hóa sinh, Di truyền</div>
+      </article>
+      <article class="surface-card">
+        <div class="kpi-label">
+          <span>🩺 Khối Lâm sàng (2 môn)</span>
+          <span class="pill pill-rose mono">${clinPct}%</span>
+        </div>
+        <div class="kpi-value mono">${clinDone} / ${clinTopics}</div>
+        <div class="kpi-sub">Ngoại khoa &amp; Sản Phụ khoa</div>
+      </article>
+    `;
+
+    document.querySelectorAll("[data-bsnt-subj]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-bsnt-subj") === state.bsntSubjectFilter);
+    });
+
+    const q = (state.bsntSearch || "").trim().toLowerCase();
+    const unstudiedOnly = Boolean(state.bsntUnstudiedOnly);
+    const subjectsToShow =
+      state.bsntSubjectFilter === "all"
+        ? data.subjects
+        : data.subjects.filter((s) => s.id === state.bsntSubjectFilter);
+
+    const cardsHtml = subjectsToShow
+      .map((subj) => {
+        const doneCnt = subj.topics.filter((t) => progress[t.id]).length;
+        const pct = subj.topics.length > 0 ? Math.round((doneCnt / subj.topics.length) * 100) : 0;
+        const textbookHay = subj.textbooks.join(" ").toLowerCase();
+
+        const filteredTopics = subj.topics.filter((t) => {
+          if (unstudiedOnly && progress[t.id]) return false;
+          if (q) {
+            const topicHay = `${subj.name} ${t.section || ""} ${t.title} ${textbookHay}`.toLowerCase();
+            if (!topicHay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        if (q && filteredTopics.length === 0) return "";
+
+        let lastSection = "";
+        const topicsHtml =
+          filteredTopics.length > 0
+            ? filteredTopics
+                .map((t) => {
+                  const isDone = Boolean(progress[t.id]);
+                  let secHeader = "";
+                  if (t.section && t.section !== lastSection) {
+                    lastSection = t.section;
+                    secHeader = `<div class="bsnt-topic-section">${escapeHtml(t.section)}</div>`;
+                  }
+                  return `
+                    ${secHeader}
+                    <label class="bsnt-topic-item ${isDone ? "is-done" : ""}">
+                      <input type="checkbox" data-bsnt-topic="${escapeHtml(t.id)}" ${isDone ? "checked" : ""} />
+                      <span>${escapeHtml(t.title)}</span>
+                    </label>
+                  `;
+                })
+                .join("")
+            : `<div class="empty-state" style="padding: 1rem 0.5rem;">🎉 Bạn đã ôn xong tất cả bài trong môn này!</div>`;
+
+        const textbooksHtml = subj.textbooks
+          .map((tb) => `<li>${escapeHtml(tb)}</li>`)
           .join("");
-      }
-    }
 
-    updateAllCalculators();
+        return `
+          <article class="surface-card bsnt-subject-card">
+            <div class="drl-cat-head">
+              <div>
+                <h3 class="drl-cat-title">${escapeHtml(subj.name)}</h3>
+                <span class="drl-cat-sub mono">${subj.groupLabel} · ${doneCnt} / ${subj.topics.length} bài đã ôn</span>
+              </div>
+              <span class="pill ${subj.pillCls} mono">${pct}%</span>
+            </div>
+
+            <div class="progress-track">
+              <div class="${pct === 100 ? "progress-fill" : "progress-fill-blue"}" style="width: ${pct}%"></div>
+            </div>
+
+            <div class="bsnt-textbook-box">
+              <div class="bsnt-textbook-title">📚 Giáo trình &amp; Tài liệu chính:</div>
+              <ul class="bsnt-textbook-list">${textbooksHtml}</ul>
+            </div>
+
+            <div class="bsnt-topic-list">${topicsHtml}</div>
+          </article>
+        `;
+      })
+      .filter(Boolean)
+      .join("");
+
+    container.innerHTML =
+      cardsHtml ||
+      `<div class="surface-card empty-state" style="grid-column: 1 / -1;">Không tìm thấy bài học hoặc giáo trình phù hợp với từ khóa.</div>`;
   }
 
   /* ==========================================================================
@@ -3375,7 +3204,7 @@
     renderSchedule();
     renderDrl();
     renderCurriculum();
-    renderMedRef();
+    renderBsnt();
   }
 
   function switchTab(tabId) {
@@ -3779,13 +3608,6 @@
     });
 
     mainEl.addEventListener("click", (e) => {
-      const labCatBtn = e.target.closest("[data-lab-cat]");
-      if (labCatBtn) {
-        state.labCategory = labCatBtn.getAttribute("data-lab-cat");
-        renderMedRef();
-        return;
-      }
-
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
       const action = btn.getAttribute("data-action");
@@ -4183,24 +4005,44 @@
       renderSchedule();
     });
 
-    // Tab 7: MedRef sub-switcher, Lab search, Calculator live updates
-    document.querySelectorAll("[data-medref-sub]").forEach((btn) => {
+    // Tab 8: BSNT school switcher, subject filter, search, unstudied toggle & topic checklist
+    document.querySelectorAll("[data-bsnt-school]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.medrefSub = btn.getAttribute("data-medref-sub");
-        renderMedRef();
+        state.bsntSchool = btn.getAttribute("data-bsnt-school") || "hue";
+        renderBsnt();
       });
     });
 
-    document.getElementById("input-lab-search").addEventListener("input", (e) => {
-      state.labSearch = e.target.value;
-      renderMedRef();
+    document.querySelectorAll("[data-bsnt-subj]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.bsntSubjectFilter = btn.getAttribute("data-bsnt-subj") || "all";
+        renderBsnt();
+      });
     });
 
-    const calcPanel = document.getElementById("medref-panel-calculators");
-    if (calcPanel) {
-      calcPanel.addEventListener("input", updateAllCalculators);
-      calcPanel.addEventListener("change", updateAllCalculators);
-    }
+    document.getElementById("chk-bsnt-unstudied").addEventListener("change", (e) => {
+      state.bsntUnstudiedOnly = e.target.checked;
+      renderBsnt();
+    });
+
+    document.getElementById("input-bsnt-search").addEventListener("input", (e) => {
+      state.bsntSearch = e.target.value;
+      renderBsnt();
+    });
+
+    document.getElementById("bsnt-subjects-container").addEventListener("change", (e) => {
+      const cb = e.target.closest("input[data-bsnt-topic]");
+      if (!cb) return;
+      const topicId = cb.getAttribute("data-bsnt-topic");
+      if (!state.bsntProgress || typeof state.bsntProgress !== "object") state.bsntProgress = {};
+      if (cb.checked) {
+        state.bsntProgress[topicId] = true;
+      } else {
+        delete state.bsntProgress[topicId];
+      }
+      saveState();
+      renderBsnt();
+    });
 
     // Modal: Add Event
     const eventModal = document.getElementById("modal-add-event");

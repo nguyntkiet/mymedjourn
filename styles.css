@@ -2143,3 +2143,98 @@ body.xmas-active .xmas-santa-hat {
   flex-shrink: 0;
 }
 
+/* BSNT (Bác sĩ Nội trú) Section */
+.bsnt-school-panel {
+  display: none;
+}
+
+.bsnt-school-panel.active {
+  display: block;
+}
+
+.bsnt-subjects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.bsnt-subject-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bsnt-textbook-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.75rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.bsnt-textbook-title {
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.bsnt-textbook-list {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+.bsnt-topic-section {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--brand-primary);
+  margin: 0.55rem 0 0.25rem;
+  padding-bottom: 0.2rem;
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.bsnt-topic-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+.bsnt-topic-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.42rem 0.55rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+  line-height: 1.38;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.bsnt-topic-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--border-subtle);
+}
+
+.bsnt-topic-item.is-done {
+  opacity: 0.68;
+  text-decoration: line-through;
+}
+
+.bsnt-topic-item input[type="checkbox"] {
+  margin-top: 0.2rem;
+  accent-color: var(--emerald-accent, #10b981);
+  flex-shrink: 0;
+}
+
+

@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=21" />
+  <link rel="stylesheet" href="./styles.css?v=22" />
 </head>
 <body>
   <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
@@ -93,8 +93,8 @@
         <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-curriculum" data-tab="curriculum">
           <span>7. Chương trình</span>
         </button>
-        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-medref" data-tab="medref">
-          <span>8. Tra cứu</span>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" id="tab-btn-bsnt" data-tab="bsnt">
+          <span>8. BSNT</span>
         </button>
       </nav>
     </div>
@@ -784,396 +784,93 @@
       </section>
     </section>
 
-    <!-- TAB 8: TRA CỨU Y KHOA (CÔNG THỨC & XÉT NGHIỆM OFFLINE) -->
-    <section id="panel-medref" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-medref">
+    <!-- TAB 8: ÔN THI BÁC SĨ NỘI TRÚ (BSNT) -->
+    <section id="panel-bsnt" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-bsnt">
       <div class="surface-card" style="margin-bottom: 1.15rem;">
-        <div class="section-header" style="margin-bottom: 0.75rem;">
+        <div class="section-header" style="margin-bottom: 0;">
           <div>
-            <h2 class="section-title">Bảng tra cứu &amp; Công thức Y khoa nhanh (Offline)</h2>
-            <p class="section-desc">Nguồn chuẩn: Harrison's Principles of Internal Medicine (21e), Sabiston Textbook of Surgery (21e), KDIGO 2024, ATLS 10e, BTS/IDSA-ATS &amp; Bộ Y tế VN. Chỉ dùng tham khảo học tập, luôn đối chiếu lâm sàng.</p>
+            <h2 class="section-title">🩺 Lộ trình ôn thi Bác sĩ Nội trú (BSNT)</h2>
+            <p class="section-desc">Quản lý đề cương, giáo trình trọng tâm và tiến độ ôn tập từng bài theo trường mục tiêu.</p>
           </div>
-          <div class="view-switcher" role="group" aria-label="Phân mục tra cứu y khoa">
-            <button type="button" class="view-switch-btn active" data-medref-sub="calculators">🧮 Công thức &amp; Thang điểm (11)</button>
-            <button type="button" class="view-switch-btn" data-medref-sub="labs">🧪 Dải Xét nghiệm cơ bản</button>
+          <div class="view-switcher" role="group" aria-label="Chọn trường thi BSNT">
+            <button type="button" class="view-switch-btn active" data-bsnt-school="hue">🏥 Y Huế (ĐHYD Huế)</button>
+            <button type="button" class="view-switch-btn" data-bsnt-school="yds">🏥 YDS (ĐHYD TP.HCM)</button>
           </div>
         </div>
       </div>
 
-      <!-- Sub-panel 7A: Clinical Calculators -->
-      <div id="medref-panel-calculators" class="medref-subpanel active">
-        <div class="calc-grid">
-          <!-- 1. BMI (WHO & Asian IDI/WPRO) -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">1. Chỉ số BMI &amp; Cân nặng lý tưởng</h3>
-                <span class="calc-source">IDI &amp; WPRO (Châu Á) · WHO · Devine</span>
-              </div>
-              <span class="pill pill-brand">Nội / Ngoại</span>
+      <!-- Sub-view A: Y Huế -->
+      <div id="bsnt-panel-hue" class="bsnt-school-panel active">
+        <div class="surface-card" style="margin-bottom: 1rem;">
+          <div class="section-header" style="margin-bottom: 0.75rem;">
+            <div>
+              <h3 class="section-title" style="font-size: 1.05rem;">Đề cương BSNT Ngoại khoa — ĐHYD Huế (2026)</h3>
+              <p class="section-desc">Theo Thông báo số 2442/TB-ĐHYD (28/04/2026) · 6 môn thi (120 bài): Sinh lý, Giải phẫu, Hóa sinh, Y sinh học di truyền, Ngoại khoa, Sản Phụ khoa.</p>
             </div>
-            <div class="calc-form">
-              <div class="form-field">
-                <label for="calc-bmi-w">Cân nặng (kg)</label>
-                <input type="number" id="calc-bmi-w" class="input-control mono" step="0.1" min="1" placeholder="60" value="60" />
-              </div>
-              <div class="form-field">
-                <label for="calc-bmi-h">Chiều cao (cm)</label>
-                <input type="number" id="calc-bmi-h" class="input-control mono" step="0.5" min="50" placeholder="168" value="168" />
-              </div>
-              <div class="form-field full">
-                <label for="calc-bmi-sex">Giới tính (tính IBW Devine)</label>
-                <select id="calc-bmi-sex" class="select-control">
-                  <option value="male">Nam</option>
-                  <option value="female">Nữ</option>
-                </select>
-              </div>
-            </div>
-            <div class="calc-result" id="res-bmi"></div>
-          </article>
+            <a
+              href="https://huemed-univ.edu.vn/uploads/Thongbao/2442_TB%20Ban%20h%C3%A0nh%20%C4%91%E1%BB%81%20c%C6%B0%C6%A1ng%20%C3%B4n%20thi%20tuy%E1%BB%83n%20sinh%20BSNT%20n%C4%83m%202026_1012.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-sm"
+            >
+              📄 Xem PDF gốc
+            </a>
+          </div>
 
-          <!-- 2. eGFR (CKD-EPI 2021) -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">2. Độ lọc cầu thận eGFR (CKD-EPI 2021)</h3>
-                <span class="calc-source">KDIGO 2024 · Harrison's 21e (Không phân biệt chủng tộc)</span>
-              </div>
-              <span class="pill pill-blue">Thận - Nội</span>
-            </div>
-            <div class="calc-form">
-              <div class="form-field">
-                <label for="calc-egfr-cr">Creatinine máu</label>
-                <input type="number" id="calc-egfr-cr" class="input-control mono" step="0.1" min="0.1" value="88" />
-              </div>
-              <div class="form-field">
-                <label for="calc-egfr-unit">Đơn vị Creatinine</label>
-                <select id="calc-egfr-unit" class="select-control">
-                  <option value="umol">µmol/L (SI - BV VN)</option>
-                  <option value="mgdl">mg/dL</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label for="calc-egfr-age">Tuổi (năm)</label>
-                <input type="number" id="calc-egfr-age" class="input-control mono" min="18" max="120" value="55" />
-              </div>
-              <div class="form-field">
-                <label for="calc-egfr-sex">Giới tính</label>
-                <select id="calc-egfr-sex" class="select-control">
-                  <option value="male">Nam</option>
-                  <option value="female">Nữ</option>
-                </select>
-              </div>
-            </div>
-            <div class="calc-result" id="res-egfr"></div>
-          </article>
-
-          <!-- 3. Cockcroft-Gault CrCl -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">3. Độ thanh thải Creatinin (Cockcroft-Gault)</h3>
-                <span class="calc-source">Harrison's 21e · Dùng chỉnh liều thuốc thận</span>
-              </div>
-              <span class="pill pill-blue">Dược / Nội</span>
-            </div>
-            <div class="calc-form">
-              <div class="form-field">
-                <label for="calc-cg-cr">Creatinine máu</label>
-                <input type="number" id="calc-cg-cr" class="input-control mono" step="0.1" min="0.1" value="106" />
-              </div>
-              <div class="form-field">
-                <label for="calc-cg-unit">Đơn vị</label>
-                <select id="calc-cg-unit" class="select-control">
-                  <option value="umol">µmol/L</option>
-                  <option value="mgdl">mg/dL</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label for="calc-cg-age">Tuổi (năm)</label>
-                <input type="number" id="calc-cg-age" class="input-control mono" min="18" max="120" value="60" />
-              </div>
-              <div class="form-field">
-                <label for="calc-cg-w">Cân nặng (kg)</label>
-                <input type="number" id="calc-cg-w" class="input-control mono" step="0.5" min="20" value="58" />
-              </div>
-              <div class="form-field full">
-                <label for="calc-cg-sex">Giới tính</label>
-                <select id="calc-cg-sex" class="select-control">
-                  <option value="male">Nam (× 1.0)</option>
-                  <option value="female">Nữ (× 0.85)</option>
-                </select>
-              </div>
-            </div>
-            <div class="calc-result" id="res-cg"></div>
-          </article>
-
-          <!-- 4. Corrected Sodium -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">4. Hiệu chỉnh Natri máu theo Glucose</h3>
-                <span class="calc-source">Katz (1973) &amp; Hillier (1999) · Harrison's 21e</span>
-              </div>
-              <span class="pill pill-amber">Nội tiết / HSCC</span>
-            </div>
-            <div class="calc-form">
-              <div class="form-field">
-                <label for="calc-na-meas">Na⁺ đo được (mmol/L)</label>
-                <input type="number" id="calc-na-meas" class="input-control mono" step="0.5" value="128" />
-              </div>
-              <div class="form-field">
-                <label for="calc-na-glu">Glucose máu</label>
-                <input type="number" id="calc-na-glu" class="input-control mono" step="0.1" value="25" />
-              </div>
-              <div class="form-field full">
-                <label for="calc-na-unit">Đơn vị Glucose</label>
-                <select id="calc-na-unit" class="select-control">
-                  <option value="mmol">mmol/L (SI - BV VN)</option>
-                  <option value="mgdl">mg/dL</option>
-                </select>
-              </div>
-            </div>
-            <div class="calc-result" id="res-na"></div>
-          </article>
-
-          <!-- 5. Anion Gap & Winter's Formula -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">5. Anion Gap, Hiệu chỉnh Albumin &amp; Winter</h3>
-                <span class="calc-source">Harrison's 21e (Acid-Base Disorders) · Figge</span>
-              </div>
-              <span class="pill pill-rose">HSCC / Khí máu</span>
-            </div>
-            <div class="calc-form">
-              <div class="form-field">
-                <label for="calc-ag-na">Na⁺ (mmol/L)</label>
-                <input type="number" id="calc-ag-na" class="input-control mono" step="0.5" value="140" />
-              </div>
-              <div class="form-field">
-                <label for="calc-ag-cl">Cl⁻ (mmol/L)</label>
-                <input type="number" id="calc-ag-cl" class="input-control mono" step="0.5" value="102" />
-              </div>
-              <div class="form-field">
-                <label for="calc-ag-hco3">HCO₃⁻ (mmol/L)</label>
-                <input type="number" id="calc-ag-hco3" class="input-control mono" step="0.5" value="14" />
-              </div>
-              <div class="form-field">
-                <label for="calc-ag-alb">Albumin (g/L, chuẩn 40)</label>
-                <input type="number" id="calc-ag-alb" class="input-control mono" step="1" value="40" />
-              </div>
-            </div>
-            <div class="calc-result" id="res-ag"></div>
-          </article>
-
-          <!-- 6. Corrected Calcium -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">6. Hiệu chỉnh Canxi máu theo Albumin</h3>
-                <span class="calc-source">Payne · Harrison's 21e</span>
-              </div>
-              <span class="pill pill-blue">Nội khoa</span>
-            </div>
-            <div class="calc-form">
-              <div class="form-field">
-                <label for="calc-ca-val">Ca²⁺ toàn phần</label>
-                <input type="number" id="calc-ca-val" class="input-control mono" step="0.05" value="2.00" />
-              </div>
-              <div class="form-field">
-                <label for="calc-ca-unit">Đơn vị Canxi</label>
-                <select id="calc-ca-unit" class="select-control">
-                  <option value="mmol">mmol/L (chuẩn 2.15–2.55)</option>
-                  <option value="mgdl">mg/dL (chuẩn 8.6–10.2)</option>
-                </select>
-              </div>
-              <div class="form-field full">
-                <label for="calc-ca-alb">Albumin huyết thanh (g/L)</label>
-                <input type="number" id="calc-ca-alb" class="input-control mono" step="1" value="28" />
-              </div>
-            </div>
-            <div class="calc-result" id="res-ca"></div>
-          </article>
-
-          <!-- 7. Serum Osmolality -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">7. Áp lực thẩm thấu máu (Osmolality)</h3>
-                <span class="calc-source">Harrison's 21e: 2×Na + Glucose + Urea (mmol/L)</span>
-              </div>
-              <span class="pill pill-amber">Nội / HSCC</span>
-            </div>
-            <div class="calc-form">
-              <div class="form-field">
-                <label for="calc-osm-na">Na⁺ (mmol/L)</label>
-                <input type="number" id="calc-osm-na" class="input-control mono" step="0.5" value="140" />
-              </div>
-              <div class="form-field">
-                <label for="calc-osm-glu">Glucose (mmol/L)</label>
-                <input type="number" id="calc-osm-glu" class="input-control mono" step="0.1" value="5.5" />
-              </div>
-              <div class="form-field full">
-                <label for="calc-osm-urea">Urea máu (mmol/L)</label>
-                <input type="number" id="calc-osm-urea" class="input-control mono" step="0.1" value="5.0" />
-              </div>
-            </div>
-            <div class="calc-result" id="res-osm"></div>
-          </article>
-
-          <!-- 8. MAP (Mean Arterial Pressure) -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">8. Huyết áp trung bình (MAP)</h3>
-                <span class="calc-source">Harrison's 21e · Sabiston 21e</span>
-              </div>
-              <span class="pill pill-rose">Cấp cứu / Ngoại</span>
-            </div>
-            <div class="calc-form">
-              <div class="form-field">
-                <label for="calc-map-sbp">HA tâm thu — SBP (mmHg)</label>
-                <input type="number" id="calc-map-sbp" class="input-control mono" value="110" />
-              </div>
-              <div class="form-field">
-                <label for="calc-map-dbp">HA tâm trương — DBP (mmHg)</label>
-                <input type="number" id="calc-map-dbp" class="input-control mono" value="70" />
-              </div>
-            </div>
-            <div class="calc-result" id="res-map"></div>
-          </article>
-
-          <!-- 9. Glasgow Coma Scale (GCS) -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">9. Thang điểm Glasgow (GCS)</h3>
-                <span class="calc-source">ATLS 10th ed. · Sabiston 21e</span>
-              </div>
-              <span class="pill pill-rose">Thần kinh / Ngoại</span>
-            </div>
-            <div class="calc-form">
-              <div class="form-field full">
-                <label for="calc-gcs-e">Mở mắt (E — Eye)</label>
-                <select id="calc-gcs-e" class="select-control">
-                  <option value="4" selected>4 — Mở mắt tự nhiên</option>
-                  <option value="3">3 — Mở mắt khi gọi</option>
-                  <option value="2">2 — Mở mắt khi kích thích đau</option>
-                  <option value="1">1 — Không mở mắt</option>
-                </select>
-              </div>
-              <div class="form-field full">
-                <label for="calc-gcs-v">Lời nói (V — Verbal)</label>
-                <select id="calc-gcs-v" class="select-control">
-                  <option value="5" selected>5 — Trả lời chính xác, định hướng tốt</option>
-                  <option value="4">4 — Nói lẫn lộn, mất định hướng</option>
-                  <option value="3">3 — Nói từ vô nghĩa, không phù hợp</option>
-                  <option value="2">2 — Phát âm ú ớ không thành tiếng</option>
-                  <option value="1">1 — Không đáp ứng lời nói</option>
-                </select>
-              </div>
-              <div class="form-field full">
-                <label for="calc-gcs-m">Vận động (M — Motor)</label>
-                <select id="calc-gcs-m" class="select-control">
-                  <option value="6" selected>6 — Làm theo y lệnh chính xác</option>
-                  <option value="5">5 — Đáp ứng đau chính xác (gạt đúng chỗ)</option>
-                  <option value="4">4 — Co chi rút lại khi kích thích đau</option>
-                  <option value="3">3 — Gấp bất thường (mất vỏ)</option>
-                  <option value="2">2 — Duỗi bất thường (mất não)</option>
-                  <option value="1">1 — Không đáp ứng vận động</option>
-                </select>
-              </div>
-            </div>
-            <div class="calc-result" id="res-gcs"></div>
-          </article>
-
-          <!-- 10. CURB-65 -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">10. Thang điểm CURB-65 (Viêm phổi CĐ)</h3>
-                <span class="calc-source">BTS · IDSA/ATS · Harrison's 21e</span>
-              </div>
-              <span class="pill pill-brand">Hô hấp - Nội</span>
-            </div>
-            <div class="calc-checklist" id="calc-curb65-list">
-              <label class="calc-check-item">
-                <input type="checkbox" class="switch-input curb65-cb" value="1" />
-                <span><strong>C</strong> — Lú lẫn mới xuất hiện (Confusion / AMT ≤ 8)</span>
-              </label>
-              <label class="calc-check-item">
-                <input type="checkbox" class="switch-input curb65-cb" value="1" />
-                <span><strong>U</strong> — Urea máu &gt; 7 mmol/L (BUN &gt; 19 mg/dL)</span>
-              </label>
-              <label class="calc-check-item">
-                <input type="checkbox" class="switch-input curb65-cb" value="1" />
-                <span><strong>R</strong> — Nhịp thở ≥ 30 lần/phút</span>
-              </label>
-              <label class="calc-check-item">
-                <input type="checkbox" class="switch-input curb65-cb" value="1" />
-                <span><strong>B</strong> — Huyết áp: SBP &lt; 90 hoặc DBP ≤ 60 mmHg</span>
-              </label>
-              <label class="calc-check-item">
-                <input type="checkbox" class="switch-input curb65-cb" value="1" />
-                <span><strong>65</strong> — Tuổi ≥ 65</span>
-              </label>
-            </div>
-            <div class="calc-result" id="res-curb65"></div>
-          </article>
-
-          <!-- 11. Alvarado Score (Appendicitis) -->
-          <article class="surface-card calc-card">
-            <div class="calc-head">
-              <div>
-                <h3 class="calc-title">11. Thang điểm Alvarado (Viêm ruột thừa)</h3>
-                <span class="calc-source">Sabiston Textbook of Surgery, 21e (MANTRELS)</span>
-              </div>
-              <span class="pill pill-amber">Ngoại tiêu hóa</span>
-            </div>
-            <div class="calc-checklist" id="calc-alvarado-list">
-              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>M</strong> — Đau di chuyển xuống hố chậu phải (+1)</span></label>
-              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>A</strong> — Chán ăn (Anorexia) (+1)</span></label>
-              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>N</strong> — Buồn nôn / nôn (+1)</span></label>
-              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="2" /><span><strong>T</strong> — Ấn đau hố chậu phải (+2)</span></label>
-              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>R</strong> — Phản ứng dội / Blumberg (+) (+1)</span></label>
-              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>E</strong> — Sốt ≥ 37.3°C (+1)</span></label>
-              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="2" /><span><strong>L</strong> — Bạch cầu tăng &gt; 10.0 G/L (+2)</span></label>
-              <label class="calc-check-item"><input type="checkbox" class="switch-input alvarado-cb" value="1" /><span><strong>S</strong> — Chuyển trái / Neutrophil &gt; 75% (+1)</span></label>
-            </div>
-            <div class="calc-result" id="res-alvarado"></div>
-          </article>
+          <div id="bsnt-hue-kpi-grid" class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 0;"></div>
         </div>
-      </div>
 
-      <!-- Sub-panel 7B: Basic Lab Reference Ranges -->
-      <div id="medref-panel-labs" class="medref-subpanel">
+        <!-- Filter Bar -->
         <div class="toolbar">
-          <div class="filter-pills" id="lab-category-pills" role="group" aria-label="Nhóm xét nghiệm"></div>
-          <input
-            type="search"
-            id="input-lab-search"
-            class="input-control"
-            placeholder="Tìm chỉ số (VD: Hb, Creatinine, K+, pH, INR...)"
-            style="min-width: 260px;"
-            aria-label="Tìm kiếm chỉ số xét nghiệm"
-          />
+          <div class="filter-pills" id="bsnt-hue-filter-pills" role="group" aria-label="Lọc môn ôn thi BSNT Y Huế">
+            <button type="button" class="filter-pill active" data-bsnt-subj="all">Tất cả (6 môn)</button>
+            <button type="button" class="filter-pill" data-bsnt-subj="hue_sl">Sinh lý</button>
+            <button type="button" class="filter-pill" data-bsnt-subj="hue_gp">Giải phẫu</button>
+            <button type="button" class="filter-pill" data-bsnt-subj="hue_hs">Hóa sinh</button>
+            <button type="button" class="filter-pill" data-bsnt-subj="hue_dt">Di truyền</button>
+            <button type="button" class="filter-pill" data-bsnt-subj="hue_nk">Ngoại khoa</button>
+            <button type="button" class="filter-pill" data-bsnt-subj="hue_sp">Sản Phụ khoa</button>
+          </div>
+
+          <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center;">
+            <label class="toggle-chip">
+              <input type="checkbox" id="chk-bsnt-unstudied" />
+              <span>Chỉ hiện bài chưa ôn</span>
+            </label>
+            <input
+              type="search"
+              id="input-bsnt-search"
+              class="input-control"
+              placeholder="Tìm tên bài học, giáo trình..."
+              style="min-width: 210px;"
+              aria-label="Tìm kiếm bài học BSNT"
+            />
+          </div>
         </div>
 
-        <section class="surface-card">
-          <div class="table-wrap">
-            <table class="course-table lab-table">
-              <thead>
-                <tr>
-                  <th>Chỉ số xét nghiệm</th>
-                  <th>Dải bình thường (Đơn vị SI — BV VN)</th>
-                  <th>Đơn vị quy ước / Ngưỡng</th>
-                  <th>Ghi chú lâm sàng &amp; Nguồn</th>
-                </tr>
-              </thead>
-              <tbody id="lab-table-body"></tbody>
-            </table>
+        <!-- 6 Subject Cards -->
+        <div id="bsnt-subjects-container" class="bsnt-subjects-grid"></div>
+      </div>
+
+      <!-- Sub-view B: YDS -->
+      <div id="bsnt-panel-yds" class="bsnt-school-panel">
+        <div class="surface-card">
+          <div class="section-header" style="margin-bottom: 0.65rem;">
+            <div>
+              <h3 class="section-title" style="font-size: 1.05rem;">BSNT Đại học Y Dược TP.HCM (YDS)</h3>
+              <p class="section-desc">Khu vực dành riêng cho lộ trình ôn thi và đề cương BSNT YDS. Bạn có thể gửi đề cương hoặc danh sách môn khi sẵn sàng để mình tích hợp đầy đủ như Y Huế.</p>
+            </div>
+            <span class="pill pill-amber">Đang chờ đề cương</span>
           </div>
-        </section>
+          <div class="empty-state" style="padding: 1.5rem 1rem; text-align: left;">
+            <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 0.35rem;">Gợi ý cấu trúc dự kiến cho YDS:</div>
+            <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); line-height: 1.65;">
+              <li>Môn cơ sở &amp; cơ sở ngành theo khối thi (Giải phẫu, Sinh lý, Hóa sinh / Sinh học phân tử...)</li>
+              <li>Môn chuyên ngành (Ngoại khoa, Sản phụ khoa...) &amp; Ngoại ngữ</li>
+              <li>Checklist tiến độ ôn tập từng bài + gắn link tài liệu/Anki tương ứng</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -1503,7 +1200,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./med-reference.js?v=21"></script>
-  <script src="./app.js?v=21"></script>
+  <script src="./bsnt-data.js?v=22"></script>
+  <script src="./app.js?v=22"></script>
 </body>
 </html>
