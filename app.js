@@ -6,7 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  const APP_VERSION = "v33";
+  const APP_VERSION = "v34";
   const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
@@ -1615,67 +1615,140 @@
   }
 
   let gistHistorySnapshots = [];
+  let gistHistoryAllCommits = [];
+  let gistHistorySelectedDate = "auto";
 
-  async function loadGistHistorySnapshots() {
-    if (!syncCfg.token || !syncCfg.gistId) {
-      showToast("Cần kết nối GitHub Gist (Token + Gist ID) để xem lịch sử.");
-      return;
+  function formatDateKeyVN(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "Không rõ ngày";
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const yyyy = d.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+  }
+
+  function pickRepresentativeCommits(commits, dateFilter) {
+    if (dateFilter && dateFilter !== "auto") {
+      const ofDay = commits.filter((c) => formatDateKeyVN(c.committed_at) === dateFilter);
+      if (ofDay.length <= 15) return ofDay;
+      const step = (ofDay.length - 1) / 14;
+      const picked = [];
+      for (let i = 0; i < 15; i += 1) {
+        picked.push(ofDay[Math.round(i * step)]);
+      }
+      return picked;
     }
-    const btn = document.getElementById("btn-sync-load-history");
+
+    // Spread across every available date so older days (e.g. 21/12) are always shown
+    const byDate = new Map();
+    commits.forEach((c) => {
+      const key = formatDateKeyVN(c.committed_at);
+      if (!byDate.has(key)) byDate.set(key, []);
+      byDate.get(key).push(c);
+    });
+
+    const picked = [];
+    const seen = new Set();
+    const dates = Array.from(byDate.keys());
+    const perDay = Math.max(2, Math.floor(15 / Math.max(1, dates.length)));
+
+    dates.forEach((day) => {
+      const arr = byDate.get(day);
+      if (arr.length <= perDay) {
+        arr.forEach((c) => {
+          if (!seen.has(c.version)) {
+            seen.add(c.version);
+            picked.push(c);
+          }
+        });
+      } else {
+        for (let i = 0; i < perDay; i += 1) {
+          const idx = Math.round((i * (arr.length - 1)) / Math.max(1, perDay - 1));
+          const c = arr[idx];
+          if (c && !seen.has(c.version)) {
+            seen.add(c.version);
+            picked.push(c);
+          }
+        }
+      }
+    });
+
+    return picked.slice(0, 15);
+  }
+
+  async function renderGistHistoryForDate(dateFilter) {
     const listEl = document.getElementById("sync-history-list");
     if (!listEl) return;
+    gistHistorySelectedDate = dateFilter || "auto";
 
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = "⏳ Đang tải...";
+    const dates = [];
+    const dateCounts = new Map();
+    gistHistoryAllCommits.forEach((c) => {
+      const key = formatDateKeyVN(c.committed_at);
+      if (!dateCounts.has(key)) dates.push(key);
+      dateCounts.set(key, (dateCounts.get(key) || 0) + 1);
+    });
+
+    const targetCommits = pickRepresentativeCommits(gistHistoryAllCommits, gistHistorySelectedDate);
+    listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted);">Đang đọc ${targetCommits.length} bản lưu (tổng ${gistHistoryAllCommits.length} mốc trên Gist)...</div>`;
+
+    const revisions = await Promise.all(
+      targetCommits.map(async (h) => {
+        try {
+          const rev = await gistRequest(
+            `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}/${encodeURIComponent(h.version)}`,
+            "GET"
+          );
+          const raw = rev && rev.files && rev.files[GIST_FILENAME] && rev.files[GIST_FILENAME].content;
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          return {
+            version: h.version,
+            committedAt: h.committed_at,
+            dateKey: formatDateKeyVN(h.committed_at),
+            timeLabel: new Date(h.committed_at).toLocaleString("vi-VN"),
+            todos: normalizeTodos(parsed.todos || []),
+            drlActivities: normalizeDrl(parsed.drlActivities || []),
+            updatedAt: parsed.updatedAt || h.committed_at
+          };
+        } catch (_e) {
+          return null;
+        }
+      })
+    );
+
+    gistHistorySnapshots = revisions.filter(Boolean);
+
+    const filterBarHtml = `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.25rem;">
+        <span style="font-size: 0.74rem; color: var(--text-muted);">Tìm thấy <strong>${gistHistoryAllCommits.length}</strong> bản lưu trong <strong>${dates.length}</strong> ngày</span>
+        <select id="sync-history-date-filter" class="input" style="width: auto; min-width: 150px; padding: 0.25rem 0.5rem; font-size: 0.76rem;">
+          <option value="auto" ${gistHistorySelectedDate === "auto" ? "selected" : ""}>Tất cả các ngày (tiêu biểu)</option>
+          ${dates
+            .map(
+              (d) =>
+                `<option value="${escapeHtml(d)}" ${gistHistorySelectedDate === d ? "selected" : ""}>Ngày ${escapeHtml(d)} (${dateCounts.get(d)} bản)</option>`
+            )
+            .join("")}
+        </select>
+      </div>
+    `;
+
+    if (!gistHistorySnapshots.length) {
+      listEl.innerHTML =
+        filterBarHtml +
+        `<div style="font-size: 0.78rem; color: var(--text-muted);">Không đọc được dữ liệu từ các bản lưu ở mốc này.</div>`;
+      return;
     }
-    listEl.style.display = "flex";
-    listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted);">Đang tải các bản lưu cũ từ GitHub Gist...</div>`;
 
-    try {
-      const gist = await gistRequest(
-        `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
-        "GET"
-      );
-      const history = Array.isArray(gist && gist.history) ? gist.history.slice(0, 12) : [];
-      if (!history.length) {
-        listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted);">Chưa có lịch sử phiên bản nào trên Gist này.</div>`;
-        return;
-      }
-
-      const revisions = await Promise.all(
-        history.map(async (h) => {
-          try {
-            const rev = await gistRequest(
-              `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}/${encodeURIComponent(h.version)}`,
-              "GET"
-            );
-            const raw = rev && rev.files && rev.files[GIST_FILENAME] && rev.files[GIST_FILENAME].content;
-            if (!raw) return null;
-            const parsed = JSON.parse(raw);
-            return {
-              version: h.version,
-              committedAt: h.committed_at,
-              timeLabel: new Date(h.committed_at).toLocaleString("vi-VN"),
-              todos: normalizeTodos(parsed.todos || []),
-              drlActivities: normalizeDrl(parsed.drlActivities || []),
-              updatedAt: parsed.updatedAt || h.committed_at
-            };
-          } catch (_e) {
-            return null;
-          }
-        })
-      );
-
-      gistHistorySnapshots = revisions.filter(Boolean);
-      if (!gistHistorySnapshots.length) {
-        listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted);">Không đọc được dữ liệu từ các bản lưu cũ.</div>`;
-        return;
-      }
-
-      listEl.innerHTML = gistHistorySnapshots
+    listEl.innerHTML =
+      filterBarHtml +
+      gistHistorySnapshots
         .map((snap, idx) => {
-          const badge = idx === 0 ? `<span class="pill" style="font-size: 0.68rem;">Mới nhất</span>` : "";
+          const badge =
+            idx === 0 && gistHistorySelectedDate === "auto"
+              ? `<span class="pill" style="font-size: 0.68rem;">Mới nhất</span>`
+              : "";
           return `
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; padding: 0.5rem 0.65rem; border-radius: 10px; background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(148, 163, 184, 0.2);">
               <div style="min-width: 180px;">
@@ -1695,6 +1768,51 @@
           `;
         })
         .join("");
+  }
+
+  async function loadGistHistorySnapshots() {
+    if (!syncCfg.token || !syncCfg.gistId) {
+      showToast("Cần kết nối GitHub Gist (Token + Gist ID) để xem lịch sử.");
+      return;
+    }
+    const btn = document.getElementById("btn-sync-load-history");
+    const listEl = document.getElementById("sync-history-list");
+    if (!listEl) return;
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang tải...";
+    }
+    listEl.style.display = "flex";
+    listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted);">Đang tải danh sách các bản lưu từ GitHub Gist (tối đa 100 mốc)...</div>`;
+
+    try {
+      let commits = [];
+      try {
+        const commitsRes = await gistRequest(
+          `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}/commits?per_page=100`,
+          "GET"
+        );
+        if (Array.isArray(commitsRes)) commits = commitsRes;
+      } catch (_err) {
+        commits = [];
+      }
+
+      if (!commits.length) {
+        const gist = await gistRequest(
+          `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
+          "GET"
+        );
+        commits = Array.isArray(gist && gist.history) ? gist.history : [];
+      }
+
+      if (!commits.length) {
+        listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted);">Chưa có lịch sử phiên bản nào trên Gist này.</div>`;
+        return;
+      }
+
+      gistHistoryAllCommits = commits;
+      await renderGistHistoryForDate("auto");
     } catch (err) {
       listEl.innerHTML = `<div style="font-size: 0.78rem; color: #fca5a5;">Lỗi tải lịch sử Gist: ${escapeHtml(err.message)}</div>`;
     } finally {
@@ -4268,6 +4386,11 @@
         const snap = gistHistorySnapshots[idx];
         if (snap) {
           restoreTodosAndDrlFromSnapshot(snap, mode);
+        }
+      });
+      syncHistoryList.addEventListener("change", (e) => {
+        if (e.target && e.target.id === "sync-history-date-filter") {
+          renderGistHistoryForDate(e.target.value);
         }
       });
     }
