@@ -6,7 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  const APP_VERSION = "v32";
+  const APP_VERSION = "v33";
   const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
@@ -1612,6 +1612,161 @@
       if (!silent) showToast(`Không thể tải từ Cloud: ${err.message}`);
       return false;
     }
+  }
+
+  let gistHistorySnapshots = [];
+
+  async function loadGistHistorySnapshots() {
+    if (!syncCfg.token || !syncCfg.gistId) {
+      showToast("Cần kết nối GitHub Gist (Token + Gist ID) để xem lịch sử.");
+      return;
+    }
+    const btn = document.getElementById("btn-sync-load-history");
+    const listEl = document.getElementById("sync-history-list");
+    if (!listEl) return;
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang tải...";
+    }
+    listEl.style.display = "flex";
+    listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted);">Đang tải các bản lưu cũ từ GitHub Gist...</div>`;
+
+    try {
+      const gist = await gistRequest(
+        `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
+        "GET"
+      );
+      const history = Array.isArray(gist && gist.history) ? gist.history.slice(0, 12) : [];
+      if (!history.length) {
+        listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted);">Chưa có lịch sử phiên bản nào trên Gist này.</div>`;
+        return;
+      }
+
+      const revisions = await Promise.all(
+        history.map(async (h) => {
+          try {
+            const rev = await gistRequest(
+              `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}/${encodeURIComponent(h.version)}`,
+              "GET"
+            );
+            const raw = rev && rev.files && rev.files[GIST_FILENAME] && rev.files[GIST_FILENAME].content;
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return {
+              version: h.version,
+              committedAt: h.committed_at,
+              timeLabel: new Date(h.committed_at).toLocaleString("vi-VN"),
+              todos: normalizeTodos(parsed.todos || []),
+              drlActivities: normalizeDrl(parsed.drlActivities || []),
+              updatedAt: parsed.updatedAt || h.committed_at
+            };
+          } catch (_e) {
+            return null;
+          }
+        })
+      );
+
+      gistHistorySnapshots = revisions.filter(Boolean);
+      if (!gistHistorySnapshots.length) {
+        listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-muted);">Không đọc được dữ liệu từ các bản lưu cũ.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = gistHistorySnapshots
+        .map((snap, idx) => {
+          const badge = idx === 0 ? `<span class="pill" style="font-size: 0.68rem;">Mới nhất</span>` : "";
+          return `
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; padding: 0.5rem 0.65rem; border-radius: 10px; background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(148, 163, 184, 0.2);">
+              <div style="min-width: 180px;">
+                <div style="font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                  <span>${escapeHtml(snap.timeLabel)}</span>
+                  ${badge}
+                </div>
+                <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.1rem;">
+                  Todolist: <strong>${snap.todos.length}</strong> việc · ĐRL: <strong>${snap.drlActivities.length}</strong> hoạt động
+                </div>
+              </div>
+              <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                <button type="button" class="btn btn-sm btn-primary" data-history-idx="${idx}" data-history-mode="merge" title="Giữ các mục hiện có và thêm các mục còn thiếu từ bản này">➕ Gộp Todolist &amp; ĐRL</button>
+                <button type="button" class="btn btn-sm" data-history-idx="${idx}" data-history-mode="replace" title="Thay thế toàn bộ Todolist & ĐRL bằng bản này">↺ Thay thế 2 mục</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    } catch (err) {
+      listEl.innerHTML = `<div style="font-size: 0.78rem; color: #fca5a5;">Lỗi tải lịch sử Gist: ${escapeHtml(err.message)}</div>`;
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "🔍 Xem lịch sử Gist";
+      }
+    }
+  }
+
+  function restoreTodosAndDrlFromSnapshot(snapshot, mode) {
+    if (!snapshot) return;
+    const snapTodos = normalizeTodos(snapshot.todos || []);
+    const snapDrl = normalizeDrl(snapshot.drlActivities || []);
+
+    if (mode === "replace") {
+      if (
+        !confirm(
+          `Thay thế toàn bộ Todolist (${snapTodos.length} việc) & ĐRL (${snapDrl.length} hoạt động) bằng bản lúc ${snapshot.timeLabel}?\n(Điểm số, Lịch học/thi, SV5T và BSNT hiện tại vẫn được giữ nguyên.)`
+        )
+      ) {
+        return;
+      }
+      state.todos = snapTodos;
+      state.drlActivities = snapDrl;
+      saveState();
+      renderAll();
+      if (syncCfg.token && syncCfg.gistId && navigator.onLine) {
+        pushToGist(true);
+      }
+      showToast(`Đã khôi phục Todolist (${snapTodos.length}) & ĐRL (${snapDrl.length}) từ bản ${snapshot.timeLabel}!`);
+      return;
+    }
+
+    const existingTodoIds = new Set(state.todos.map((t) => t.id));
+    const existingTodoKeys = new Set(
+      state.todos.map((t) => `${(t.courseCode || "").trim().toLowerCase()}|${(t.title || "").trim().toLowerCase()}`)
+    );
+    let addedTodos = 0;
+    snapTodos.forEach((t) => {
+      const key = `${(t.courseCode || "").trim().toLowerCase()}|${(t.title || "").trim().toLowerCase()}`;
+      if (!existingTodoIds.has(t.id) && !existingTodoKeys.has(key)) {
+        state.todos.push(t);
+        existingTodoIds.add(t.id);
+        existingTodoKeys.add(key);
+        addedTodos += 1;
+      }
+    });
+
+    const existingDrlIds = new Set(state.drlActivities.map((d) => d.id));
+    const existingDrlKeys = new Set(
+      state.drlActivities.map(
+        (d) => `${(d.semester || "").trim()}|${(d.category || "").trim()}|${(d.title || "").trim().toLowerCase()}`
+      )
+    );
+    let addedDrl = 0;
+    snapDrl.forEach((d) => {
+      const key = `${(d.semester || "").trim()}|${(d.category || "").trim()}|${(d.title || "").trim().toLowerCase()}`;
+      if (!existingDrlIds.has(d.id) && !existingDrlKeys.has(key)) {
+        state.drlActivities.push(d);
+        existingDrlIds.add(d.id);
+        existingDrlKeys.add(key);
+        addedDrl += 1;
+      }
+    });
+
+    saveState();
+    renderAll();
+    if (syncCfg.token && syncCfg.gistId && navigator.onLine) {
+      pushToGist(true);
+    }
+    showToast(`Đã gộp thêm ${addedTodos} việc Todolist & ${addedDrl} hoạt động ĐRL từ bản ${snapshot.timeLabel}!`);
   }
 
   function scheduleAutoPush() {
@@ -4095,6 +4250,27 @@
       setSyncState("idle", "Đã ngắt kết nối đồng bộ đám mây");
       showToast("Đã ngắt kết nối GitHub Gist. Dữ liệu cục bộ vẫn được giữ nguyên.");
     });
+
+    const btnLoadHistory = document.getElementById("btn-sync-load-history");
+    if (btnLoadHistory) {
+      btnLoadHistory.addEventListener("click", () => {
+        loadGistHistorySnapshots();
+      });
+    }
+
+    const syncHistoryList = document.getElementById("sync-history-list");
+    if (syncHistoryList) {
+      syncHistoryList.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-history-idx]");
+        if (!btn) return;
+        const idx = Number(btn.getAttribute("data-history-idx"));
+        const mode = btn.getAttribute("data-history-mode") || "merge";
+        const snap = gistHistorySnapshots[idx];
+        if (snap) {
+          restoreTodosAndDrlFromSnapshot(snap, mode);
+        }
+      });
+    }
 
     // HK2 Preset buttons
     document.getElementById("btn-hk2-preset-floor").addEventListener("click", () => {

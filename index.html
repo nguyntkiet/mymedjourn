@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=32" />
+  <link rel="stylesheet" href="./styles.css?v=33" />
 </head>
 <body>
   <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
@@ -206,7 +206,7 @@
             <p class="section-desc">Theo dõi phiên bản và trạng thái đồng bộ giữa Laptop, iPad, iPhone qua GitHub Gist.</p>
           </div>
           <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-            <span class="pill pill-brand mono" id="overview-app-version">v32</span>
+            <span class="pill pill-brand mono" id="overview-app-version">v33</span>
             <button type="button" class="btn btn-sm" id="btn-sync-device-now">↻ Đồng bộ thiết bị</button>
           </div>
         </div>
@@ -1063,6 +1063,19 @@
         </ol>
       </details>
 
+      <div class="sync-history-box" style="margin-top: 0.85rem; padding: 0.8rem 0.9rem; border-radius: var(--radius-md, 12px); border: 1px solid rgba(56, 189, 248, 0.25); background: rgba(15, 23, 42, 0.45);">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;">
+          <div>
+            <strong style="font-size: 0.86rem;">🕒 Khôi phục riêng Todolist &amp; ĐRL từ lịch sử Cloud</strong>
+            <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 0.15rem;">
+              Lấy lại các mục Todolist hoặc hoạt động ĐRL từ các bản lưu cũ trên GitHub Gist mà không làm mất dữ liệu các mục khác hiện tại.
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm" id="btn-sync-load-history">🔍 Xem lịch sử Gist</button>
+        </div>
+        <div id="sync-history-list" style="display: none; margin-top: 0.7rem; max-height: 240px; overflow-y: auto; flex-direction: column; gap: 0.45rem;"></div>
+      </div>
+
       <div class="sync-backup-footer">
         <span style="font-size: 0.8rem; color: var(--text-muted);">Sao lưu dự phòng tệp cục bộ:</span>
         <div style="display: flex; gap: 0.45rem;">
@@ -1220,7 +1233,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./bsnt-data.js?v=32"></script>
-  <script src="./app.js?v=32"></script>
+  <script src="./bsnt-data.js?v=33"></script>
+  <script src="./app.js?v=33"></script>
 </body>
 </html>
