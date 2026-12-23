@@ -690,6 +690,7 @@
 
   let gcalStatus = "idle"; // "idle" | "synced" | "syncing" | "error"
   let gcalStatusMsg = "Chưa liên kết Google Calendar";
+  let lastGcalPullMs = 0;
 
   function loadGcalConfig() {
     try {
@@ -929,8 +930,10 @@
         const sep = fetchUrl.includes("?") ? "&" : "?";
         fetchUrl += `${sep}key=${encodeURIComponent(gcalCfg.key.trim())}`;
       }
+      const cacheSep = fetchUrl.includes("?") ? "&" : "?";
+      fetchUrl += `${cacheSep}_t=${Date.now()}`;
 
-      const res = await fetch(fetchUrl, { method: "GET" });
+      const res = await fetch(fetchUrl, { method: "GET", cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (!data || data.ok === false) {
@@ -941,14 +944,34 @@
       const winStart = data.windowStart || "";
       const winEnd = data.windowEnd || "";
 
-      // Keep non-gcal events + gcal events outside fetched window, and dedupe existing
+      const normalizedIncoming = incoming.map((item, idx) => ({
+        id: `gcal_${item.id || `${item.date}_${idx}`}`,
+        gcalEventId: item.gcalEventId || "",
+        date: item.date || getTodayISO(),
+        start: item.start || "07:00",
+        end: item.end || "08:30",
+        title: item.title || "Sự kiện Google Calendar",
+        location: item.location || "",
+        type: classifyGcalEventType(item.title, gcalCfg.defaultType, item.calendarName, item.type)
+      }));
+
+      // Keep local-only events + gcal-linked events outside fetched window, and dedupe existing
       const seenMap = new Map();
       const keptEvents = [];
       state.events.forEach((ev) => {
-        if (String(ev.id).startsWith("gcal_")) {
-          if (!winStart || !winEnd || (ev.date >= winStart && ev.date <= winEnd)) {
-            return;
-          }
+        const inWindow = !winStart || !winEnd || (ev.date >= winStart && ev.date <= winEnd);
+        if ((String(ev.id).startsWith("gcal_") || ev.gcalEventId) && inWindow) {
+          return;
+        }
+        // Replace stale unlinked seed events (ev_123) when GCal has a renamed version in the same slot
+        if (/^ev_\d+$/.test(String(ev.id)) && !ev.gcalEventId && inWindow) {
+          const evTitle = String(ev.title || "").trim().toLowerCase();
+          const replacedByGcal = normalizedIncoming.some((inc) => {
+            if (inc.date !== ev.date || inc.start !== ev.start) return false;
+            const incTitle = String(inc.title || "").trim().toLowerCase();
+            return incTitle === evTitle || incTitle.includes(evTitle) || evTitle.includes(incTitle);
+          });
+          if (replacedByGcal) return;
         }
         const key = makeEventDedupeKey(ev);
         const existing = seenMap.get(key);
@@ -963,17 +986,7 @@
 
       const importedEvents = [];
       let skippedDupes = 0;
-      incoming.forEach((item, idx) => {
-        const candidate = {
-          id: `gcal_${item.id || `${item.date}_${idx}`}`,
-          gcalEventId: item.gcalEventId || "",
-          date: item.date || getTodayISO(),
-          start: item.start || "07:00",
-          end: item.end || "08:30",
-          title: item.title || "Sự kiện Google Calendar",
-          location: item.location || "",
-          type: classifyGcalEventType(item.title, gcalCfg.defaultType, item.calendarName, item.type)
-        };
+      normalizedIncoming.forEach((candidate) => {
         const key = makeEventDedupeKey(candidate);
         const existing = seenMap.get(key);
         if (existing) {
@@ -1097,7 +1110,16 @@
       sv5tActivities: state.sv5tActivities,
       sv5tChecks: state.sv5tChecks,
       bsntProgress: state.bsntProgress,
-      bsntTopicData: state.bsntTopicData
+      bsntTopicData: state.bsntTopicData,
+      gcalCfg: gcalCfg.url
+        ? {
+            url: gcalCfg.url,
+            key: gcalCfg.key,
+            defaultType: gcalCfg.defaultType,
+            autoSync: gcalCfg.autoSync,
+            twoWay: gcalCfg.twoWay
+          }
+        : undefined
     };
   }
 
@@ -1307,6 +1329,15 @@
     }
     if (remote.bsntTopicData && typeof remote.bsntTopicData === "object") {
       state.bsntTopicData = remote.bsntTopicData;
+    }
+    if (remote.gcalCfg && typeof remote.gcalCfg === "object" && remote.gcalCfg.url) {
+      gcalCfg.url = remote.gcalCfg.url;
+      gcalCfg.key = remote.gcalCfg.key || "";
+      gcalCfg.defaultType = remote.gcalCfg.defaultType === "class" ? "class" : "event";
+      gcalCfg.autoSync = remote.gcalCfg.autoSync !== false;
+      gcalCfg.twoWay = remote.gcalCfg.twoWay !== false;
+      saveGcalConfig();
+      updateGcalUI();
     }
     if (typeof remote.hideMorningClinical === "boolean") {
       state.hideMorningClinical = remote.hideMorningClinical;
@@ -4807,14 +4838,19 @@
     });
 
     // Online / Visibility Auto-Sync hooks
+    async function runAutoSyncSequence() {
+      if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
+        lastPullAttemptMs = Date.now();
+        await pullFromGist({ force: false, silent: true });
+      }
+      if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
+        lastGcalPullMs = Date.now();
+        await syncFromGoogleCalendar(true);
+      }
+    }
+
     window.addEventListener("online", () => {
-      if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync) {
-        // Always check remote first so offline edits don't blindly overwrite another device's cloud edits
-        pullFromGist({ force: false, silent: true });
-      }
-      if (gcalCfg.url && gcalCfg.autoSync) {
-        syncFromGoogleCalendar(true);
-      }
+      runAutoSyncSequence();
     });
 
     let hiddenSinceMs = 0;
@@ -4828,12 +4864,20 @@
         if (kpiUnlocked && hiddenSinceMs && Date.now() - hiddenSinceMs > 15000) {
           lockKpi(true);
         }
-        if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync) {
-          const now = Date.now();
-          if (now - lastPullAttemptMs > 30000) {
-            lastPullAttemptMs = now;
-            pullFromGist({ force: false, silent: true });
-          }
+        const now = Date.now();
+        const shouldPullGist = syncCfg.token && syncCfg.gistId && syncCfg.autoSync && now - lastPullAttemptMs > 30000;
+        const shouldPullGcal = gcalCfg.url && gcalCfg.autoSync && now - lastGcalPullMs > 20000;
+        if (shouldPullGist) {
+          lastPullAttemptMs = now;
+          pullFromGist({ force: false, silent: true }).then(() => {
+            if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
+              lastGcalPullMs = Date.now();
+              syncFromGoogleCalendar(true);
+            }
+          });
+        } else if (shouldPullGcal && navigator.onLine) {
+          lastGcalPullMs = now;
+          syncFromGoogleCalendar(true);
         }
       }
     });
@@ -4985,25 +5029,24 @@
     registerPWA();
     initChristmasSeason();
 
-    if (syncCfg.token && syncCfg.gistId) {
-      updateSyncUI();
-      if (syncCfg.autoSync && navigator.onLine) {
-        lastPullAttemptMs = Date.now();
-        pullFromGist({ force: false, silent: true });
-      }
-    } else {
-      updateSyncUI();
-    }
-
+    updateSyncUI();
     if (gcalCfg.url) {
       gcalStatus = "synced";
       gcalStatusMsg = "Đã liên kết Google Calendar";
-      updateGcalUI();
-      if (gcalCfg.autoSync && navigator.onLine) {
-        syncFromGoogleCalendar(true);
-      }
-    } else {
-      updateGcalUI();
+    }
+    updateGcalUI();
+
+    if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
+      lastPullAttemptMs = Date.now();
+      pullFromGist({ force: false, silent: true }).then(() => {
+        if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
+          lastGcalPullMs = Date.now();
+          syncFromGoogleCalendar(true);
+        }
+      });
+    } else if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
+      lastGcalPullMs = Date.now();
+      syncFromGoogleCalendar(true);
     }
   });
 })();

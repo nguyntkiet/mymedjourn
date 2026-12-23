@@ -1,11 +1,11 @@
-const CACHE_NAME = "mymedjourn-pwa-v26";
+const CACHE_NAME = "mymedjourn-pwa-v27";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=26",
+  "./styles.css?v=27",
   "./data.js",
-  "./bsnt-data.js?v=26",
-  "./app.js?v=26",
+  "./bsnt-data.js?v=27",
+  "./app.js?v=27",
   "./icon.svg",
   "./apple-touch-icon.png",
   "./icon-512.png",
@@ -28,6 +28,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     fetch(event.request)
       .then((res) => {
