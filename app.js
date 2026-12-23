@@ -6,7 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  const APP_VERSION = "v31";
+  const APP_VERSION = "v32";
   const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
@@ -4760,7 +4760,8 @@
               title: `[BSNT ${meta.subj.name}] ${meta.topic.title}`,
               courseId: "",
               category: "Lý thuyết",
-              deadline: "",
+              priority: "medium",
+              dueDate: "",
               done: false,
               createdAt: new Date().toISOString()
             });
@@ -5180,7 +5181,8 @@
         const shouldPullGcal = gcalCfg.url && gcalCfg.autoSync && now - lastGcalPullMs > 20000;
         if (shouldPullGist) {
           lastPullAttemptMs = now;
-          pullFromGist({ force: false, silent: true }).then(() => {
+          pullFromGist({ force: false, silent: true }).then((pullOk) => {
+            if (pullOk) syncDeviceHeartbeatToGist(false);
             if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
               lastGcalPullMs = Date.now();
               syncFromGoogleCalendar(true);
@@ -5363,8 +5365,8 @@
 
     if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
       lastPullAttemptMs = Date.now();
-      pullFromGist({ force: false, silent: true }).then(() => {
-        syncDeviceHeartbeatToGist(true);
+      pullFromGist({ force: false, silent: true }).then((pullOk) => {
+        if (pullOk) syncDeviceHeartbeatToGist(true);
         if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
           lastGcalPullMs = Date.now();
           syncFromGoogleCalendar(true);
