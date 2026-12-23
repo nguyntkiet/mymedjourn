@@ -1003,11 +1003,16 @@
         importedEvents.push(candidate);
       });
 
-      state.events = keptEvents.concat(importedEvents);
+      const prevJson = JSON.stringify(state.events);
+      const nextEvents = keptEvents.concat(importedEvents);
+      const eventsChanged = JSON.stringify(nextEvents) !== prevJson;
+      state.events = nextEvents;
       gcalCfg.lastSyncedAt = new Date().toISOString();
       saveGcalConfig();
-      saveState();
-      renderAll();
+      if (eventsChanged) {
+        saveState();
+        renderAll();
+      }
 
       gcalStatus = "synced";
       gcalStatusMsg = `Đã thêm ${importedEvents.length} lịch mới từ Google Calendar (bỏ qua ${skippedDupes} lịch trùng)`;
@@ -1224,9 +1229,16 @@
     updateSyncUI();
   }
 
-  async function gistRequest(url, method, body) {
-    const res = await fetch(url, {
+  async function gistRequest(url, method, body, extraOpts) {
+    let finalUrl = url;
+    if (method === "GET") {
+      const sep = finalUrl.includes("?") ? "&" : "?";
+      finalUrl += `${sep}_t=${Date.now()}`;
+    }
+    const res = await fetch(finalUrl, {
       method,
+      cache: "no-store",
+      keepalive: Boolean(extraOpts && extraOpts.keepalive),
       headers: {
         Authorization: `Bearer ${syncCfg.token}`,
         Accept: "application/vnd.github+json",
@@ -1247,8 +1259,9 @@
     return res.json();
   }
 
-  async function pushToGist(silent) {
+  async function pushToGist(silent, extraOpts) {
     if (!syncCfg.token) return false;
+    clearTimeout(syncDebounceTimer);
     if (!navigator.onLine) {
       syncCfg.pendingPush = true;
       saveSyncConfig();
@@ -1271,11 +1284,16 @@
         const gistInput = document.getElementById("sync-gist-id-input");
         if (gistInput) gistInput.value = created.id;
       } else {
-        await gistRequest(`https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`, "PATCH", {
-          files: {
-            [GIST_FILENAME]: { content }
-          }
-        });
+        await gistRequest(
+          `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
+          "PATCH",
+          {
+            files: {
+              [GIST_FILENAME]: { content }
+            }
+          },
+          extraOpts
+        );
       }
 
       syncCfg.lastSyncedAt = new Date().toISOString();
@@ -1407,8 +1425,14 @@
         applyRemotePayload(remote);
         if (!silent) showToast("Đã cập nhật dữ liệu mới nhất từ Cloud!");
         return true;
-      } else if (localTime > remoteTime || syncCfg.pendingPush) {
+      } else if (syncCfg.pendingPush) {
         return await pushToGist(silent);
+      } else if (localTime > remoteTime && (!remoteTime || remoteTime <= baseTime)) {
+        return await pushToGist(silent);
+      } else if (localTime > remoteTime && remoteTime > baseTime) {
+        applyRemotePayload(remote);
+        if (!silent) showToast("Đã cập nhật dữ liệu mới nhất từ Cloud!");
+        return true;
       } else {
         syncCfg.lastSyncedAt = new Date().toISOString();
         syncCfg.baseUpdatedAt = state.updatedAt || syncCfg.baseUpdatedAt;
@@ -1426,16 +1450,16 @@
 
   function scheduleAutoPush() {
     clearTimeout(syncDebounceTimer);
+    syncCfg.pendingPush = true;
+    saveSyncConfig();
     if (!navigator.onLine) {
-      syncCfg.pendingPush = true;
-      saveSyncConfig();
       setSyncState("pending", "Đang offline — sẽ tự đồng bộ khi có mạng");
       return;
     }
     setSyncState("syncing", "Đang chuẩn bị đồng bộ thay đổi...");
     syncDebounceTimer = setTimeout(() => {
       pushToGist(true);
-    }, 1800);
+    }, 600);
   }
 
   /* ==========================================================================
@@ -4857,6 +4881,9 @@
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
         hiddenSinceMs = Date.now();
+        if (syncCfg.pendingPush && syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
+          pushToGist(true, { keepalive: true });
+        }
         return;
       }
       if (document.visibilityState === "visible") {
@@ -4879,6 +4906,12 @@
           lastGcalPullMs = now;
           syncFromGoogleCalendar(true);
         }
+      }
+    });
+
+    window.addEventListener("pagehide", () => {
+      if (syncCfg.pendingPush && syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
+        pushToGist(true, { keepalive: true });
       }
     });
   }

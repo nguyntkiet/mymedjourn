@@ -1,11 +1,11 @@
-const CACHE_NAME = "mymedjourn-pwa-v27";
+const CACHE_NAME = "mymedjourn-pwa-v28";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=27",
+  "./styles.css?v=28",
   "./data.js",
-  "./bsnt-data.js?v=27",
-  "./app.js?v=27",
+  "./bsnt-data.js?v=28",
+  "./app.js?v=28",
   "./icon.svg",
   "./apple-touch-icon.png",
   "./icon-512.png",
