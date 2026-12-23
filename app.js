@@ -6,7 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  const APP_VERSION = "v29";
+  const APP_VERSION = "v30";
   const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
@@ -719,6 +719,10 @@
         const prevSeen = Date.parse(prev.lastSeenAt || 0) || 0;
         const curSeen = Date.parse(d.lastSeenAt || 0) || 0;
         const newer = curSeen >= prevSeen ? { ...prev, ...d } : { ...d, ...prev };
+        const prevOff = Date.parse(prev.lastOfflineAt || 0) || 0;
+        const curOff = Date.parse(d.lastOfflineAt || 0) || 0;
+        if (prevOff > curOff) newer.lastOfflineAt = prev.lastOfflineAt;
+        if (curOff > prevOff) newer.lastOfflineAt = d.lastOfflineAt;
         const prevRen = Date.parse(prev.renamedAt || 0) || 0;
         const curRen = Date.parse(d.renamedAt || 0) || 0;
         if (prevRen > curRen && prev.name) {
@@ -735,7 +739,9 @@
     );
   }
 
-  function touchCurrentDevice(markSynced) {
+  function touchCurrentDevice(opts) {
+    const markSynced = opts === true || Boolean(opts && opts.markSynced);
+    const isOnline = opts && typeof opts === "object" && typeof opts.online === "boolean" ? opts.online : navigator.onLine;
     const info = detectDeviceInfo();
     if (!Array.isArray(state.devices)) state.devices = [];
     const now = new Date().toISOString();
@@ -747,7 +753,9 @@
         kind: info.kind,
         mode: info.mode,
         appVersion: APP_VERSION,
+        online: isOnline,
         lastSeenAt: now,
+        lastOfflineAt: isOnline ? "" : now,
         lastSyncedAt: markSynced ? now : ""
       };
       state.devices.push(cur);
@@ -755,7 +763,12 @@
       cur.kind = info.kind;
       cur.mode = info.mode;
       cur.appVersion = APP_VERSION;
-      cur.lastSeenAt = now;
+      cur.online = isOnline;
+      if (isOnline) {
+        cur.lastSeenAt = now;
+      } else {
+        cur.lastOfflineAt = now;
+      }
       if (markSynced) cur.lastSyncedAt = now;
     }
     try {
@@ -1352,16 +1365,19 @@
       const sep = finalUrl.includes("?") ? "&" : "?";
       finalUrl += `${sep}_t=${Date.now()}`;
     }
+    const bodyStr = body ? JSON.stringify(body) : undefined;
+    // Browsers reject fetch keepalive if body exceeds 64KB
+    const canKeepalive = Boolean(extraOpts && extraOpts.keepalive && (!bodyStr || bodyStr.length < 60000));
     const res = await fetch(finalUrl, {
       method,
       cache: "no-store",
-      keepalive: Boolean(extraOpts && extraOpts.keepalive),
+      keepalive: canKeepalive,
       headers: {
         Authorization: `Bearer ${syncCfg.token}`,
         Accept: "application/vnd.github+json",
         "Content-Type": "application/json"
       },
-      body: body ? JSON.stringify(body) : undefined
+      body: bodyStr
     });
     if (!res.ok) {
       let detail = `HTTP ${res.status}`;
@@ -1388,8 +1404,8 @@
 
     setSyncState("syncing", "Đang đẩy dữ liệu lên GitHub Gist...");
     try {
-      touchCurrentDevice(true);
-      const content = JSON.stringify(buildPersistPayload(), null, 2);
+      touchCurrentDevice({ markSynced: true, online: true });
+      const content = JSON.stringify(buildPersistPayload());
       if (!syncCfg.gistId) {
         const created = await gistRequest("https://api.github.com/gists", "POST", {
           description: "MyMedJourn Auto-Sync Data (Private)",
@@ -1426,6 +1442,29 @@
       saveSyncConfig();
       setSyncState("error", `Lỗi đẩy Cloud: ${err.message}`);
       if (!silent) showToast(`Lỗi đồng bộ: ${err.message}`);
+      return false;
+    }
+  }
+
+  let lastDeviceHeartbeatMs = 0;
+  async function syncDeviceHeartbeatToGist(forceHeartbeat) {
+    if (!syncCfg.token || !syncCfg.gistId || !syncCfg.autoSync || !navigator.onLine) return false;
+    const now = Date.now();
+    if (!forceHeartbeat && now - lastDeviceHeartbeatMs < 60000) return false;
+    lastDeviceHeartbeatMs = now;
+    touchCurrentDevice({ markSynced: true, online: true });
+    renderDevices();
+    try {
+      const content = JSON.stringify(buildPersistPayload());
+      await gistRequest(
+        `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
+        "PATCH",
+        { files: { [GIST_FILENAME]: { content } } }
+      );
+      syncCfg.lastSyncedAt = new Date().toISOString();
+      saveSyncConfig();
+      return true;
+    } catch (_) {
       return false;
     }
   }
@@ -1556,6 +1595,11 @@
         if (!silent) showToast("Đã cập nhật dữ liệu mới nhất từ Cloud!");
         return true;
       } else {
+        if (Array.isArray(remote.devices)) {
+          state.devices = mergeDevicesList(state.devices, remote.devices);
+        }
+        touchCurrentDevice({ markSynced: true, online: true });
+        renderDevices();
         syncCfg.lastSyncedAt = new Date().toISOString();
         syncCfg.baseUpdatedAt = state.updatedAt || syncCfg.baseUpdatedAt;
         saveSyncConfig();
@@ -1951,6 +1995,18 @@
   function renderDevices() {
     const verBadge = document.getElementById("overview-app-version");
     if (verBadge) verBadge.textContent = APP_VERSION;
+    const hintEl = document.getElementById("overview-devices-hint");
+    if (hintEl) {
+      if (!syncCfg.token || !syncCfg.gistId) {
+        hintEl.style.display = "block";
+        hintEl.textContent = "⚠️ Chưa kết nối GitHub Gist — hãy nhập Token & Gist ID ở nút Đồng bộ góc trên phải để thấy các thiết bị khác.";
+      } else if (syncStatus === "error") {
+        hintEl.style.display = "block";
+        hintEl.textContent = `⚠️ ${syncStatusMsg}`;
+      } else {
+        hintEl.style.display = "none";
+      }
+    }
     const listEl = document.getElementById("overview-devices-list");
     if (!listEl) return;
 
@@ -1962,13 +2018,17 @@
       return;
     }
 
+    const nowMs = Date.now();
     listEl.innerHTML = devices
       .map((d) => {
         const isMe = d.id === myId;
         const icon = d.kind === "laptop" ? "💻" : "📱";
         const ver = d.appVersion || "cũ";
         const verMatch = ver === APP_VERSION;
+        const seenMs = Date.parse(d.lastSeenAt || 0) || 0;
+        const isOnline = isMe ? navigator.onLine : Boolean(d.online) && nowMs - seenMs <= 3 * 60 * 1000;
         const seenStr = d.lastSeenAt ? formatTimeShort(d.lastSeenAt) : "Chưa rõ";
+        const offStr = d.lastOfflineAt ? formatTimeShort(d.lastOfflineAt) : seenStr;
         const syncStr = d.lastSyncedAt ? formatTimeShort(d.lastSyncedAt) : "Chưa đồng bộ Gist";
         return `
           <div class="device-row ${isMe ? "is-current" : ""}">
@@ -1976,11 +2036,19 @@
               <div class="device-row-title">
                 <span>${icon} ${escapeHtml(d.name || "Thiết bị")}</span>
                 ${isMe ? `<span class="pill pill-brand">Thiết bị này</span>` : ""}
+                <span class="pill ${isOnline ? "pill-emerald" : "pill-neutral"} device-status-pill">
+                  <span class="device-status-dot ${isOnline ? "online" : "offline"}"></span>
+                  ${isOnline ? "Online" : "Offline"}
+                </span>
                 <span class="pill ${verMatch ? "pill-emerald" : "pill-amber"} mono">${escapeHtml(ver)}</span>
               </div>
               <div class="device-row-meta">
                 <span>${escapeHtml(d.mode || "Web")}</span>
-                <span>· Hoạt động: ${escapeHtml(seenStr)}</span>
+                ${
+                  isOnline
+                    ? `<span>· Hoạt động: ${escapeHtml(seenStr)}</span>`
+                    : `<span>· Offline gần nhất: ${escapeHtml(offStr)}</span>`
+                }
                 <span>· Cloud: ${escapeHtml(syncStr)}</span>
               </div>
             </div>
@@ -5080,19 +5148,29 @@
     }
 
     window.addEventListener("online", () => {
-      runAutoSyncSequence();
+      touchCurrentDevice({ online: true });
+      renderDevices();
+      runAutoSyncSequence().then(() => syncDeviceHeartbeatToGist(true));
+    });
+
+    window.addEventListener("offline", () => {
+      touchCurrentDevice({ online: false });
+      renderDevices();
     });
 
     let hiddenSinceMs = 0;
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
         hiddenSinceMs = Date.now();
+        touchCurrentDevice({ online: false });
         if (syncCfg.pendingPush && syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
-          pushToGist(true, { keepalive: true });
+          pushToGist(true);
         }
         return;
       }
       if (document.visibilityState === "visible") {
+        touchCurrentDevice({ online: true });
+        renderDevices();
         // Auto-lock KPI numbers if user left the app for > 15s
         if (kpiUnlocked && hiddenSinceMs && Date.now() - hiddenSinceMs > 15000) {
           lockKpi(true);
@@ -5116,10 +5194,17 @@
     });
 
     window.addEventListener("pagehide", () => {
+      touchCurrentDevice({ online: false });
       if (syncCfg.pendingPush && syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
-        pushToGist(true, { keepalive: true });
+        pushToGist(true);
       }
     });
+
+    setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        syncDeviceHeartbeatToGist(false);
+      }
+    }, 90000);
   }
 
   // Register Service Worker for offline iPad & Laptop PWA support + auto-update
@@ -5279,6 +5364,7 @@
     if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
       lastPullAttemptMs = Date.now();
       pullFromGist({ force: false, silent: true }).then(() => {
+        syncDeviceHeartbeatToGist(true);
         if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
           lastGcalPullMs = Date.now();
           syncFromGoogleCalendar(true);

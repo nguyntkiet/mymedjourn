@@ -2511,6 +2511,28 @@ body.xmas-active .xmas-santa-hat {
   flex-shrink: 0;
 }
 
+.device-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.device-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.device-status-dot.online {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
+}
+
+.device-status-dot.offline {
+  background: #94a3b8;
+}
+
 
 
 
