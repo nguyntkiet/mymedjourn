@@ -6,6 +6,8 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
+  const APP_VERSION = "v29";
+  const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
   const BIO_CRED_KEY = "mymedjourn_bio_cred_v1";
@@ -477,7 +479,8 @@
     sv5tActivities: [],
     sv5tChecks: {},
     bsntProgress: {},
-    bsntTopicData: {}
+    bsntTopicData: {},
+    devices: []
   };
 
   const syncCfg = {
@@ -648,6 +651,116 @@
       }
     }
     await openKpiUnlockModal();
+  }
+
+  function getOrCreateDeviceId() {
+    try {
+      let id = localStorage.getItem(DEVICE_ID_KEY);
+      if (!id) {
+        id = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        localStorage.setItem(DEVICE_ID_KEY, id);
+      }
+      return id;
+    } catch (_) {
+      return "dev_session";
+    }
+  }
+
+  function detectDeviceInfo() {
+    const ua = navigator.userAgent || "";
+    const isIpad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    const isIphone = /iPhone/i.test(ua);
+    const isAndroid = /Android/i.test(ua);
+    const isMac = /Macintosh/i.test(ua) && !isIpad;
+    const isWin = /Windows/i.test(ua);
+
+    let kind = "laptop";
+    let defaultName = "Thiết bị Web";
+    if (isIpad) {
+      kind = "tablet";
+      defaultName = "iPad";
+    } else if (isIphone) {
+      kind = "phone";
+      defaultName = "iPhone";
+    } else if (isAndroid) {
+      kind = /Mobile/i.test(ua) ? "phone" : "tablet";
+      defaultName = /Mobile/i.test(ua) ? "Điện thoại Android" : "Máy tính bảng Android";
+    } else if (isMac) {
+      kind = "laptop";
+      defaultName = "MacBook / macOS";
+    } else if (isWin) {
+      kind = "laptop";
+      defaultName = "Laptop Windows";
+    }
+
+    const isPwa =
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true;
+
+    return {
+      id: getOrCreateDeviceId(),
+      kind,
+      defaultName,
+      mode: isPwa ? "PWA (Màn hình chính)" : "Trình duyệt Web"
+    };
+  }
+
+  function mergeDevicesList(localList, remoteList) {
+    const map = new Map();
+    const ingest = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((d) => {
+        if (!d || !d.id) return;
+        const prev = map.get(d.id);
+        if (!prev) {
+          map.set(d.id, { ...d });
+          return;
+        }
+        const prevSeen = Date.parse(prev.lastSeenAt || 0) || 0;
+        const curSeen = Date.parse(d.lastSeenAt || 0) || 0;
+        const newer = curSeen >= prevSeen ? { ...prev, ...d } : { ...d, ...prev };
+        const prevRen = Date.parse(prev.renamedAt || 0) || 0;
+        const curRen = Date.parse(d.renamedAt || 0) || 0;
+        if (prevRen > curRen && prev.name) {
+          newer.name = prev.name;
+          newer.renamedAt = prev.renamedAt;
+        }
+        map.set(d.id, newer);
+      });
+    };
+    ingest(localList);
+    ingest(remoteList);
+    return Array.from(map.values()).sort(
+      (a, b) => (Date.parse(b.lastSeenAt || 0) || 0) - (Date.parse(a.lastSeenAt || 0) || 0)
+    );
+  }
+
+  function touchCurrentDevice(markSynced) {
+    const info = detectDeviceInfo();
+    if (!Array.isArray(state.devices)) state.devices = [];
+    const now = new Date().toISOString();
+    let cur = state.devices.find((d) => d.id === info.id);
+    if (!cur) {
+      cur = {
+        id: info.id,
+        name: info.defaultName,
+        kind: info.kind,
+        mode: info.mode,
+        appVersion: APP_VERSION,
+        lastSeenAt: now,
+        lastSyncedAt: markSynced ? now : ""
+      };
+      state.devices.push(cur);
+    } else {
+      cur.kind = info.kind;
+      cur.mode = info.mode;
+      cur.appVersion = APP_VERSION;
+      cur.lastSeenAt = now;
+      if (markSynced) cur.lastSyncedAt = now;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(buildPersistPayload()));
+    } catch (_) {}
   }
 
   function loadSyncConfig() {
@@ -1068,6 +1181,9 @@
         if (parsed.bsntTopicData && typeof parsed.bsntTopicData === "object") {
           state.bsntTopicData = parsed.bsntTopicData;
         }
+        if (Array.isArray(parsed.devices)) {
+          state.devices = parsed.devices;
+        }
         try {
           if (!localStorage.getItem("mmj_bsnt_v24_cleanup")) {
             const oldDefaults = new Set([
@@ -1116,6 +1232,7 @@
       sv5tChecks: state.sv5tChecks,
       bsntProgress: state.bsntProgress,
       bsntTopicData: state.bsntTopicData,
+      devices: state.devices,
       gcalCfg: gcalCfg.url
         ? {
             url: gcalCfg.url,
@@ -1271,6 +1388,7 @@
 
     setSyncState("syncing", "Đang đẩy dữ liệu lên GitHub Gist...");
     try {
+      touchCurrentDevice(true);
       const content = JSON.stringify(buildPersistPayload(), null, 2);
       if (!syncCfg.gistId) {
         const created = await gistRequest("https://api.github.com/gists", "POST", {
@@ -1348,6 +1466,10 @@
     if (remote.bsntTopicData && typeof remote.bsntTopicData === "object") {
       state.bsntTopicData = remote.bsntTopicData;
     }
+    if (Array.isArray(remote.devices)) {
+      state.devices = mergeDevicesList(state.devices, remote.devices);
+    }
+    touchCurrentDevice(true);
     if (remote.gcalCfg && typeof remote.gcalCfg === "object" && remote.gcalCfg.url) {
       gcalCfg.url = remote.gcalCfg.url;
       gcalCfg.key = remote.gcalCfg.key || "";
@@ -1823,6 +1945,53 @@
         })
         .join("");
     }
+    renderDevices();
+  }
+
+  function renderDevices() {
+    const verBadge = document.getElementById("overview-app-version");
+    if (verBadge) verBadge.textContent = APP_VERSION;
+    const listEl = document.getElementById("overview-devices-list");
+    if (!listEl) return;
+
+    const myId = getOrCreateDeviceId();
+    const devices = mergeDevicesList(state.devices, []);
+
+    if (devices.length === 0) {
+      listEl.innerHTML = `<div class="empty-state" style="padding: 1rem;">Chưa có thiết bị nào được ghi nhận.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = devices
+      .map((d) => {
+        const isMe = d.id === myId;
+        const icon = d.kind === "laptop" ? "💻" : "📱";
+        const ver = d.appVersion || "cũ";
+        const verMatch = ver === APP_VERSION;
+        const seenStr = d.lastSeenAt ? formatTimeShort(d.lastSeenAt) : "Chưa rõ";
+        const syncStr = d.lastSyncedAt ? formatTimeShort(d.lastSyncedAt) : "Chưa đồng bộ Gist";
+        return `
+          <div class="device-row ${isMe ? "is-current" : ""}">
+            <div class="device-row-main">
+              <div class="device-row-title">
+                <span>${icon} ${escapeHtml(d.name || "Thiết bị")}</span>
+                ${isMe ? `<span class="pill pill-brand">Thiết bị này</span>` : ""}
+                <span class="pill ${verMatch ? "pill-emerald" : "pill-amber"} mono">${escapeHtml(ver)}</span>
+              </div>
+              <div class="device-row-meta">
+                <span>${escapeHtml(d.mode || "Web")}</span>
+                <span>· Hoạt động: ${escapeHtml(seenStr)}</span>
+                <span>· Cloud: ${escapeHtml(syncStr)}</span>
+              </div>
+            </div>
+            <div class="device-row-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-action="rename-device" data-id="${escapeHtml(d.id)}" title="Đổi tên thiết bị">✎</button>
+              ${!isMe ? `<button type="button" class="btn btn-ghost btn-sm" data-action="delete-device" data-id="${escapeHtml(d.id)}" title="Xóa thiết bị">✕</button>` : ""}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
   }
 
   // Render Tab 2: HK2 Plan
@@ -3761,6 +3930,22 @@
       }
     });
 
+    const syncDevBtn = document.getElementById("btn-sync-device-now");
+    if (syncDevBtn) {
+      syncDevBtn.addEventListener("click", async () => {
+        touchCurrentDevice(false);
+        renderDevices();
+        if (syncCfg.token && syncCfg.gistId) {
+          await pullFromGist({ force: false, silent: false });
+        } else {
+          showToast("Đã cập nhật trạng thái thiết bị (chưa kết nối GitHub Gist).");
+        }
+        if (gcalCfg.url && navigator.onLine) {
+          await syncFromGoogleCalendar(true);
+        }
+      });
+    }
+
     // Sync Modal
     const syncModal = document.getElementById("modal-sync");
     document.getElementById("btn-open-sync").addEventListener("click", () => {
@@ -4128,6 +4313,27 @@
           saveState();
           renderSv5t();
           showToast(`Đã xóa hoạt động SV5T: ${title}`);
+        }
+      } else if (action === "rename-device") {
+        const dev = (state.devices || []).find((d) => d.id === id);
+        if (dev) {
+          const nextName = prompt("Đặt tên cho thiết bị này (VD: iPad lâm sàng, Laptop ở nhà):", dev.name || "");
+          if (nextName && nextName.trim()) {
+            dev.name = nextName.trim();
+            dev.renamedAt = new Date().toISOString();
+            saveState();
+            renderDevices();
+            showToast(`Đã đổi tên thiết bị: ${dev.name}`);
+          }
+        }
+      } else if (action === "delete-device") {
+        const idx = (state.devices || []).findIndex((d) => d.id === id);
+        if (idx !== -1) {
+          const name = state.devices[idx].name || "Thiết bị";
+          state.devices.splice(idx, 1);
+          saveState();
+          renderDevices();
+          showToast(`Đã xóa thiết bị: ${name}`);
         }
       }
     });
@@ -5056,6 +5262,7 @@
     loadSyncConfig();
     loadGcalConfig();
     loadState();
+    touchCurrentDevice(false);
     applyTheme();
     bindEvents();
     renderAll();
