@@ -1,4 +1,4 @@
-const CACHE_NAME = "mymedjourn-pwa-v34";
+const CACHE_NAME = "mymedjourn-pwa-v35";
 const ASSETS = [
   "./",
   "./index.html",
