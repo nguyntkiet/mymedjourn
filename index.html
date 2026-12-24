@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=1.0.251226.2" />
+  <link rel="stylesheet" href="./styles.css?v=1.0.251226.3" />
 </head>
 <body>
   <div class="app-bg-photo" aria-hidden="true"></div>
@@ -979,40 +979,19 @@
         </div>
       </div>
 
-      <div class="surface-card">
-        <div class="section-header" style="margin-bottom: 0.9rem;">
-          <div>
-            <h2 class="section-title">📋 Lịch sử cập nhật</h2>
-            <p class="section-desc">Các mốc nâng cấp giao diện, hiệu năng và tính năng của MyMedJourn.</p>
-          </div>
+      <div class="cl-hero">
+        <div>
+          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 1.0.251226</h2>
+          <p class="cl-hero-sub" id="changelog-subtitle">Cập nhật ngày 25/12/2026. Bấm vào từng dòng để xem chi tiết.</p>
         </div>
-
-        <div class="subpage-timeline">
-          <article class="subpage-timeline-item">
-            <div class="subpage-timeline-head">
-              <span class="pill pill-brand mono">1.0.251226</span>
-              <span class="subpage-timeline-date">25/12/2026</span>
-            </div>
-            <ul class="subpage-timeline-list">
-              <li>Thiết kế khung thông tin cuối trang cố định, tách riêng các trang <strong>Quản lý thiết bị sử dụng</strong>, <strong>Thông tin phiên bản</strong>, <strong>Lịch sử cập nhật</strong> và <strong>Dữ liệu</strong> với chuyển cảnh GPU tức thì.</li>
-              <li>Chuyển định dạng phiên bản toàn hệ thống sang chuẩn <code>1.0.(ngàythángnăm)</code>.</li>
-              <li>Ra mắt phân hệ <strong>9. Ôn tập và làm đề</strong>, ảnh nền mờ ĐHYD TP.HCM ban đêm và hiệu ứng tuyết rơi 3 lớp chiều sâu tự tắt sau 31/12.</li>
-            </ul>
-          </article>
-
-          <article class="subpage-timeline-item">
-            <div class="subpage-timeline-head">
-              <span class="pill pill-neutral mono">Các bản nền tảng trước đó</span>
-              <span class="subpage-timeline-date">12/2026</span>
-            </div>
-            <ul class="subpage-timeline-list">
-              <li>Theo dõi Online/Offline và lần online gần nhất đa thiết bị (Laptop, iPad, iPhone) qua GitHub Gist + cảnh báo xung đột dữ liệu.</li>
-              <li>Xây dựng phân hệ <strong>8. BSNT</strong> (ĐHYD Huế &amp; YDS) với trang chi tiết bài học, nhiều link tài liệu và ghi chú vàng nổi bật.</li>
-              <li>Quản lý Điểm rèn luyện (ĐRL) theo học kỳ, tiêu chí Sinh viên 5 Tốt, đồng bộ 2 chiều Google Calendar và khóa bảo mật GPA bằng FaceID/PIN.</li>
-            </ul>
-          </article>
+        <div class="cl-stats">
+          <div class="cl-stat"><strong id="changelog-stat-new">0</strong><span>mới</span></div>
+          <div class="cl-stat"><strong id="changelog-stat-improve">0</strong><span>cải thiện</span></div>
+          <div class="cl-stat"><strong id="changelog-stat-fix">0</strong><span>sửa lỗi</span></div>
         </div>
       </div>
+
+      <div class="cl-timeline" id="changelog-releases"></div>
     </section>
 
     <!-- FOOTER SEPARATE PAGE 4: DỮ LIỆU -->
@@ -1422,7 +1401,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./bsnt-data.js?v=1.0.251226.2"></script>
-  <script src="./app.js?v=1.0.251226.2"></script>
+  <script src="./bsnt-data.js?v=1.0.251226.3"></script>
+  <script src="./app.js?v=1.0.251226.3"></script>
 </body>
 </html>

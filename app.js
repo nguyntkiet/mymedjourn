@@ -6,7 +6,56 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  const APP_VERSION = "1.0.251226";
+  /* --------------------------------------------------------------------------
+     Quy tắc đánh số phiên bản: MAJOR.MINOR.ddmmyy (ngày theo giờ Việt Nam)
+     - Mốc gốc: 1.0.251226 (25/12/2026).
+     - Sửa thêm trong CÙNG ngày → tăng MINOR: 1.1.251226, 1.2.251226, ...
+     - Bản đầu tiên của một NGÀY MỚI có chỉnh sửa → MAJOR+1, MINOR=1:
+       VD 26/12 → 2.1.261226. Ngày nào không sửa thì phiên bản giữ nguyên.
+     - Mỗi lần phát hành: thêm 1 mục vào ĐẦU mảng VERSION_HISTORY
+       (dùng nextAppVersion() để tính số), APP_VERSION tự lấy mục đầu tiên.
+     -------------------------------------------------------------------------- */
+  function nextAppVersion(prevVersion, ddmmyy) {
+    const [maj, min, date] = String(prevVersion).split(".");
+    if (date === ddmmyy) return `${maj}.${Number(min) + 1}.${ddmmyy}`;
+    return `${Number(maj) + 1}.1.${ddmmyy}`;
+  }
+
+  // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
+  const VERSION_HISTORY = [
+    {
+      version: "1.0.251226",
+      date: "25/12/2026",
+      title: "Trang thông tin riêng, mùa Giáng sinh",
+      items: [
+        { type: "new", title: "Phân hệ 9. Ôn tập và làm đề", detail: "Thêm tab Ôn tập và làm đề, chia theo môn với số câu hỏi, số đề và slide (hiện đang để 0, chờ bổ sung dữ liệu)." },
+        { type: "new", title: "Tuyết rơi 3 lớp chiều sâu", detail: "Tuyết rơi nhiều lớp xa gần, vẽ bằng sprite để nhẹ máy. Tự tắt sau ngày 31/12, không cần xoá tay." },
+        { type: "new", title: "Ảnh nền trường ban đêm", detail: "Ảnh nền ĐHYD TP.HCM ban đêm, chỉ nhòe nhẹ để vẫn nhìn rõ khung cảnh." },
+        { type: "new", title: "Khung thông tin cuối trang", detail: "Footer cố định ở cuối trang: giới thiệu MyMedJourn, Thiết bị, Thông tin phiên bản và Dữ liệu." },
+        { type: "new", title: "Trang Quản lý thiết bị riêng", detail: "Quản lý thiết bị sử dụng chuyển từ Tab 1 sang trang riêng, mở từ cuối trang." },
+        { type: "new", title: "Trang lịch sử phiên bản", detail: "Lịch sử cập nhật mở thành trang mới, mỗi dòng bấm vào để xem chi tiết." },
+        { type: "improve", title: "Định dạng phiên bản mới", detail: "Phiên bản theo dạng MAJOR.MINOR.ngàythángnăm, ví dụ 1.0.251226." },
+        { type: "improve", title: "Chuyển trang tức thì", detail: "Hiệu ứng chuyển trang 0.12 giây, chạy bằng GPU, bỏ cuộn mượt gây trễ." },
+        { type: "improve", title: "Hover và chạm mượt hơn", detail: "Bỏ hiệu ứng theo chuột và nghiêng thẻ 3D; chỉ chuyển động các thuộc tính cần thiết." },
+        { type: "improve", title: "Nút Back của trình duyệt", detail: "Mỗi trang thông tin có địa chỉ riêng (#page/...), nút Back quay về tab trước đó." },
+        { type: "fix", title: "Tab 9 trống trên laptop", detail: "Đồng bộ số phiên bản giữa các file để trình duyệt không dùng lại bản cũ trong bộ nhớ đệm." },
+        { type: "fix", title: "Giảm giật khi lướt", detail: "Gỡ lớp tuyết đọng, người tuyết và các hiệu ứng làm mờ trực tiếp gây lag." },
+      ],
+    },
+    {
+      version: "Trước 1.0",
+      date: "12/2026",
+      title: "Các bản nền tảng",
+      items: [
+        { type: "new", title: "Thiết bị Online/Offline", detail: "Theo dõi Online/Offline và lần online gần nhất của Laptop, iPad, iPhone qua GitHub Gist, kèm cảnh báo xung đột dữ liệu." },
+        { type: "new", title: "Phân hệ 8. BSNT", detail: "BSNT ĐHYD Huế & YDS với trang chi tiết bài học, nhiều link tài liệu và ghi chú nổi bật." },
+        { type: "new", title: "Điểm rèn luyện & SV5T", detail: "Quản lý ĐRL theo học kỳ và tiêu chí Sinh viên 5 Tốt." },
+        { type: "new", title: "Đồng bộ Google Calendar", detail: "Đồng bộ 2 chiều lịch học/thi với Google Calendar." },
+        { type: "improve", title: "Khoá GPA bằng FaceID/PIN", detail: "Ẩn chỉ số học tập, mở bằng sinh trắc học hoặc mã PIN." },
+      ],
+    },
+  ];
+  const APP_VERSION = VERSION_HISTORY[0].version;
   const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
@@ -4065,7 +4114,59 @@
   let lastMainTab = "overview";
   const FOOTER_SUBPAGES = ["sub-devices", "sub-version", "sub-changelog", "sub-data"];
 
+  const CHANGE_TYPE_META = {
+    new: { label: "Mới", icon: "★", cls: "cl-tag-new" },
+    improve: { label: "Cải thiện", icon: "↗", cls: "cl-tag-improve" },
+    fix: { label: "Sửa lỗi", icon: "✓", cls: "cl-tag-fix" },
+  };
+  let changelogRendered = false;
+
+  function renderChangelogPage() {
+    if (changelogRendered) return;
+    const root = document.getElementById("changelog-releases");
+    if (!root) return;
+    const latest = VERSION_HISTORY[0];
+    const count = (t) => latest.items.filter((i) => i.type === t).length;
+
+    const titleEl = document.getElementById("changelog-title");
+    if (titleEl) titleEl.textContent = `Phiên bản ${latest.version}`;
+    const subEl = document.getElementById("changelog-subtitle");
+    if (subEl) subEl.textContent = `Cập nhật ngày ${latest.date}. Bấm vào từng dòng để xem chi tiết.`;
+    const setNum = (id, n) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(n);
+    };
+    setNum("changelog-stat-new", count("new"));
+    setNum("changelog-stat-improve", count("improve"));
+    setNum("changelog-stat-fix", count("fix"));
+
+    root.innerHTML = VERSION_HISTORY.map((rel, idx) => {
+      const rows = rel.items
+        .map((it) => {
+          const m = CHANGE_TYPE_META[it.type] || CHANGE_TYPE_META.new;
+          return `<details class="cl-row">
+            <summary><span class="cl-tag ${m.cls}">${m.icon} ${m.label}</span><span class="cl-row-title">${escapeHtml(it.title)}</span><span class="cl-chevron" aria-hidden="true"></span></summary>
+            <p class="cl-row-detail">${escapeHtml(it.detail)}</p>
+          </details>`;
+        })
+        .join("");
+      return `<article class="cl-release${idx === 0 ? " is-latest" : ""}">
+        <span class="cl-dot" aria-hidden="true"></span>
+        <div class="cl-card">
+          <div class="cl-card-head">
+            <div class="cl-card-ver"><span class="mono">${escapeHtml(rel.version)}</span>${idx === 0 ? '<span class="cl-latest-badge">Mới nhất</span>' : ""}</div>
+            <span class="cl-card-date">${escapeHtml(rel.date)}</span>
+          </div>
+          <h3 class="cl-card-title">${escapeHtml(rel.title)}</h3>
+          <div class="cl-grid">${rows}</div>
+        </div>
+      </article>`;
+    }).join("");
+    changelogRendered = true;
+  }
+
   function renderFooterSubpageMeta() {
+    renderChangelogPage();
     const verEl = document.getElementById("subpage-version-badge");
     if (verEl) verEl.textContent = APP_VERSION;
 
