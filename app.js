@@ -6,23 +6,30 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  /* --------------------------------------------------------------------------
-     Quy tắc đánh số phiên bản: MAJOR.MINOR.ddmmyy (ngày theo giờ Việt Nam)
-     - Mốc gốc: 1.0.251226 (25/12/2026).
-     - Sửa thêm trong CÙNG ngày → tăng MINOR: 1.1.251226, 1.2.251226, ...
-     - Bản đầu tiên của một NGÀY MỚI có chỉnh sửa → MAJOR+1, MINOR=1:
-       VD 26/12 → 2.1.261226. Ngày nào không sửa thì phiên bản giữ nguyên.
-     - Mỗi lần phát hành: thêm 1 mục vào ĐẦU mảng VERSION_HISTORY
-       (dùng nextAppVersion() để tính số), APP_VERSION tự lấy mục đầu tiên.
-     -------------------------------------------------------------------------- */
-  function nextAppVersion(prevVersion, ddmmyy) {
-    const [maj, min, date] = String(prevVersion).split(".");
-    if (date === ddmmyy) return `${maj}.${Number(min) + 1}.${ddmmyy}`;
-    return `${Number(maj) + 1}.1.${ddmmyy}`;
-  }
+  /* App version is the newest entry in VERSION_HISTORY. Run
+     scripts/bump-version.js for each release to increment MINOR and sync assets. */
 
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
+    {
+      version: "1.3.241226",
+      date: "24/12/2026",
+      title: "Đồng bộ cách phát hành",
+      items: [
+        { type: "improve", title: "Cập nhật phiên bản nhất quán", detail: "Thêm script phát hành để tăng MINOR, ghi lịch sử cập nhật và đồng bộ nhãn phiên bản cùng cache." },
+        { type: "improve", title: "Font chữ toàn giao diện", detail: "Chuẩn hóa Nunito thành font giao diện dùng chung; giữ JetBrains Mono cho số liệu." },
+      ],
+    },
+    {
+      version: "1.2.241226",
+      date: "24/12/2026",
+      title: "Cập nhật phiên bản và giao diện",
+      items: [
+        { type: "improve", title: "Quy tắc tăng phiên bản", detail: "Script phát hành tăng MINOR, thêm mục lịch sử và đồng bộ các nhãn phiên bản cùng cache." },
+        { type: "improve", title: "Font chữ thống nhất", detail: "Dùng Nunito cho toàn bộ giao diện; giữ JetBrains Mono riêng cho các số liệu cần căn đều." },
+        { type: "improve", title: "Trang thông tin gọn hơn", detail: "Gỡ thanh tab phụ khỏi Phiên bản và Lịch sử cập nhật; bỏ lớp tuyết trang trí trên thẻ mới nhất." },
+      ],
+    },
     {
       version: "1.1.251226",
       date: "25/12/2026",
