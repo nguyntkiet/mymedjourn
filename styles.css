@@ -2380,6 +2380,380 @@ body.xmas-active .xmas-santa-hat {
   background: #94a3b8;
 }
 
+/* ==========================================================================
+   Tab 9: Ôn tập và làm đề (MedHub-style Year & Subject Card Grid)
+   ========================================================================== */
+
+.exam-prep-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.15rem;
+}
+
+.exam-prep-hero-title {
+  margin: 0;
+  font-size: clamp(1.45rem, 2.5vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.exam-prep-hero-sub {
+  margin: 0.3rem 0 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+
+.exam-prep-board-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1rem;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.15s ease, background 0.2s ease;
+}
+
+.exam-prep-board-btn:hover {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(30, 41, 59, 0.85);
+  transform: translateY(-1px);
+}
+
+.exam-prep-shell {
+  background: rgba(10, 18, 36, 0.74);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 20px;
+  padding: 1.25rem;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 40px rgba(2, 6, 23, 0.38);
+}
+
+.exam-prep-year-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  padding: 0.32rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  margin-bottom: 1.2rem;
+}
+
+.exam-prep-year-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.42rem 0.92rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.exam-prep-year-pill:hover {
+  color: var(--text-primary);
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.exam-prep-year-pill.active {
+  background: linear-gradient(135deg, #93a8ff 0%, #a5b4fc 100%);
+  color: #0f172a;
+  box-shadow: 0 4px 14px rgba(147, 168, 255, 0.35);
+}
+
+.exam-prep-year-count {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.22);
+  color: inherit;
+}
+
+.exam-prep-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 1024px) {
+  .exam-prep-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .exam-prep-grid {
+    grid-template-columns: 1fr;
+  }
+  .exam-prep-shell {
+    padding: 0.95rem;
+  }
+}
+
+.exam-prep-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.95rem;
+  padding: 1.05rem 1.1rem;
+  border-radius: 16px;
+  background: linear-gradient(160deg, var(--ep-bg-start, rgba(30, 41, 59, 0.65)) 0%, rgba(11, 20, 38, 0.92) 70%);
+  border: 1px solid var(--ep-border, rgba(148, 163, 184, 0.22));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 22px rgba(2, 6, 23, 0.28);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.exam-prep-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--ep-accent, #93a8ff);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.42);
+}
+
+.exam-prep-card[data-theme="amber"] {
+  --ep-accent: #f59e0b;
+  --ep-border: rgba(245, 158, 11, 0.45);
+  --ep-bg-start: rgba(120, 53, 15, 0.34);
+  --ep-btn-bg: linear-gradient(135deg, #c7d2fe 0%, #93a8ff 100%);
+  --ep-btn-color: #0f172a;
+}
+
+.exam-prep-card[data-theme="green"] {
+  --ep-accent: #84cc16;
+  --ep-border: rgba(132, 204, 22, 0.4);
+  --ep-bg-start: rgba(54, 83, 20, 0.34);
+}
+
+.exam-prep-card[data-theme="teal"] {
+  --ep-accent: #2dd4bf;
+  --ep-border: rgba(45, 212, 191, 0.38);
+  --ep-bg-start: rgba(19, 78, 74, 0.36);
+}
+
+.exam-prep-card[data-theme="blue"] {
+  --ep-accent: #38bdf8;
+  --ep-border: rgba(56, 189, 248, 0.4);
+  --ep-bg-start: rgba(12, 74, 110, 0.36);
+}
+
+.exam-prep-card[data-theme="orange"] {
+  --ep-accent: #fb923c;
+  --ep-border: rgba(251, 146, 60, 0.42);
+  --ep-bg-start: rgba(124, 45, 18, 0.34);
+}
+
+.exam-prep-card[data-theme="rose"] {
+  --ep-accent: #f43f5e;
+  --ep-border: rgba(244, 63, 94, 0.42);
+  --ep-bg-start: rgba(136, 19, 55, 0.34);
+}
+
+.exam-prep-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.exam-prep-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.exam-prep-icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ep-accent, #93a8ff);
+}
+
+.exam-prep-title {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.exam-prep-meta {
+  margin-top: 0.22rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.exam-prep-ring {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+.exam-prep-ring svg {
+  width: 44px;
+  height: 44px;
+  transform: rotate(-90deg);
+}
+
+.exam-prep-ring-bg {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.2);
+  stroke-width: 3.5;
+}
+
+.exam-prep-ring-fg {
+  fill: none;
+  stroke: var(--ep-accent, #93a8ff);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.exam-prep-ring-val {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.exam-prep-card-mid {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-height: 42px;
+}
+
+.exam-prep-countdown-pill {
+  display: inline-block;
+  padding: 0.16rem 0.55rem;
+  border-radius: 7px;
+  background: rgba(59, 130, 246, 0.22);
+  border: 1px solid rgba(96, 165, 250, 0.32);
+  color: #93c5fd;
+  font-size: 0.74rem;
+  font-weight: 800;
+  margin-bottom: 0.25rem;
+}
+
+.exam-prep-done-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.58rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  color: #34d399;
+  font-size: 0.73rem;
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.exam-prep-exam-date {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.exam-prep-progress-text {
+  text-align: right;
+  margin-left: auto;
+}
+
+.exam-prep-progress-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.exam-prep-progress-num {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.exam-prep-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.62rem 0.9rem;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.15s ease;
+}
+
+.exam-prep-cta:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.exam-prep-cta.primary {
+  background: var(--ep-btn-bg, linear-gradient(135deg, #c7d2fe 0%, #93a8ff 100%));
+  color: var(--ep-btn-color, #0f172a);
+  border-color: transparent;
+}
+
+.exam-prep-cta.primary:hover {
+  filter: brightness(1.06);
+}
+
+.exam-prep-divider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1.35rem 0 0.85rem;
+  padding-top: 0.95rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.exam-prep-toggle-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.2rem 0;
+}
+
+.exam-prep-toggle-done:hover {
+  color: var(--text-primary);
+}
+
+
 
 
 

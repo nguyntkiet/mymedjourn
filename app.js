@@ -6,7 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  const APP_VERSION = "v35";
+  const APP_VERSION = "v36";
   const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
@@ -3808,6 +3808,247 @@
   }
 
   /* ==========================================================================
+     Tab 9: Ôn tập và làm đề (MedHub-style Year & Subject Card Grid)
+     ========================================================================== */
+
+  const EXAM_PREP_YEARS = ["Y1", "Y2", "Y3", "Y4", "Y5", "Y6"];
+  const EXAM_PREP_CATALOG = {
+    Y1: [],
+    Y2: [],
+    Y3: [
+      {
+        id: "y3-noi-tiet",
+        title: "Nội tiết",
+        theme: "amber",
+        icon: "thyroid",
+        questions: 938,
+        exams: 22,
+        slides: 15,
+        doneCount: 199,
+        unit: "câu",
+        countdownDays: 24,
+        examDate: "CN 17/01/2027",
+        cta: "Ôn tiếp",
+        completed: false
+      },
+      {
+        id: "y3-dinh-duong",
+        title: "Dinh dưỡng",
+        theme: "green",
+        icon: "nutrition",
+        questions: 274,
+        exams: 7,
+        slides: 13,
+        doneCount: 0,
+        unit: "câu",
+        countdownDays: 24,
+        examDate: "CN 17/01/2027",
+        cta: "Bắt đầu ôn",
+        completed: false
+      },
+      {
+        id: "y3-osce-noi",
+        title: "OSCE Nội",
+        theme: "teal",
+        icon: "heart",
+        isOsce: true,
+        cases: 73,
+        practicedCases: 0,
+        stationTurns: 0,
+        doneCount: 0,
+        totalCount: 73,
+        unit: "ca",
+        cta: "Bắt đầu luyện trạm",
+        completed: false
+      },
+      {
+        id: "y3-dich-te",
+        title: "Dịch tễ học",
+        theme: "blue",
+        icon: "epidemiology",
+        questions: 766,
+        exams: 44,
+        slides: 9,
+        doneCount: 0,
+        unit: "câu",
+        examDate: "T6 30/10/2026 · 13:00",
+        cta: "Bắt đầu ôn",
+        completed: true
+      },
+      {
+        id: "y3-dan-so",
+        title: "Dân số học",
+        theme: "orange",
+        icon: "population",
+        questions: 444,
+        exams: 13,
+        slides: 3,
+        doneCount: 0,
+        unit: "câu",
+        examDate: "T2 26/10/2026 · 13:30",
+        cta: "Bắt đầu ôn",
+        completed: true
+      },
+      {
+        id: "y3-osce-ngoai",
+        title: "OSCE Ngoại",
+        theme: "rose",
+        icon: "stethoscope",
+        isOsce: true,
+        cases: 32,
+        practicedCases: 0,
+        stationTurns: 0,
+        doneCount: 0,
+        totalCount: 32,
+        unit: "ca",
+        examDate: "T4 04/11/2026 · 07:00",
+        cta: "Bắt đầu luyện trạm",
+        completed: true
+      }
+    ],
+    Y4: [],
+    Y5: [],
+    Y6: []
+  };
+
+  let examPrepYear = "Y3";
+  let examPrepShowCompleted = true;
+
+  function getExamPrepIconSvg(type) {
+    switch (type) {
+      case "thyroid":
+        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/><path d="M9 6c-2.5 0-4.5 2.5-4.5 6s2 6 4.5 6c1.4 0 2.3-.8 3-2 .7 1.2 1.6 2 3 2 2.5 0 4.5-2.5 4.5-6S17.5 6 15 6c-1.4 0-2.3.8-3 2-.7-1.2-1.6-2-3-2z"/></svg>`;
+      case "nutrition":
+        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg>`;
+      case "heart":
+        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"/><path d="M8.5 12h2l1.2-2.5 1.8 4.5 1.2-2h1.8"/></svg>`;
+      case "epidemiology":
+        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5M4.9 4.9l3.5 3.5M15.6 15.6l3.5 3.5M19.1 4.9l-3.5 3.5M8.4 15.6l-3.5 3.5"/></svg>`;
+      case "population":
+        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+      default:
+        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4v5a4.5 4.5 0 0 0 9 0V4"/><path d="M9 13.5v2a5 5 0 0 0 10 0V11"/><circle cx="19" cy="9" r="2"/></svg>`;
+    }
+  }
+
+  function renderExamPrepCard(item) {
+    const total = item.isOsce ? item.totalCount || item.cases : item.questions || 0;
+    const done = item.doneCount || 0;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    const circumference = 106.8;
+    const offset = circumference - (circumference * Math.min(100, pct)) / 100;
+
+    const metaText = item.isOsce
+      ? `<strong>${item.cases}</strong> ca &nbsp;<strong>${item.practicedCases}</strong> ca đã luyện<br/><strong>${item.stationTurns}</strong> lượt trạm`
+      : `<strong>${item.questions}</strong> câu hỏi &nbsp;<strong>${item.exams}</strong> đề &nbsp;<strong>${item.slides}</strong> slide`;
+
+    const leftMidHtml = item.completed
+      ? `<span class="exam-prep-done-pill">✓ Đã thi xong</span>
+         ${item.examDate ? `<div class="exam-prep-exam-date">${escapeHtml(item.examDate)}</div>` : ""}`
+      : item.countdownDays
+        ? `<span class="exam-prep-countdown-pill">${item.countdownDays} ngày</span>
+           ${item.examDate ? `<div class="exam-prep-exam-date">${escapeHtml(item.examDate)}</div>` : ""}`
+        : "";
+
+    const isPrimaryCta = !item.completed && pct > 0;
+
+    return `
+      <article class="exam-prep-card" data-theme="${escapeHtml(item.theme || "blue")}">
+        <div class="exam-prep-card-top">
+          <div class="exam-prep-card-head">
+            <div class="exam-prep-icon">${getExamPrepIconSvg(item.icon)}</div>
+            <div>
+              <h3 class="exam-prep-title">${escapeHtml(item.title)}</h3>
+              <div class="exam-prep-meta">${metaText}</div>
+            </div>
+          </div>
+          <div class="exam-prep-ring" aria-label="Tiến độ ${pct}%">
+            <svg viewBox="0 0 40 40">
+              <circle class="exam-prep-ring-bg" cx="20" cy="20" r="17"></circle>
+              <circle class="exam-prep-ring-fg" cx="20" cy="20" r="17" stroke-dasharray="${circumference}" stroke-dashoffset="${offset.toFixed(1)}"></circle>
+            </svg>
+            <div class="exam-prep-ring-val">${pct}%</div>
+          </div>
+        </div>
+
+        <div class="exam-prep-card-mid">
+          <div>${leftMidHtml}</div>
+          <div class="exam-prep-progress-text">
+            <div class="exam-prep-progress-label">Đã làm</div>
+            <div class="exam-prep-progress-num mono">${done}/${total} ${escapeHtml(item.unit || "câu")}</div>
+          </div>
+        </div>
+
+        <button type="button" class="exam-prep-cta ${isPrimaryCta ? "primary" : ""}" data-ep-open="${escapeHtml(item.id)}">
+          <span>${escapeHtml(item.cta || "Bắt đầu ôn")}</span>
+          <span>→</span>
+        </button>
+      </article>
+    `;
+  }
+
+  function renderExamPrep() {
+    const root = document.getElementById("exam-prep-root");
+    if (!root) return;
+
+    const subjects = EXAM_PREP_CATALOG[examPrepYear] || [];
+    const activeSubjects = subjects.filter((s) => !s.completed);
+    const completedSubjects = subjects.filter((s) => s.completed);
+
+    const yearPillsHtml = EXAM_PREP_YEARS.map((y) => {
+      const count = (EXAM_PREP_CATALOG[y] || []).length;
+      const isActive = y === examPrepYear;
+      return `
+        <button type="button" class="exam-prep-year-pill ${isActive ? "active" : ""}" data-ep-year="${y}">
+          <span>${y}</span>
+          ${count > 0 ? `<span class="exam-prep-year-count">${count}</span>` : ""}
+        </button>
+      `;
+    }).join("");
+
+    const activeGridHtml = activeSubjects.length
+      ? `<div class="exam-prep-grid">${activeSubjects.map(renderExamPrepCard).join("")}</div>`
+      : `<div class="empty-state" style="padding: 2.2rem 1rem;">
+           <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 0.3rem;">Chưa có môn ôn tập cho ${escapeHtml(examPrepYear)}</div>
+           <div style="font-size: 0.85rem; color: var(--text-muted);">Bạn có thể chọn <strong>Y3</strong> hoặc gửi thêm danh sách môn / bộ đề cho ${escapeHtml(examPrepYear)}.</div>
+         </div>`;
+
+    const completedSectionHtml = completedSubjects.length
+      ? `
+        <div class="exam-prep-divider-row">
+          <button type="button" class="exam-prep-toggle-done" id="btn-ep-toggle-done">
+            <span>${examPrepShowCompleted ? "⌄" : "›"}</span>
+            <span>Đã thi xong</span>
+          </button>
+          <span style="font-size: 0.82rem; color: var(--text-muted);">${completedSubjects.length} môn</span>
+        </div>
+        ${examPrepShowCompleted ? `<div class="exam-prep-grid">${completedSubjects.map(renderExamPrepCard).join("")}</div>` : ""}
+      `
+      : "";
+
+    root.innerHTML = `
+      <div class="exam-prep-hero">
+        <div>
+          <h1 class="exam-prep-hero-title">Bạn đang học năm mấy?</h1>
+          <p class="exam-prep-hero-sub">Chọn năm học, sau đó chọn môn để vào ôn.</p>
+        </div>
+        <button type="button" class="exam-prep-board-btn" id="btn-ep-leaderboard">
+          <span>🏆</span>
+          <span>Bảng xếp hạng</span>
+        </button>
+      </div>
+
+      <div class="exam-prep-shell">
+        <div class="exam-prep-year-bar" role="tablist" aria-label="Chọn năm học">
+          ${yearPillsHtml}
+        </div>
+        ${activeGridHtml}
+        ${completedSectionHtml}
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
      Render All & Tab Switching
      ========================================================================== */
 
@@ -3821,6 +4062,7 @@
     renderDrl();
     renderCurriculum();
     renderBsnt();
+    renderExamPrep();
   }
 
   function switchTab(tabId) {
@@ -4095,6 +4337,37 @@
       setSyncState("idle", "Đã ngắt kết nối đồng bộ đám mây");
       showToast("Đã ngắt kết nối GitHub Gist. Dữ liệu cục bộ vẫn được giữ nguyên.");
     });
+
+    const examPrepRoot = document.getElementById("exam-prep-root");
+    if (examPrepRoot) {
+      examPrepRoot.addEventListener("click", (e) => {
+        const yearBtn = e.target.closest("button[data-ep-year]");
+        if (yearBtn) {
+          examPrepYear = yearBtn.getAttribute("data-ep-year") || "Y3";
+          renderExamPrep();
+          return;
+        }
+        if (e.target.closest("#btn-ep-toggle-done")) {
+          examPrepShowCompleted = !examPrepShowCompleted;
+          renderExamPrep();
+          return;
+        }
+        if (e.target.closest("#btn-ep-leaderboard")) {
+          showToast("Bảng xếp hạng ôn tập đang được chuẩn bị — bạn có thể nói thêm yêu cầu chi tiết!");
+          return;
+        }
+        const openBtn = e.target.closest("button[data-ep-open]");
+        if (openBtn) {
+          const id = openBtn.getAttribute("data-ep-open");
+          const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === id);
+          showToast(
+            subject
+              ? `Đã chọn môn "${subject.title}" (${examPrepYear}) — sẵn sàng mở rộng phần làm đề khi bạn hướng dẫn tiếp!`
+              : "Sẵn sàng mở rộng phần làm đề!"
+          );
+        }
+      });
+    }
 
     // HK2 Preset buttons
     document.getElementById("btn-hk2-preset-floor").addEventListener("click", () => {
@@ -5246,16 +5519,35 @@
      ========================================================================== */
 
   function initChristmasSeason() {
-    const today = getTodayISO();
-    const xmasEnd = "2026-12-31";
     const badge = document.getElementById("xmas-badge");
     const snowBtn = document.getElementById("btn-xmas-snow");
     const canvas = document.getElementById("xmas-snow-canvas");
+    const hats = document.querySelectorAll(".xmas-santa-hat");
 
-    if (today > xmasEnd) {
+    function isWithinXmasWindow() {
+      const now = new Date();
+      const today = getTodayISO();
+      return now.getMonth() === 11 && now.getDate() <= 31 && today <= "2026-12-31";
+    }
+
+    let rafId = null;
+
+    function disableXmas() {
       document.body.classList.remove("xmas-active", "xmas-snow-on");
       if (badge) badge.style.display = "none";
       if (snowBtn) snowBtn.style.display = "none";
+      if (canvas) canvas.style.display = "none";
+      hats.forEach((el) => {
+        el.style.display = "none";
+      });
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    if (!isWithinXmasWindow()) {
+      disableXmas();
       return;
     }
 
@@ -5265,7 +5557,6 @@
 
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let snowOn = localStorage.getItem("mymedjourn_xmas_snow") !== "off" && !reducedMotion;
-    let rafId = null;
     let flakes = [];
 
     function resizeCanvas() {
@@ -5284,6 +5575,10 @@
     }
 
     function drawSnow() {
+      if (!isWithinXmasWindow()) {
+        disableXmas();
+        return;
+      }
       if (!snowOn || document.hidden || !canvas) {
         rafId = null;
         return;
@@ -5312,6 +5607,10 @@
     }
 
     function applySnowState() {
+      if (!isWithinXmasWindow()) {
+        disableXmas();
+        return;
+      }
       document.body.classList.toggle("xmas-snow-on", snowOn);
       if (snowBtn) {
         snowBtn.style.opacity = snowOn ? "1" : "0.55";
@@ -5336,6 +5635,10 @@
 
     window.addEventListener("resize", resizeCanvas);
     document.addEventListener("visibilitychange", () => {
+      if (!isWithinXmasWindow()) {
+        disableXmas();
+        return;
+      }
       if (!document.hidden && snowOn && !rafId) {
         rafId = requestAnimationFrame(drawSnow);
       }
