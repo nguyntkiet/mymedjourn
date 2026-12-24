@@ -24,6 +24,16 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.1.251226",
+      date: "25/12/2026",
+      title: "Điều hướng mượt và footer gọn hơn",
+      items: [
+        { type: "improve", title: "Chuyển trang nhẹ nhàng hơn", detail: "Thêm hiệu ứng mờ và trượt nhẹ khi chuyển giữa các tab và trang thông tin; cuộn về đầu trang cũng mượt hơn." },
+        { type: "improve", title: "Footer gọn và rõ ràng hơn", detail: "Liên kết phiên bản mở thẳng Lịch sử cập nhật; dòng Câu hỏi cập nhật gần nhất là văn bản tĩnh, không có biểu hiện tương tác." },
+        { type: "improve", title: "Trang thiết bị sử dụng", detail: "Bỏ thanh điều hướng phụ để tập trung vào thông tin thiết bị." },
+      ],
+    },
+    {
       version: "1.0.251226",
       date: "25/12/2026",
       title: "Trang thông tin riêng, mùa Giáng sinh",
