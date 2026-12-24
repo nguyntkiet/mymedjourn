@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=40" />
+  <link rel="stylesheet" href="./styles.css?v=1.0.251226" />
 </head>
 <body>
   <div class="app-bg-photo" aria-hidden="true"></div>
@@ -211,7 +211,7 @@
             <p class="section-desc">Theo dõi phiên bản và trạng thái đồng bộ giữa Laptop, iPad, iPhone qua GitHub Gist.</p>
           </div>
           <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-            <span class="pill pill-brand mono" id="overview-app-version">v40</span>
+            <span class="pill pill-brand mono" id="overview-app-version">1.0.251226</span>
             <button type="button" class="btn btn-sm" id="btn-sync-device-now">↻ Đồng bộ thiết bị</button>
           </div>
         </div>
@@ -905,6 +905,48 @@
     </section>
   </main>
 
+  <!-- Persistent Site Footer -->
+  <footer class="app-footer" role="contentinfo">
+    <div class="app-footer-inner">
+      <div class="app-footer-grid">
+        <div class="app-footer-brand-col">
+          <a href="#top" class="app-footer-brand">
+            <svg class="app-footer-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="64" height="64" rx="16" fill="url(#mmjShieldGrad)" />
+              <path d="M32 11L48 17.2V30.4C48 41.2 41.1 49.9 32 53.5C22.9 49.9 16 41.2 16 30.4V17.2L32 11Z" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.55)" stroke-width="2" stroke-linejoin="round" />
+              <path d="M15 33.5H23.5L26.8 25.5L31.4 41.5L35.8 29.5L38.6 33.5H49" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>MyMedJourn</span>
+          </a>
+          <p class="app-footer-desc">
+            Không gian học tập Y khoa cá nhân — theo dõi GPA, kế hoạch học kỳ, lịch lâm sàng, điểm rèn luyện, lộ trình BSNT và ôn luyện đề đồng bộ đa thiết bị.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="app-footer-heading">THÔNG TIN</h3>
+          <div class="app-footer-list">
+            <div id="footer-app-version">Phiên bản 1.0.251226</div>
+            <button type="button" class="app-footer-link" id="btn-open-changelog">Lịch sử cập nhật</button>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="app-footer-heading">DỮ LIỆU</h3>
+          <div class="app-footer-list">
+            <div>Câu hỏi cập nhật gần nhất:</div>
+            <div class="app-footer-data-date" id="footer-questions-updated">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="app-footer-bottom">
+        <div id="footer-bottom-version">MyMedJourn · phiên bản 1.0.251226</div>
+        <div>© 2026 nguyntkiet · Bảo lưu mọi quyền. Không sửa hay đăng lại trang khi chưa được chủ sở hữu đồng ý.</div>
+      </div>
+    </div>
+  </footer>
+
   <!-- Modal: Add Schedule / Exam Event -->
   <div class="modal-backdrop" id="modal-add-event" role="dialog" aria-modal="true" aria-labelledby="modal-add-event-title">
     <div class="modal-card">
@@ -1227,10 +1269,37 @@
     </div>
   </div>
 
+  <!-- Modal: Changelog -->
+  <div class="modal-backdrop" id="modal-changelog" role="dialog" aria-modal="true" aria-labelledby="modal-changelog-title">
+    <div class="modal-card">
+      <div class="section-header" style="margin-bottom: 0.65rem;">
+        <h2 class="section-title" id="modal-changelog-title">📋 Lịch sử cập nhật</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-changelog" aria-label="Đóng">✕</button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.86rem; color: var(--text-secondary); line-height: 1.55;">
+        <div style="padding: 0.65rem 0.8rem; border-radius: 10px; background: rgba(15, 23, 42, 0.45); border: 1px solid var(--border-subtle);">
+          <div style="font-weight: 800; color: var(--text-primary); margin-bottom: 0.2rem;">Phiên bản 1.0.251226</div>
+          <ul style="margin: 0; padding-left: 1.15rem;">
+            <li>Thêm khung thông tin cuối trang cố định theo định dạng phiên bản <code>1.0.ddmmyy</code>.</li>
+            <li>Thêm phân hệ <strong>9. Ôn tập và làm đề</strong> và ảnh nền mờ ĐHYD TP.HCM ban đêm.</li>
+            <li>Tối ưu hiệu năng GPU &amp; tuyết rơi 3 lớp chiều sâu mượt mà, tự tắt sau 31/12.</li>
+          </ul>
+        </div>
+        <div style="padding: 0.65rem 0.8rem; border-radius: 10px; background: rgba(15, 23, 42, 0.3); border: 1px solid var(--border-subtle);">
+          <div style="font-weight: 800; color: var(--text-primary); margin-bottom: 0.2rem;">Các cập nhật nền tảng trước đó</div>
+          <ul style="margin: 0; padding-left: 1.15rem;">
+            <li>Quản lý đa thiết bị &amp; đồng bộ hai chiều qua GitHub Gist + hỗ trợ PWA offline.</li>
+            <li>Liên kết hai chiều Google Calendar, phân hệ ĐRL &amp; SV5T, và lộ trình ôn thi BSNT.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./bsnt-data.js?v=40"></script>
-  <script src="./app.js?v=40"></script>
+  <script src="./bsnt-data.js?v=1.0.251226"></script>
+  <script src="./app.js?v=1.0.251226"></script>
 </body>
 </html>

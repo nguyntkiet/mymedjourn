@@ -6,7 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  const APP_VERSION = "v40";
+  const APP_VERSION = "1.0.251226";
   const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
@@ -1995,6 +1995,10 @@
   function renderDevices() {
     const verBadge = document.getElementById("overview-app-version");
     if (verBadge) verBadge.textContent = APP_VERSION;
+    const footerVer = document.getElementById("footer-app-version");
+    if (footerVer) footerVer.textContent = `Phiên bản ${APP_VERSION}`;
+    const footerBottomVer = document.getElementById("footer-bottom-version");
+    if (footerBottomVer) footerBottomVer.textContent = `MyMedJourn · phiên bản ${APP_VERSION}`;
     const hintEl = document.getElementById("overview-devices-hint");
     if (hintEl) {
       if (!syncCfg.token || !syncCfg.gistId) {
@@ -4369,6 +4373,25 @@
               : "Sẵn sàng mở rộng phần làm đề!"
           );
         }
+      });
+    }
+
+    const modalChangelog = document.getElementById("modal-changelog");
+    const btnOpenChangelog = document.getElementById("btn-open-changelog");
+    const btnCloseChangelog = document.getElementById("btn-close-changelog");
+    if (btnOpenChangelog && modalChangelog) {
+      btnOpenChangelog.addEventListener("click", () => {
+        modalChangelog.classList.add("open");
+      });
+    }
+    if (btnCloseChangelog && modalChangelog) {
+      btnCloseChangelog.addEventListener("click", () => {
+        modalChangelog.classList.remove("open");
+      });
+    }
+    if (modalChangelog) {
+      modalChangelog.addEventListener("click", (e) => {
+        if (e.target === modalChangelog) modalChangelog.classList.remove("open");
       });
     }
 
