@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=1.0.251226.3" />
+  <link rel="stylesheet" href="./styles.css?v=1.0.251226.4" />
 </head>
 <body>
   <div class="app-bg-photo" aria-hidden="true"></div>
@@ -893,12 +893,6 @@
     <section id="panel-sub-devices" class="tab-panel subpage-panel" role="region" aria-label="Quản lý thiết bị sử dụng">
       <div class="subpage-topbar">
         <button type="button" class="btn btn-sm subpage-back-btn" data-subpage-back="1">← Quay lại</button>
-        <div class="subpage-nav-pills" role="navigation" aria-label="Chuyển nhanh trang thông tin">
-          <button type="button" class="subpage-nav-pill active" data-footer-page="sub-devices">📱 Thiết bị sử dụng</button>
-          <button type="button" class="subpage-nav-pill" data-footer-page="sub-version">ℹ️ Phiên bản</button>
-          <button type="button" class="subpage-nav-pill" data-footer-page="sub-changelog">📋 Lịch sử cập nhật</button>
-          <button type="button" class="subpage-nav-pill" data-footer-page="sub-data">🗄️ Dữ liệu</button>
-        </div>
       </div>
 
       <div class="surface-card" id="overview-devices-card">
@@ -1056,7 +1050,7 @@
         <div>
           <h3 class="app-footer-heading">THÔNG TIN</h3>
           <div class="app-footer-list">
-            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-version">Phiên bản 1.0.251226</button>
+            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 1.0.251226</button>
             <button type="button" class="app-footer-link" id="btn-open-changelog" data-footer-page="sub-changelog">Lịch sử cập nhật</button>
           </div>
         </div>
@@ -1064,7 +1058,7 @@
         <div>
           <h3 class="app-footer-heading">DỮ LIỆU</h3>
           <div class="app-footer-list">
-            <button type="button" class="app-footer-link" id="btn-footer-data" data-footer-page="sub-data">Câu hỏi cập nhật gần nhất</button>
+            <span class="app-footer-static" id="btn-footer-data">Câu hỏi cập nhật gần nhất</span>
           </div>
         </div>
       </div>
@@ -1401,7 +1395,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./bsnt-data.js?v=1.0.251226.3"></script>
-  <script src="./app.js?v=1.0.251226.3"></script>
+  <script src="./bsnt-data.js?v=1.0.251226.4"></script>
+  <script src="./app.js?v=1.0.251226.4"></script>
 </body>
 </html>

@@ -118,7 +118,7 @@ body {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=1.0.251226.3") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=1.0.251226.4") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -2984,6 +2984,9 @@ body.xmas-active .xmas-santa-hat {
 .app-footer-link:hover {
   color: #f8fafc;
   transform: translate3d(3px, 0, 0);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
 }
 
 .app-footer-link:active {
@@ -2995,6 +2998,25 @@ body.xmas-active .xmas-santa-hat {
 }
 
 [data-theme="light"] .app-footer-link:hover {
+  color: var(--brand-primary);
+}
+
+.app-footer-static {
+  width: fit-content;
+  font-weight: 600;
+  color: inherit;
+  transition: color 0.12s ease;
+  cursor: default;
+}
+
+.app-footer-static:hover {
+  color: #f8fafc;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+[data-theme="light"] .app-footer-static:hover {
   color: var(--brand-primary);
 }
 
@@ -3011,9 +3033,26 @@ body.xmas-active .xmas-santa-hat {
   color: rgba(148, 163, 184, 0.76);
 }
 
+.app-footer-bottom > div {
+  width: fit-content;
+  transition: color 0.12s ease;
+  cursor: default;
+}
+
+.app-footer-bottom > div:hover {
+  color: #f8fafc;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
 [data-theme="light"] .app-footer-bottom {
   border-top-color: var(--border-subtle);
   color: var(--text-muted);
+}
+
+[data-theme="light"] .app-footer-bottom > div:hover {
+  color: var(--brand-primary);
 }
 
 @media (max-width: 900px) {
