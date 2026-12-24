@@ -6,7 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  const APP_VERSION = "v38";
+  const APP_VERSION = "v39";
   const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
@@ -3953,7 +3953,7 @@
     const isPrimaryCta = !item.completed && pct > 0;
 
     return `
-      <article class="exam-prep-card" data-theme="${escapeHtml(item.theme || "blue")}">
+      <article class="exam-prep-card" data-theme="${escapeHtml(item.theme || "blue")}" style="animation-delay: ${Math.min(0.28, (item._idx || 0) * 0.05).toFixed(2)}s;">
         <div class="exam-prep-card-top">
           <div class="exam-prep-card-head">
             <div class="exam-prep-icon">${getExamPrepIconSvg(item.icon)}</div>
@@ -3981,9 +3981,56 @@
 
         <button type="button" class="exam-prep-cta ${isPrimaryCta ? "primary" : ""}" data-ep-open="${escapeHtml(item.id)}">
           <span>${escapeHtml(item.cta || "Bắt đầu ôn")}</span>
-          <span>→</span>
+          <span class="exam-prep-cta-arrow">→</span>
         </button>
       </article>
+    `;
+  }
+
+  function getXmasSnowmenSvg() {
+    return `
+      <div class="xmas-snowman-duo" id="xmas-snowman-duo" title="Chạm vào hai chú người tuyết!">
+        <svg class="xmas-snowman-big" viewBox="0 0 80 92" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <ellipse cx="40" cy="86" rx="22" ry="4.5" fill="rgba(15,23,42,0.28)" />
+          <path d="M22 52L7 42M11 45L8 38M58 52L73 43M68 46L72 39" stroke="#78350f" stroke-width="3" stroke-linecap="round" />
+          <circle cx="40" cy="64" r="21" fill="#f8fafc" />
+          <path d="M25 72C29 82 51 82 55 72C52 78 46 82 40 82C34 82 28 78 25 72Z" fill="#cbd5e1" opacity="0.6" />
+          <circle cx="40" cy="58" r="2.1" fill="#1e293b" />
+          <circle cx="40" cy="66" r="2.1" fill="#1e293b" />
+          <circle cx="40" cy="74" r="2.1" fill="#1e293b" />
+          <path d="M25 46C31 50 49 50 55 46L56 51C49 55 31 55 24 51L25 46Z" fill="#ef4444" />
+          <path d="M47 50L53 64L46 65L42 52Z" fill="#dc2626" />
+          <circle cx="40" cy="34" r="14.5" fill="#f8fafc" />
+          <circle cx="31" cy="37" r="2.6" fill="#fda4af" opacity="0.65" />
+          <circle cx="49" cy="37" r="2.6" fill="#fda4af" opacity="0.65" />
+          <circle cx="35" cy="32" r="2" fill="#0f172a" />
+          <circle cx="45" cy="32" r="2" fill="#0f172a" />
+          <path d="M40 34L52 36.5L40 38.5Z" fill="#f97316" />
+          <path d="M35 41.5Q40 44.5 45 41.5" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round" fill="none" />
+          <path d="M30 47C29 56 34 61 40 61C46 61 51 56 50 47" stroke="#334155" stroke-width="2.1" fill="none" />
+          <circle cx="40" cy="61" r="3.4" fill="#94a3b8" stroke="#334155" stroke-width="1.3" />
+          <path d="M26 24C28 11 46 6 56 17C58 19 60 20 62 21L52 24H26Z" fill="#dc2626" />
+          <rect x="24" y="21" width="31" height="6.5" rx="3.2" fill="#f8fafc" />
+          <circle cx="62" cy="21" r="4.2" fill="#f8fafc" />
+        </svg>
+        <svg class="xmas-snowman-small" viewBox="0 0 54 66" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <ellipse cx="27" cy="61" rx="14" ry="3.2" fill="rgba(15,23,42,0.25)" />
+          <path d="M14 39L5 33M40 39L49 33" stroke="#78350f" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="27" cy="46" r="14" fill="#f8fafc" />
+          <circle cx="27" cy="43" r="1.7" fill="#1e293b" />
+          <circle cx="27" cy="49" r="1.7" fill="#1e293b" />
+          <path d="M16 33C21 36 33 36 38 33L39 36.5C33 39.5 21 39.5 15 36.5L16 33Z" fill="#38bdf8" />
+          <circle cx="27" cy="24" r="10.5" fill="#f8fafc" />
+          <circle cx="23" cy="22.5" r="1.6" fill="#0f172a" />
+          <circle cx="31" cy="22.5" r="1.6" fill="#0f172a" />
+          <circle cx="20.5" cy="26.5" r="2" fill="#fda4af" opacity="0.65" />
+          <circle cx="33.5" cy="26.5" r="2" fill="#fda4af" opacity="0.65" />
+          <path d="M27 24.5L36 26.2L27 27.5Z" fill="#f97316" />
+          <path d="M17 16C19 7 35 6 38 16H17Z" fill="#dc2626" />
+          <rect x="16" y="14" width="22" height="4.8" rx="2.4" fill="#f8fafc" />
+          <circle cx="27" cy="6" r="3.4" fill="#f8fafc" />
+        </svg>
+      </div>
     `;
   }
 
@@ -3992,8 +4039,8 @@
     if (!root) return;
 
     const subjects = EXAM_PREP_CATALOG[examPrepYear] || [];
-    const activeSubjects = subjects.filter((s) => !s.completed);
-    const completedSubjects = subjects.filter((s) => s.completed);
+    const activeSubjects = subjects.filter((s) => !s.completed).map((s, i) => ({ ...s, _idx: i }));
+    const completedSubjects = subjects.filter((s) => s.completed).map((s, i) => ({ ...s, _idx: i }));
 
     const yearPillsHtml = EXAM_PREP_YEARS.map((y) => {
       const count = (EXAM_PREP_CATALOG[y] || []).length;
@@ -4006,21 +4053,25 @@
       `;
     }).join("");
 
+    const summaryText = subjects.length
+      ? `${activeSubjects.length} môn đang ôn · ${completedSubjects.length} đã thi`
+      : "Chưa có môn học";
+
     const activeGridHtml = activeSubjects.length
       ? `<div class="exam-prep-grid">${activeSubjects.map(renderExamPrepCard).join("")}</div>`
-      : `<div class="empty-state" style="padding: 2.2rem 1rem;">
-           <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 0.3rem;">Chưa có môn ôn tập cho ${escapeHtml(examPrepYear)}</div>
-           <div style="font-size: 0.85rem; color: var(--text-muted);">Bạn có thể chọn <strong>Y3</strong> hoặc gửi thêm danh sách môn / bộ đề cho ${escapeHtml(examPrepYear)}.</div>
+      : `<div class="empty-state" style="padding: 2.6rem 1rem;">
+           <div style="font-weight: 800; color: #f8fafc; font-size: 1.02rem; margin-bottom: 0.35rem;">Chưa có môn ôn tập cho ${escapeHtml(examPrepYear)}</div>
+           <div style="font-size: 0.87rem; color: var(--text-muted);">Bạn có thể chọn <strong>Y3</strong> hoặc gửi thêm danh sách môn / bộ đề cho ${escapeHtml(examPrepYear)}.</div>
          </div>`;
 
     const completedSectionHtml = completedSubjects.length
       ? `
         <div class="exam-prep-divider-row">
           <button type="button" class="exam-prep-toggle-done" id="btn-ep-toggle-done">
-            <span>${examPrepShowCompleted ? "⌄" : "›"}</span>
+            <span class="exam-prep-chevron ${examPrepShowCompleted ? "open" : ""}">›</span>
             <span>Đã thi xong</span>
           </button>
-          <span style="font-size: 0.82rem; color: var(--text-muted);">${completedSubjects.length} môn</span>
+          <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 700;">${completedSubjects.length} môn</span>
         </div>
         ${examPrepShowCompleted ? `<div class="exam-prep-grid">${completedSubjects.map(renderExamPrepCard).join("")}</div>` : ""}
       `
@@ -4029,23 +4080,29 @@
     root.innerHTML = `
       <div class="exam-prep-hero">
         <div>
+          <span class="exam-prep-hero-kicker">🩺 Kho ôn tập &amp; luyện đề Y khoa</span>
           <h1 class="exam-prep-hero-title">Bạn đang học năm mấy?</h1>
           <p class="exam-prep-hero-sub">Chọn năm học, sau đó chọn môn để vào ôn.</p>
         </div>
-        <button type="button" class="exam-prep-board-btn" id="btn-ep-leaderboard">
-          <span>🏆</span>
-          <span>Bảng xếp hạng</span>
-        </button>
       </div>
 
-      <div class="exam-prep-shell">
-        <div class="exam-prep-year-bar" role="tablist" aria-label="Chọn năm học">
-          ${yearPillsHtml}
+      <div class="exam-prep-shell xmas-snow-host">
+        <canvas class="xmas-surface-snow" data-snow-surface="ep-shell" aria-hidden="true"></canvas>
+        ${getXmasSnowmenSvg()}
+        <div class="exam-prep-topbar">
+          <div class="exam-prep-year-bar" role="tablist" aria-label="Chọn năm học">
+            ${yearPillsHtml}
+          </div>
+          <div class="exam-prep-summary-chip">${summaryText}</div>
         </div>
         ${activeGridHtml}
         ${completedSectionHtml}
       </div>
     `;
+
+    if (typeof window.__mmjRefreshSnowSurfaces === "function") {
+      window.__mmjRefreshSnowSurfaces();
+    }
   }
 
   /* ==========================================================================
@@ -4344,6 +4401,14 @@
     const examPrepRoot = document.getElementById("exam-prep-root");
     if (examPrepRoot) {
       examPrepRoot.addEventListener("click", (e) => {
+        const snowmen = e.target.closest("#xmas-snowman-duo");
+        if (snowmen) {
+          snowmen.classList.remove("hop");
+          void snowmen.offsetWidth;
+          snowmen.classList.add("hop");
+          setTimeout(() => snowmen.classList.remove("hop"), 700);
+          return;
+        }
         const yearBtn = e.target.closest("button[data-ep-year]");
         if (yearBtn) {
           examPrepYear = yearBtn.getAttribute("data-ep-year") || "Y3";
@@ -4355,10 +4420,6 @@
           renderExamPrep();
           return;
         }
-        if (e.target.closest("#btn-ep-leaderboard")) {
-          showToast("Bảng xếp hạng ôn tập đang được chuẩn bị — bạn có thể nói thêm yêu cầu chi tiết!");
-          return;
-        }
         const openBtn = e.target.closest("button[data-ep-open]");
         if (openBtn) {
           const id = openBtn.getAttribute("data-ep-open");
@@ -4368,6 +4429,30 @@
               ? `Đã chọn môn "${subject.title}" (${examPrepYear}) — sẵn sàng mở rộng phần làm đề khi bạn hướng dẫn tiếp!`
               : "Sẵn sàng mở rộng phần làm đề!"
           );
+        }
+      });
+
+      // Mouse-tracking spotlight glow & subtle 3D tilt on subject cards
+      examPrepRoot.addEventListener("pointermove", (e) => {
+        const card = e.target.closest(".exam-prep-card");
+        if (!card) return;
+        const rect = card.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        card.style.setProperty("--mx", `${x.toFixed(1)}px`);
+        card.style.setProperty("--my", `${y.toFixed(1)}px`);
+        if (e.pointerType === "mouse") {
+          const rx = ((y / rect.height) - 0.5) * -5.5;
+          const ry = ((x / rect.width) - 0.5) * 6.5;
+          card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-4px)`;
+        }
+      });
+
+      examPrepRoot.addEventListener("pointerout", (e) => {
+        const card = e.target.closest(".exam-prep-card");
+        if (!card) return;
+        if (!e.relatedTarget || !card.contains(e.relatedTarget)) {
+          card.style.transform = "";
         }
       });
     }
@@ -5534,6 +5619,7 @@
     }
 
     let rafId = null;
+    let surfaces = [];
 
     function disableXmas() {
       document.body.classList.remove("xmas-active", "xmas-snow-on");
@@ -5541,6 +5627,9 @@
       if (snowBtn) snowBtn.style.display = "none";
       if (canvas) canvas.style.display = "none";
       hats.forEach((el) => {
+        el.style.display = "none";
+      });
+      document.querySelectorAll(".xmas-surface-snow, .xmas-snowman-duo").forEach((el) => {
         el.style.display = "none";
       });
       if (rafId) {
@@ -5561,20 +5650,238 @@
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let snowOn = localStorage.getItem("mymedjourn_xmas_snow") !== "off" && !reducedMotion;
     let flakes = [];
+    let windTime = 0;
+
+    function createFlake(randomY) {
+      const layer = Math.random();
+      const isCrystal = layer > 0.87;
+      const isNear = layer > 0.65;
+      const r = isCrystal
+        ? 4.2 + Math.random() * 2.8
+        : isNear
+          ? 2.2 + Math.random() * 2.6
+          : 0.9 + Math.random() * 1.5;
+      return {
+        x: Math.random() * canvas.width,
+        y: randomY ? Math.random() * canvas.height : -10 - Math.random() * 24,
+        r,
+        vy: isNear ? 0.9 + Math.random() * 1.05 : 0.38 + Math.random() * 0.58,
+        drift: (Math.random() - 0.5) * (isNear ? 0.6 : 0.3),
+        phase: Math.random() * Math.PI * 2,
+        wobble: 0.25 + Math.random() * 0.55,
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.025,
+        alpha: isCrystal ? 0.62 + Math.random() * 0.28 : isNear ? 0.42 + Math.random() * 0.38 : 0.18 + Math.random() * 0.28,
+        isCrystal,
+        isNear
+      };
+    }
 
     function resizeCanvas() {
       if (!canvas) return;
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
-      const count = window.innerWidth < 768 ? 24 : 42;
-      flakes = Array.from({ length: count }, () => ({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        r: 1.2 + Math.random() * 2.4,
-        vy: 0.45 + Math.random() * 0.85,
-        vx: (Math.random() - 0.5) * 0.45,
-        alpha: 0.22 + Math.random() * 0.45
-      }));
+      const count = window.innerWidth < 768 ? 48 : 88;
+      flakes = Array.from({ length: count }, () => createFlake(true));
+      refreshSnowSurfaces();
+    }
+
+    function drawCrystal(ctx, x, y, r, rot, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.strokeStyle = `rgba(241, 247, 255, ${alpha})`;
+      ctx.lineWidth = 1.05;
+      ctx.lineCap = "round";
+      for (let k = 0; k < 6; k++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -r);
+        ctx.moveTo(0, -r * 0.55);
+        ctx.lineTo(-r * 0.26, -r * 0.78);
+        ctx.moveTo(0, -r * 0.55);
+        ctx.lineTo(r * 0.26, -r * 0.78);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function buildSurface(el) {
+      const rect = el.getBoundingClientRect();
+      const width = Math.max(120, Math.round(rect.width));
+      const height = Math.max(24, Math.round(el.offsetHeight || 42));
+      const binSize = 6;
+      const bins = Math.max(16, Math.ceil(width / binSize) + 1);
+      const isNav = el.classList.contains("xmas-surface-snow-nav");
+      const maxH = isNav ? 14 : 26;
+      const baseH = isNav ? 5 : 9;
+      const heights = new Float32Array(bins);
+      const phase = Math.random() * Math.PI * 2;
+      for (let i = 0; i < bins; i++) {
+        const t = i / (bins - 1);
+        const edgeFade = Math.sin(t * Math.PI);
+        const wave = Math.sin(t * Math.PI * 5 + phase) * (isNav ? 1.4 : 2.6) + Math.cos(t * Math.PI * 9) * 1.1;
+        heights[i] = Math.max(1.2, (baseH + wave) * (0.45 + 0.55 * Math.pow(edgeFade, 0.35)));
+      }
+
+      el.width = width;
+      el.height = height;
+
+      const surface = {
+        el,
+        ctx: el.getContext("2d"),
+        width,
+        height,
+        binSize,
+        bins,
+        heights,
+        maxH,
+        isNav,
+        bursts: [],
+        lastBrushAt: 0
+      };
+
+      if (!el.dataset.snowBound) {
+        el.dataset.snowBound = "1";
+        const brushAt = (clientX) => {
+          const r = el.getBoundingClientRect();
+          const lx = clientX - r.left;
+          const centerBin = Math.round(lx / surface.binSize);
+          const radiusBins = surface.isNav ? 5 : 7;
+          let removedTotal = 0;
+          for (let i = Math.max(0, centerBin - radiusBins); i <= Math.min(surface.bins - 1, centerBin + radiusBins); i++) {
+            const dist = Math.abs(i - centerBin) / radiusBins;
+            const falloff = Math.cos(dist * Math.PI * 0.5);
+            const removeAmt = (surface.isNav ? 2.4 : 3.8) * falloff;
+            const prev = surface.heights[i];
+            surface.heights[i] = Math.max(0.4, prev - removeAmt);
+            removedTotal += prev - surface.heights[i];
+          }
+          if (removedTotal > 0.6 && surface.bursts.length < 48) {
+            const sparks = Math.min(7, Math.ceil(removedTotal * 0.8));
+            for (let s = 0; s < sparks; s++) {
+              surface.bursts.push({
+                x: lx + (Math.random() - 0.5) * 18,
+                y: surface.height - 6 - Math.random() * 8,
+                vx: (Math.random() - 0.5) * 2.8,
+                vy: -1.4 - Math.random() * 2.4,
+                r: 1.4 + Math.random() * 2.2,
+                life: 1
+              });
+            }
+          }
+        };
+
+        el.addEventListener("pointermove", (e) => {
+          brushAt(e.clientX);
+        });
+        el.addEventListener("pointerdown", (e) => {
+          brushAt(e.clientX);
+        });
+      }
+
+      return surface;
+    }
+
+    function refreshSnowSurfaces() {
+      const els = Array.from(document.querySelectorAll(".xmas-surface-snow"));
+      const existingByEl = new Map(surfaces.map((s) => [s.el, s]));
+      surfaces = els.map((el) => {
+        const old = existingByEl.get(el);
+        const rect = el.getBoundingClientRect();
+        const w = Math.round(rect.width);
+        if (old && w > 0 && Math.abs(old.width - w) < 6) {
+          return old;
+        }
+        return buildSurface(el);
+      });
+    }
+
+    window.__mmjRefreshSnowSurfaces = refreshSnowSurfaces;
+
+    function updateAndDrawSurfaces() {
+      for (let s = 0; s < surfaces.length; s++) {
+        const sf = surfaces[s];
+        const ctx = sf.ctx;
+        if (!ctx || !sf.el.isConnected) continue;
+        const rect = sf.el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+
+        // Gradually accumulate snow along flat surface
+        if (Math.random() < (sf.isNav ? 0.25 : 0.45)) {
+          const dropBin = Math.floor(Math.random() * sf.bins);
+          const amt = sf.isNav ? 0.08 : 0.14;
+          for (let k = -2; k <= 2; k++) {
+            const idx = dropBin + k;
+            if (idx >= 0 && idx < sf.bins) {
+              const weight = 1 - Math.abs(k) * 0.28;
+              sf.heights[idx] = Math.min(sf.maxH, sf.heights[idx] + amt * weight);
+            }
+          }
+        }
+
+        // Gentle relaxation pass so snow drifts softly
+        for (let i = 1; i < sf.bins - 1; i++) {
+          const avg = (sf.heights[i - 1] + sf.heights[i] + sf.heights[i + 1]) / 3;
+          sf.heights[i] += (avg - sf.heights[i]) * 0.04;
+        }
+
+        ctx.clearRect(0, 0, sf.width, sf.height);
+
+        const grad = ctx.createLinearGradient(0, sf.height - sf.maxH, 0, sf.height);
+        grad.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+        grad.addColorStop(0.55, "rgba(232, 241, 255, 0.92)");
+        grad.addColorStop(1, "rgba(186, 210, 245, 0.85)");
+
+        ctx.beginPath();
+        ctx.moveTo(0, sf.height);
+        for (let i = 0; i < sf.bins; i++) {
+          const x = Math.min(sf.width, i * sf.binSize);
+          const y = sf.height - sf.heights[i];
+          if (i === 0) {
+            ctx.lineTo(x, y);
+          } else {
+            const px = (i - 1) * sf.binSize;
+            const py = sf.height - sf.heights[i - 1];
+            ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
+          }
+        }
+        ctx.lineTo(sf.width, sf.height - sf.heights[sf.bins - 1]);
+        ctx.lineTo(sf.width, sf.height);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Crisp icy rim highlight
+        ctx.beginPath();
+        for (let i = 0; i < sf.bins; i++) {
+          const x = Math.min(sf.width, i * sf.binSize);
+          const y = sf.height - sf.heights[i];
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // Flying snow dust burst when brushing
+        for (let b = sf.bursts.length - 1; b >= 0; b--) {
+          const p = sf.bursts[b];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.14;
+          p.life -= 0.036;
+          if (p.life <= 0) {
+            sf.bursts.splice(b, 1);
+            continue;
+          }
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(248, 250, 252, ${p.life * 0.9})`;
+          ctx.fill();
+        }
+      }
     }
 
     function drawSnow() {
@@ -5589,23 +5896,42 @@
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      windTime += 0.008;
+      const windGust = Math.sin(windTime) * 0.45 + Math.cos(windTime * 2.3) * 0.2;
 
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
         f.y += f.vy;
-        f.x += f.vx + Math.sin(f.y * 0.015) * 0.25;
-        if (f.y > canvas.height + 6) {
-          f.y = -6;
-          f.x = Math.random() * canvas.width;
-        }
-        if (f.x > canvas.width + 6) f.x = -6;
-        if (f.x < -6) f.x = canvas.width + 6;
+        f.x += f.drift + windGust * (f.isNear ? 1.1 : 0.45) + Math.sin(f.y * 0.018 + f.phase) * f.wobble;
+        f.rot += f.rotSpeed;
 
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(226, 240, 255, ${f.alpha})`;
-        ctx.fill();
+        if (f.y > canvas.height + 14) {
+          flakes[i] = createFlake(false);
+          continue;
+        }
+        if (f.x > canvas.width + 14) f.x = -10;
+        if (f.x < -14) f.x = canvas.width + 10;
+
+        if (f.isCrystal) {
+          drawCrystal(ctx, f.x, f.y, f.r, f.rot, f.alpha);
+        } else if (f.isNear) {
+          const rg = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 1.45);
+          rg.addColorStop(0, `rgba(255, 255, 255, ${f.alpha})`);
+          rg.addColorStop(0.55, `rgba(226, 240, 255, ${f.alpha * 0.55})`);
+          rg.addColorStop(1, "rgba(226, 240, 255, 0)");
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r * 1.45, 0, Math.PI * 2);
+          ctx.fillStyle = rg;
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(232, 243, 255, ${f.alpha})`;
+          ctx.fill();
+        }
       }
+
+      updateAndDrawSurfaces();
       rafId = requestAnimationFrame(drawSnow);
     }
 
@@ -5621,6 +5947,7 @@
       }
       if (snowOn) {
         if (!flakes.length) resizeCanvas();
+        else refreshSnowSurfaces();
         if (!rafId) rafId = requestAnimationFrame(drawSnow);
       } else if (rafId) {
         cancelAnimationFrame(rafId);

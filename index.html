@@ -22,9 +22,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=38" />
+  <link rel="stylesheet" href="./styles.css?v=39" />
 </head>
 <body>
+  <div class="app-bg-photo" aria-hidden="true"></div>
+  <div class="app-bg-scrim" aria-hidden="true"></div>
   <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
 
   <!-- Sticky Header -->
@@ -66,8 +68,9 @@
       </div>
     </div>
 
-    <!-- 8 Main Navigation Tabs -->
-    <div class="nav-bar-wrap">
+    <!-- Main Navigation Tabs -->
+    <div class="nav-bar-wrap xmas-snow-host">
+      <canvas class="xmas-surface-snow xmas-surface-snow-nav" data-snow-surface="nav" aria-hidden="true"></canvas>
       <nav class="tab-nav" role="tablist" aria-label="Điều hướng phân hệ MyMedJourn">
         <button type="button" role="tab" aria-selected="true" class="tab-btn active" id="tab-btn-overview" data-tab="overview">
           <span>1. Tổng quan</span>
@@ -209,7 +212,7 @@
             <p class="section-desc">Theo dõi phiên bản và trạng thái đồng bộ giữa Laptop, iPad, iPhone qua GitHub Gist.</p>
           </div>
           <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-            <span class="pill pill-brand mono" id="overview-app-version">v38</span>
+            <span class="pill pill-brand mono" id="overview-app-version">v39</span>
             <button type="button" class="btn btn-sm" id="btn-sync-device-now">↻ Đồng bộ thiết bị</button>
           </div>
         </div>
@@ -1228,7 +1231,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js"></script>
-  <script src="./bsnt-data.js?v=38"></script>
-  <script src="./app.js?v=38"></script>
+  <script src="./bsnt-data.js?v=39"></script>
+  <script src="./app.js?v=39"></script>
 </body>
 </html>
