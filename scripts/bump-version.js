@@ -1,0 +1,97 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+function getVietnamDate() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return {
+    stamp: `${values.day}${values.month}${values.year.slice(-2)}`,
+    label: `${values.day}/${values.month}/${values.year}`,
+  };
+}
+
+function getDate(versionDate) {
+  if (!versionDate) return getVietnamDate();
+  if (!/^\d{6}$/.test(versionDate)) {
+    throw new Error("VERSION_DATE must use ddmmyy format.");
+  }
+  return {
+    stamp: versionDate,
+    label: `${versionDate.slice(0, 2)}/${versionDate.slice(2, 4)}/20${versionDate.slice(4)}`,
+  };
+}
+
+function bumpVersion(previousVersion, dateStamp) {
+  const match = /^(\d+)\.(\d+)\.\d{6}$/.exec(previousVersion);
+  if (!match) throw new Error(`Unsupported app version: ${previousVersion}`);
+  return `${match[1]}.${Number(match[2]) + 1}.${dateStamp}`;
+}
+
+function bumpAppVersion(rootDir) {
+  const paths = {
+    app: path.join(rootDir, "app.js"),
+    html: path.join(rootDir, "index.html"),
+    css: path.join(rootDir, "styles.css"),
+    serviceWorker: path.join(rootDir, "sw.js"),
+  };
+  const files = Object.fromEntries(
+    Object.entries(paths).map(([key, filePath]) => [key, fs.readFileSync(filePath, "utf8")])
+  );
+
+  const currentVersion = /const VERSION_HISTORY = \[\s*\{\s*version:\s*"(\d+\.\d+\.\d{6})"/.exec(
+    files.app
+  )?.[1];
+  if (!currentVersion) throw new Error("Could not find the latest VERSION_HISTORY entry.");
+
+  const { stamp, label } = getDate(process.env.VERSION_DATE);
+  const nextVersion = bumpVersion(currentVersion, stamp);
+  const releaseNote =
+    (process.env.RELEASE_NOTE || "Cập nhật trên nhánh pull request")
+      .split(/\r?\n/, 1)[0]
+      .trim()
+      .slice(0, 160) || "Cập nhật trên nhánh pull request";
+  const releaseEntry = [
+    "    {",
+    `      version: ${JSON.stringify(nextVersion)},`,
+    `      date: ${JSON.stringify(label)},`,
+    '      title: "Cập nhật tự động",',
+    "      items: [",
+    `        { type: "improve", title: "Thay đổi mới trên GitHub", detail: ${JSON.stringify(
+      `Phiên bản tự động tăng sau cập nhật pull request: ${releaseNote}`
+    )} },`,
+    "      ],",
+    "    },",
+    "",
+  ].join("\n");
+  const historyAnchor = "  const VERSION_HISTORY = [\n";
+  if (!files.app.includes(historyAnchor)) {
+    throw new Error("Could not find the VERSION_HISTORY insertion point.");
+  }
+  files.app = files.app.replace(historyAnchor, `${historyAnchor}${releaseEntry}`);
+
+  for (const key of ["html", "css", "serviceWorker"]) {
+    if (!files[key].includes(currentVersion)) {
+      throw new Error(`Could not find version ${currentVersion} in ${paths[key]}.`);
+    }
+    files[key] = files[key].replaceAll(currentVersion, nextVersion);
+  }
+
+  for (const [key, filePath] of Object.entries(paths)) {
+    fs.writeFileSync(filePath, files[key]);
+  }
+  return { currentVersion, nextVersion };
+}
+
+if (require.main === module) {
+  const result = bumpAppVersion(process.argv[2] || process.cwd());
+  console.log(`Updated app version ${result.currentVersion} -> ${result.nextVersion}`);
+}
+
+module.exports = { bumpAppVersion, bumpVersion };
