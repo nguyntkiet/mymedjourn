@@ -1,11 +1,11 @@
-const CACHE_NAME = "mymedjourn-pwa-v37";
+const CACHE_NAME = "mymedjourn-pwa-v38";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=33",
+  "./styles.css?v=38",
   "./data.js",
-  "./bsnt-data.js?v=33",
-  "./app.js?v=33",
+  "./bsnt-data.js?v=38",
+  "./app.js?v=38",
   "./icon.svg",
   "./apple-touch-icon.png",
   "./icon-512.png",
@@ -30,7 +30,7 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: "no-store" })
       .then((res) => {
         if (res && res.status === 200) {
           const copy = res.clone();

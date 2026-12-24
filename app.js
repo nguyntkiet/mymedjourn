@@ -6,7 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "mymedjourn_state_v2";
-  const APP_VERSION = "v37";
+  const APP_VERSION = "v38";
   const DEVICE_ID_KEY = "mymedjourn_device_id_v1";
   const SYNC_CFG_KEY = "mymedjourn_gist_sync_cfg_v1";
   const GCAL_CFG_KEY = "mymedjourn_gcal_cfg_v1";
