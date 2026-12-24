@@ -1995,6 +1995,8 @@
   function renderDevices() {
     const verBadge = document.getElementById("overview-app-version");
     if (verBadge) verBadge.textContent = APP_VERSION;
+    const subVerBadge = document.getElementById("subpage-version-badge");
+    if (subVerBadge) subVerBadge.textContent = APP_VERSION;
     const footerVer = document.getElementById("footer-app-version");
     if (footerVer) footerVer.textContent = `Phiên bản ${APP_VERSION}`;
     const footerBottomVer = document.getElementById("footer-bottom-version");
@@ -4060,6 +4062,65 @@
      Render All & Tab Switching
      ========================================================================== */
 
+  let lastMainTab = "overview";
+  const FOOTER_SUBPAGES = ["sub-devices", "sub-version", "sub-changelog", "sub-data"];
+
+  function renderFooterSubpageMeta() {
+    const verEl = document.getElementById("subpage-version-badge");
+    if (verEl) verEl.textContent = APP_VERSION;
+
+    const verSyncEl = document.getElementById("subpage-version-sync");
+    if (verSyncEl) {
+      verSyncEl.textContent =
+        syncCfg.token && syncCfg.gistId
+          ? `Đã kết nối GitHub Gist (${syncCfg.lastSyncedAt ? `Đồng bộ lúc ${formatTimeShort(syncCfg.lastSyncedAt)}` : "Sẵn sàng"})`
+          : "Lưu cục bộ (Chưa kết nối GitHub Gist)";
+    }
+
+    const verGcalEl = document.getElementById("subpage-version-gcal");
+    if (verGcalEl) {
+      verGcalEl.textContent = gcalCfg.url ? "Đã liên kết Google Calendar 2 chiều" : "Chưa liên kết Google Calendar";
+    }
+
+    const verOnlineEl = document.getElementById("subpage-version-network");
+    if (verOnlineEl) {
+      verOnlineEl.textContent = navigator.onLine ? "Trực tuyến (Online)" : "Ngoại tuyến (PWA Offline)";
+    }
+
+    const dataStatsEl = document.getElementById("subpage-data-stats");
+    if (dataStatsEl) {
+      const coursesCount = Array.isArray(state.courses) ? state.courses.length : 0;
+      const todosCount = Array.isArray(state.todos) ? state.todos.length : 0;
+      const eventsCount = Array.isArray(state.events) ? state.events.length : 0;
+      const drlCount = Array.isArray(state.drlActivities) ? state.drlActivities.length : 0;
+      const sv5tCount = Array.isArray(state.sv5tActivities) ? state.sv5tActivities.length : 0;
+      const bsntStudiedCount =
+        state.bsntProgress && typeof state.bsntProgress === "object"
+          ? Object.values(state.bsntProgress).filter((p) => p && (Number(p.reviews) > 0 || p.done)).length
+          : 0;
+
+      const items = [
+        { label: "Học phần chương trình", val: `${coursesCount} môn` },
+        { label: "Đầu việc Todolist", val: `${todosCount} việc` },
+        { label: "Lịch học · Thi · Event", val: `${eventsCount} mốc` },
+        { label: "Hoạt động ĐRL & SV5T", val: `${drlCount + sv5tCount} mục` },
+        { label: "Bài BSNT đã ôn", val: `${bsntStudiedCount} bài` },
+        { label: "Bộ câu hỏi & đề (Tab 9)", val: "0 câu · 0 đề" }
+      ];
+
+      dataStatsEl.innerHTML = items
+        .map(
+          (it) => `
+          <div class="subpage-stat-box">
+            <div class="subpage-stat-label">${escapeHtml(it.label)}</div>
+            <div class="subpage-stat-val mono">${escapeHtml(it.val)}</div>
+          </div>
+        `
+        )
+        .join("");
+    }
+  }
+
   function renderAll() {
     const metrics = computeMetrics();
     renderOverview(metrics);
@@ -4071,14 +4132,21 @@
     renderCurriculum();
     renderBsnt();
     renderExamPrep();
+    renderFooterSubpageMeta();
   }
 
-  function switchTab(tabId) {
+  function switchTab(tabId, opts) {
+    const options = opts || {};
+    if (FOOTER_SUBPAGES.includes(tabId)) {
+      openFooterPage(tabId, options);
+      return;
+    }
     if (tabId === "bsnt" && state.activeTab === "bsnt" && state.bsntActiveTopicId) {
       state.bsntActiveTopicId = null;
       renderBsnt();
     }
     state.activeTab = tabId;
+    lastMainTab = tabId;
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       const isMatch = btn.getAttribute("data-tab") === tabId;
       btn.classList.toggle("active", isMatch);
@@ -4089,6 +4157,54 @@
     });
     if (tabId === "exam-prep") {
       renderExamPrep();
+    }
+    if (options.scrollTop) {
+      window.scrollTo(0, 0);
+    }
+    if (options.pushHistory !== false && location.hash && location.hash.startsWith("#page/")) {
+      try {
+        history.pushState({ tab: tabId }, "", location.pathname + location.search);
+      } catch (_e) {}
+    }
+  }
+
+  function openFooterPage(subId, opts) {
+    const options = opts || {};
+    if (!FOOTER_SUBPAGES.includes(subId)) return;
+    if (!FOOTER_SUBPAGES.includes(state.activeTab)) {
+      lastMainTab = state.activeTab || "overview";
+    }
+    state.activeTab = subId;
+
+    // Deselect main top tabs so user clearly sees they are on a separate page
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.classList.remove("active");
+      btn.setAttribute("aria-selected", "false");
+    });
+
+    // Activate matching subpage panel and highlight sibling nav pills
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === `panel-${subId}`);
+    });
+    document.querySelectorAll(".subpage-nav-pill").forEach((pill) => {
+      pill.classList.toggle("active", pill.getAttribute("data-footer-page") === subId);
+    });
+
+    if (subId === "sub-devices") {
+      renderDevices();
+    } else {
+      renderFooterSubpageMeta();
+    }
+
+    // Instant 0ms scroll to top so new page displays immediately with no scroll lag
+    window.scrollTo(0, 0);
+
+    const slug = subId.replace(/^sub-/, "");
+    const targetHash = `#page/${slug}`;
+    if (options.pushHistory !== false && location.hash !== targetHash) {
+      try {
+        history.pushState({ subId, fromTab: lastMainTab }, "", targetHash);
+      } catch (_e) {}
     }
   }
 
@@ -4376,24 +4492,45 @@
       });
     }
 
-    const modalChangelog = document.getElementById("modal-changelog");
-    const btnOpenChangelog = document.getElementById("btn-open-changelog");
-    const btnCloseChangelog = document.getElementById("btn-close-changelog");
-    if (btnOpenChangelog && modalChangelog) {
-      btnOpenChangelog.addEventListener("click", () => {
-        modalChangelog.classList.add("open");
-      });
-    }
-    if (btnCloseChangelog && modalChangelog) {
-      btnCloseChangelog.addEventListener("click", () => {
-        modalChangelog.classList.remove("open");
-      });
-    }
-    if (modalChangelog) {
-      modalChangelog.addEventListener("click", (e) => {
-        if (e.target === modalChangelog) modalChangelog.classList.remove("open");
-      });
-    }
+    // Delegated instant navigation for footer separate pages & back buttons
+    document.addEventListener("click", (e) => {
+      const pageBtn = e.target.closest("[data-footer-page]");
+      if (pageBtn) {
+        e.preventDefault();
+        openFooterPage(pageBtn.getAttribute("data-footer-page"));
+        return;
+      }
+      const backBtn = e.target.closest("[data-subpage-back]");
+      if (backBtn) {
+        e.preventDefault();
+        switchTab(lastMainTab || "overview", { scrollTop: true });
+        return;
+      }
+      const brandLink = e.target.closest("#brand-home-link, #footer-brand-home");
+      if (brandLink) {
+        e.preventDefault();
+        if (FOOTER_SUBPAGES.includes(state.activeTab)) {
+          switchTab("overview", { scrollTop: true });
+        } else {
+          window.scrollTo(0, 0);
+        }
+      }
+    });
+
+    window.addEventListener("popstate", () => {
+      const hash = location.hash || "";
+      if (hash.startsWith("#page/")) {
+        const slug = hash.slice(6);
+        const target = `sub-${slug}`;
+        if (FOOTER_SUBPAGES.includes(target)) {
+          openFooterPage(target, { pushHistory: false });
+          return;
+        }
+      }
+      if (FOOTER_SUBPAGES.includes(state.activeTab)) {
+        switchTab(lastMainTab || "overview", { pushHistory: false, scrollTop: true });
+      }
+    });
 
     // HK2 Preset buttons
     document.getElementById("btn-hk2-preset-floor").addEventListener("click", () => {
@@ -5772,6 +5909,12 @@
     applyTheme();
     bindEvents();
     renderAll();
+    if (location.hash && location.hash.startsWith("#page/")) {
+      const initSub = `sub-${location.hash.slice(6)}`;
+      if (FOOTER_SUBPAGES.includes(initSub)) {
+        openFooterPage(initSub, { pushHistory: false });
+      }
+    }
     registerPWA();
     initChristmasSeason();
 
