@@ -12,6 +12,16 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.5.251226",
+      date: "25/12/2026",
+      title: "Giao diện Glassmorphism & chuyển động 60fps",
+      items: [
+        { type: "improve", title: "Chiều sâu Glassmorphism", detail: "Thẻ nội dung, thanh điều hướng, modal và footer dùng nền bán trong suốt, viền 1px mảnh và độ mờ vừa phải (8–12px), tránh lồng lớp gây nặng GPU." },
+        { type: "improve", title: "Chuyển cảnh & phản hồi chạm 60fps", detail: "Chỉ animate transform/opacity với đường cong spring cubic-bezier(0.22, 1, 0.36, 1), thêm hiệu ứng xuất hiện tuần tự cho thẻ KPI/Tab 9/lịch sử và hỗ trợ prefers-reduced-motion." },
+        { type: "fix", title: "Giải phóng bộ nhớ GPU", detail: "Chỉ bật will-change: transform, opacity trong lúc chuyển tab và tự gỡ ngay khi kết thúc, bỏ các transition box-shadow." },
+      ],
+    },
+    {
       version: "1.4.251226",
       date: "25/12/2026",
       title: "Sửa logic ngày tháng phiên bản",
@@ -4262,6 +4272,23 @@
     renderFooterSubpageMeta();
   }
 
+  function activateTabPanel(targetPanelId) {
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      const isTarget = panel.id === targetPanelId;
+      panel.classList.toggle("active", isTarget);
+      if (isTarget) {
+        panel.style.willChange = "transform, opacity";
+        const clearWillChange = () => {
+          panel.style.willChange = "";
+        };
+        panel.addEventListener("animationend", clearWillChange, { once: true });
+        setTimeout(clearWillChange, 380);
+      } else if (panel.style.willChange) {
+        panel.style.willChange = "";
+      }
+    });
+  }
+
   function switchTab(tabId, opts) {
     const options = opts || {};
     if (FOOTER_SUBPAGES.includes(tabId)) {
@@ -4279,9 +4306,7 @@
       btn.classList.toggle("active", isMatch);
       btn.setAttribute("aria-selected", isMatch ? "true" : "false");
     });
-    document.querySelectorAll(".tab-panel").forEach((panel) => {
-      panel.classList.toggle("active", panel.id === `panel-${tabId}`);
-    });
+    activateTabPanel(`panel-${tabId}`);
     if (tabId === "exam-prep") {
       renderExamPrep();
     }
@@ -4310,9 +4335,7 @@
     });
 
     // Activate matching subpage panel and highlight sibling nav pills
-    document.querySelectorAll(".tab-panel").forEach((panel) => {
-      panel.classList.toggle("active", panel.id === `panel-${subId}`);
-    });
+    activateTabPanel(`panel-${subId}`);
     document.querySelectorAll(".subpage-nav-pill").forEach((pill) => {
       pill.classList.toggle("active", pill.getAttribute("data-footer-page") === subId);
     });
