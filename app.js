@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.5.251226",
+      date: "25/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Tối ưu Card-to-Page 60-120fps và bỏ hiệu ứng blur-in khi chuyển tab" },
+      ],
+    },
+    {
       version: "2.4.251226",
       date: "25/12/2026",
       title: "Cập nhật tự động",
@@ -5641,17 +5649,17 @@
         el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
         return;
       }
-      const dx = typeof dir === "number" && dir !== 0 ? dir * 8 : 0;
-      el.style.willChange = "transform, opacity, filter";
+      const dx = typeof dir === "number" && dir !== 0 ? dir * 6 : 0;
+      el.style.willChange = "transform, opacity";
       const anim = el.animate(
         [
-          { opacity: 0, transform: `scale(1.018) translate3d(${dx}px, -4px, 0)`, filter: "blur(4px)" },
-          { opacity: 1, transform: "scale(1) translate3d(0, 0, 0)", filter: "blur(0px)" }
+          { opacity: 0, transform: `scale(0.99) translate3d(${dx}px, 6px, 0)` },
+          { opacity: 1, transform: "scale(1) translate3d(0, 0, 0)" }
         ],
-        { duration: 290, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+        { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
       );
       const cleanup = () => {
-        el.style.willChange = "";
+        el.style.willChange = "auto";
       };
       anim.onfinish = cleanup;
       anim.oncancel = cleanup;
@@ -5659,13 +5667,98 @@
   };
 
   const CardPageMorph = {
+    state: {
+      activeAnim: null,
+      activeFade: null,
+      activeVT: null,
+      activeTimer: null,
+      activeRenderTimer: null,
+      activeShell: null,
+      prevOverflow: ""
+    },
+    abortActive() {
+      const s = this.state;
+      if (s.activeTimer) {
+        clearTimeout(s.activeTimer);
+        s.activeTimer = null;
+      }
+      if (s.activeRenderTimer) {
+        clearTimeout(s.activeRenderTimer);
+        s.activeRenderTimer = null;
+      }
+      if (s.activeAnim) {
+        try { s.activeAnim.cancel(); } catch (_e) {}
+        s.activeAnim = null;
+      }
+      if (s.activeFade) {
+        try { s.activeFade.cancel(); } catch (_e) {}
+        s.activeFade = null;
+      }
+      if (s.activeVT) {
+        try { s.activeVT.skipTransition(); } catch (_e) {}
+        s.activeVT = null;
+      }
+      if (s.activeShell) {
+        s.activeShell.remove();
+        s.activeShell = null;
+      }
+      document.body.classList.remove("is-morphing-page");
+      if (document.body.style.overflow === "hidden") {
+        document.body.style.overflow = s.prevOverflow || "";
+      }
+      document.querySelectorAll("[style*='ep-morph-shell']").forEach((el) => {
+        el.style.viewTransitionName = "";
+      });
+      document.querySelectorAll("#exam-prep-root .exam-prep-card").forEach((c) => {
+        c.classList.remove("is-morph-press", "is-morph-sibling-out");
+      });
+    },
     open(cardEl, subject, onRender) {
+      this.abortActive();
       if (!cardEl || prefersReducedMotion() || typeof HTMLElement.prototype.animate !== "function") {
         onRender();
         const ws = document.querySelector("#exam-prep-root .ep-workspace");
-        if (ws) DepthTabPanel.reveal(ws, 1);
+        if (ws && prefersReducedMotion() && typeof ws.animate === "function") {
+          ws.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
+        } else if (ws) {
+          DepthTabPanel.reveal(ws, 1);
+        }
         return;
       }
+
+      if (typeof document.startViewTransition === "function") {
+        document.body.classList.add("is-morphing-page");
+        document.documentElement.dataset.vtDir = "open";
+        cardEl.style.viewTransitionName = "ep-morph-shell";
+        const vt = document.startViewTransition(() => {
+          cardEl.style.viewTransitionName = "";
+          onRender();
+          window.scrollTo(0, 0);
+          const ws = document.querySelector("#exam-prep-root .ep-workspace");
+          if (ws) {
+            ws.style.viewTransitionName = "ep-morph-shell";
+            ws.classList.add("ep-ws-reveal-stagger");
+          }
+        });
+        this.state.activeVT = vt;
+        const finishVtOpen = () => {
+          if (this.state.activeVT === vt) this.state.activeVT = null;
+          document.body.classList.remove("is-morphing-page");
+          delete document.documentElement.dataset.vtDir;
+          const ws = document.querySelector("#exam-prep-root .ep-workspace");
+          if (ws) ws.style.viewTransitionName = "";
+        };
+        this.state.activeTimer = setTimeout(finishVtOpen, 480);
+        vt.finished.finally(() => {
+          if (this.state.activeTimer) {
+            clearTimeout(this.state.activeTimer);
+            this.state.activeTimer = null;
+          }
+          finishVtOpen();
+        });
+        return;
+      }
+
       const rect = cardEl.getBoundingClientRect();
       const vw = Math.max(window.innerWidth, 1);
       const vh = Math.max(window.innerHeight, 1);
@@ -5673,65 +5766,119 @@
       document.querySelectorAll("#exam-prep-root .exam-prep-card").forEach((c) => {
         if (c !== cardEl) c.classList.add("is-morph-sibling-out");
       });
-      const prevOverflow = document.body.style.overflow;
+
+      this.state.prevOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
+      document.body.classList.add("is-morphing-page");
 
       const shell = document.createElement("div");
       shell.className = "ep-flip-shell";
+      shell.style.willChange = "transform, opacity";
       shell.innerHTML = `<div class="ep-flip-shell-head">${getExamPrepIconSvg(subject.icon)}<span>${escapeHtml(subject.title)}</span></div>`;
-      document.body.appendChild(shell);
-
       const sx = rect.width / vw;
       const sy = rect.height / vh;
-      const anim = shell.animate(
-        [
-          { transform: `translate3d(${rect.left}px, ${rect.top}px, 0) scale(${sx}, ${sy})`, borderRadius: "18px", opacity: 0.96 },
-          { transform: "translate3d(0, 0, 0) scale(1, 1)", borderRadius: "0px", opacity: 1 }
-        ],
-        { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
-      );
+      const initTransform = `translate3d(${rect.left}px, ${rect.top}px, 0) scale(${sx}, ${sy})`;
+      shell.style.transform = initTransform;
+      document.body.appendChild(shell);
+      this.state.activeShell = shell;
+      void shell.offsetWidth;
 
-      setTimeout(() => {
-        onRender();
-        window.scrollTo(0, 0);
-        const ws = document.querySelector("#exam-prep-root .ep-workspace");
-        if (ws) ws.classList.add("ep-ws-reveal-stagger");
-      }, 110);
-
-      let cleaned = false;
       const cleanup = () => {
-        if (cleaned) return;
-        cleaned = true;
+        if (this.state.activeShell === shell) this.state.activeShell = null;
+        if (this.state.activeTimer) {
+          clearTimeout(this.state.activeTimer);
+          this.state.activeTimer = null;
+        }
+        shell.style.willChange = "auto";
         shell.remove();
-        document.body.style.overflow = prevOverflow;
+        document.body.classList.remove("is-morphing-page");
+        document.body.style.overflow = this.state.prevOverflow || "";
       };
-      setTimeout(cleanup, 580);
+      this.state.activeTimer = setTimeout(cleanup, 520);
 
-      anim.onfinish = () => {
-        const fade = shell.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: "ease-out" });
-        fade.onfinish = cleanup;
-        fade.oncancel = cleanup;
-      };
-      anim.oncancel = cleanup;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (this.state.activeShell !== shell) return;
+          const anim = shell.animate(
+            [
+              { transform: initTransform, opacity: 0.96 },
+              { transform: "translate3d(0, 0, 0) scale(1, 1)", opacity: 1 }
+            ],
+            { duration: 350, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+          );
+          this.state.activeAnim = anim;
+          this.state.activeRenderTimer = setTimeout(() => {
+            this.state.activeRenderTimer = null;
+            onRender();
+            window.scrollTo(0, 0);
+            const ws = document.querySelector("#exam-prep-root .ep-workspace");
+            if (ws) ws.classList.add("ep-ws-reveal-stagger");
+          }, 220);
+
+          anim.onfinish = () => {
+            const fade = shell.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "ease-out" });
+            this.state.activeFade = fade;
+            fade.onfinish = cleanup;
+            fade.oncancel = cleanup;
+          };
+          anim.oncancel = cleanup;
+        });
+      });
     },
     close(subjectId, onRender) {
+      this.abortActive();
       const ws = document.querySelector("#exam-prep-root .ep-workspace");
       if (!ws || prefersReducedMotion() || typeof HTMLElement.prototype.animate !== "function") {
         onRender();
         return;
       }
-      const prevOverflow = document.body.style.overflow;
+
+      if (typeof document.startViewTransition === "function") {
+        document.body.classList.add("is-morphing-page");
+        document.documentElement.dataset.vtDir = "close";
+        ws.style.viewTransitionName = "ep-morph-shell";
+        const vt = document.startViewTransition(() => {
+          ws.style.viewTransitionName = "";
+          onRender();
+          const targetBtn = document.querySelector(`#exam-prep-root button[data-ep-open="${subjectId}"]`);
+          const targetCard = targetBtn ? targetBtn.closest(".exam-prep-card") : null;
+          if (targetCard) targetCard.style.viewTransitionName = "ep-morph-shell";
+        });
+        this.state.activeVT = vt;
+        const finishVtClose = () => {
+          if (this.state.activeVT === vt) this.state.activeVT = null;
+          document.body.classList.remove("is-morphing-page");
+          delete document.documentElement.dataset.vtDir;
+          document.querySelectorAll("[style*='ep-morph-shell']").forEach((el) => {
+            el.style.viewTransitionName = "";
+          });
+        };
+        this.state.activeTimer = setTimeout(finishVtClose, 380);
+        vt.finished.finally(() => {
+          if (this.state.activeTimer) {
+            clearTimeout(this.state.activeTimer);
+            this.state.activeTimer = null;
+          }
+          finishVtClose();
+        });
+        return;
+      }
+
+      this.state.prevOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
+      document.body.classList.add("is-morphing-page");
       const fadeOut = ws.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.985)" }], {
-        duration: 110,
+        duration: 90,
         easing: "ease-in"
       });
+      this.state.activeFade = fadeOut;
       fadeOut.onfinish = () => {
         onRender();
         const targetBtn = document.querySelector(`#exam-prep-root button[data-ep-open="${subjectId}"]`);
         const targetCard = targetBtn ? targetBtn.closest(".exam-prep-card") : null;
         if (!targetCard) {
-          document.body.style.overflow = prevOverflow;
+          document.body.classList.remove("is-morphing-page");
+          document.body.style.overflow = this.state.prevOverflow || "";
           return;
         }
         const rect = targetCard.getBoundingClientRect();
@@ -5739,24 +5886,40 @@
         const vh = Math.max(window.innerHeight, 1);
         const shell = document.createElement("div");
         shell.className = "ep-flip-shell";
+        shell.style.willChange = "transform, opacity";
+        shell.style.transform = "translate3d(0, 0, 0) scale(1, 1)";
         document.body.appendChild(shell);
-        let cleaned = false;
+        this.state.activeShell = shell;
+        void shell.offsetWidth;
+
         const cleanup = () => {
-          if (cleaned) return;
-          cleaned = true;
+          if (this.state.activeShell === shell) this.state.activeShell = null;
+          if (this.state.activeTimer) {
+            clearTimeout(this.state.activeTimer);
+            this.state.activeTimer = null;
+          }
+          shell.style.willChange = "auto";
           shell.remove();
-          document.body.style.overflow = prevOverflow;
+          document.body.classList.remove("is-morphing-page");
+          document.body.style.overflow = this.state.prevOverflow || "";
         };
-        setTimeout(cleanup, 420);
-        const anim = shell.animate(
-          [
-            { transform: "translate3d(0, 0, 0) scale(1, 1)", borderRadius: "0px", opacity: 0.92 },
-            { transform: `translate3d(${rect.left}px, ${rect.top}px, 0) scale(${rect.width / vw}, ${rect.height / vh})`, borderRadius: "18px", opacity: 0 }
-          ],
-          { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
-        );
-        anim.onfinish = cleanup;
-        anim.oncancel = cleanup;
+        this.state.activeTimer = setTimeout(cleanup, 340);
+
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (this.state.activeShell !== shell) return;
+            const anim = shell.animate(
+              [
+                { transform: "translate3d(0, 0, 0) scale(1, 1)", opacity: 0.92 },
+                { transform: `translate3d(${rect.left}px, ${rect.top}px, 0) scale(${rect.width / vw}, ${rect.height / vh})`, opacity: 0 }
+              ],
+              { duration: 275, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
+            );
+            this.state.activeAnim = anim;
+            anim.onfinish = cleanup;
+            anim.oncancel = cleanup;
+          });
+        });
       };
     }
   };
