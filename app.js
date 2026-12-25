@@ -12,6 +12,16 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.8.251226",
+      date: "25/12/2026",
+      title: "Hoàn thiện đồng bộ 2 chiều Google Calendar",
+      items: [
+        { type: "fix", title: "Đồng bộ khi đổi loại lịch (Học ↔ Thi)", detail: "Khi chuyển lịch từ Lịch học sang Thi chính thức (hoặc ngược lại), web tự xóa sự kiện ở lịch Google cũ trước khi tạo ở lịch mới để không bị trùng ở ngày cũ." },
+        { type: "fix", title: "Ghi nhận đủ gcalEventId khi kéo lịch", detail: "Tự lấy item.id làm gcalEventId nếu Apps Script không trả riêng trường gcalEventId, giúp chuyển ngày trên Google Calendar cập nhật đúng chỗ trên web." },
+        { type: "improve", title: "Thông báo trạng thái đẩy lịch", detail: "Hiển thị thông báo rõ ràng khi đồng bộ chỉnh sửa từ web lên Google Calendar thành công hoặc gặp lỗi." },
+      ],
+    },
+    {
       version: "1.7.251226",
       date: "25/12/2026",
       title: "Tự tạo lại sự kiện Google Calendar khi mất ID cũ",
@@ -1018,6 +1028,9 @@
   async function pushEventToGcal(ev, silent) {
     if (!gcalCfg.url || !gcalCfg.twoWay || !navigator.onLine || !ev) return false;
     gcalPushCount++;
+    gcalStatus = "syncing";
+    gcalStatusMsg = `Đang đồng bộ "${ev.title}" lên Google Calendar...`;
+    updateGcalUI();
     const sendUpsert = (gcalId) =>
       gcalPost({
         action: "upsert",
@@ -1055,6 +1068,7 @@
       gcalStatus = "synced";
       gcalStatusMsg = `Đã đẩy "${ev.title}" sang Google Calendar`;
       updateGcalUI();
+      if (!silent) showToast(`Đã đồng bộ "${ev.title}" lên Google Calendar!`);
       return true;
     } catch (err) {
       gcalStatus = "error";
@@ -1263,7 +1277,9 @@
 
       const normalizedIncoming = incoming.map((item, idx) => ({
         id: `gcal_${item.id || `${item.date}_${idx}`}`,
-        gcalEventId: item.gcalEventId || "",
+        gcalEventId:
+          item.gcalEventId ||
+          (item.id && !String(item.id).startsWith(String(item.date || "")) ? String(item.id) : ""),
         gcalDirty: false,
         date: item.date || getTodayISO(),
         start: item.start || "07:00",
@@ -4584,6 +4600,7 @@
     editIdEl.value = ev.id;
     editIdEl.dataset.origTitle = ev.title || "";
     editIdEl.dataset.origDate = ev.date || "";
+    editIdEl.dataset.origType = ev.type || "class";
     document.getElementById("modal-add-event-title").textContent = "Chỉnh sửa Lịch học / Lịch thi";
     document.getElementById("btn-save-event").textContent = "Lưu thay đổi";
     document.getElementById("ev-title").value = ev.title || "";
@@ -5631,10 +5648,13 @@
         const editIdEl = document.getElementById("ev-edit-id");
         const origTitle = (editIdEl.dataset.origTitle || title).trim().toLowerCase();
         const origDate = editIdEl.dataset.origDate || date;
+        const origType = editIdEl.dataset.origType || type;
         const batchApply = document.getElementById("ev-batch-apply").checked;
 
         const markDirty = Boolean(gcalCfg.url && gcalCfg.twoWay);
         const existing = state.events.find((ev) => ev.id === editId);
+        const oldGcalIdForTypeMove =
+          existing && origType !== type && existing.gcalEventId ? existing.gcalEventId : "";
         if (existing) {
           existing.title = title;
           existing.date = date;
@@ -5675,8 +5695,18 @@
             ? `Đã cập nhật ${batchCount + 1} buổi "${title}" từ ${formatShortDateVN(origDate)} trở đi`
             : `Đã cập nhật lịch: ${title}`
         );
-        if (batchUpdated.length === 1) {
-          pushEventToGcal(batchUpdated[0], false);
+        if (batchUpdated.length === 1 && markDirty) {
+          const targetEv = batchUpdated[0];
+          if (oldGcalIdForTypeMove) {
+            targetEv.gcalEventId = "";
+            deleteEventFromGcal({
+              ...targetEv,
+              gcalEventId: oldGcalIdForTypeMove,
+              type: origType
+            }).then(() => pushEventToGcal(targetEv, false));
+          } else {
+            pushEventToGcal(targetEv, false);
+          }
         } else if (batchUpdated.length > 1 && markDirty) {
           pushBatchEventsToGcal(batchUpdated, false).catch(() => {});
         }
