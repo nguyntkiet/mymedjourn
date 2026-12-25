@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.7.251226",
+      date: "25/12/2026",
+      title: "Tự tạo lại sự kiện Google Calendar khi mất ID cũ",
+      items: [
+        { type: "fix", title: "Tự tạo lại sự kiện đã bị xóa trên GG Calendar", detail: "Khi sửa lịch mà gcalEventId cũ báo không tồn tại hoặc đã bị xóa, web tự xóa ID cũ và tạo mới lại trên Google Calendar thay vì báo lỗi." },
+      ],
+    },
+    {
       version: "1.6.251226",
       date: "25/12/2026",
       title: "Sửa xung đột đồng bộ Google Calendar",
@@ -1010,12 +1018,12 @@
   async function pushEventToGcal(ev, silent) {
     if (!gcalCfg.url || !gcalCfg.twoWay || !navigator.onLine || !ev) return false;
     gcalPushCount++;
-    try {
-      const data = await gcalPost({
+    const sendUpsert = (gcalId) =>
+      gcalPost({
         action: "upsert",
         event: {
           id: ev.id,
-          gcalEventId: ev.gcalEventId || "",
+          gcalEventId: gcalId || "",
           date: ev.date,
           start: ev.start,
           end: ev.end,
@@ -1024,6 +1032,19 @@
           type: ev.type
         }
       });
+    try {
+      let data;
+      try {
+        data = await sendUpsert(ev.gcalEventId);
+      } catch (firstErr) {
+        const msg = String((firstErr && firstErr.message) || "").toLowerCase();
+        const isMissingOnGcal =
+          Boolean(ev.gcalEventId) &&
+          /không tồn tại|đã bị xóa|not found|deleted/.test(msg);
+        if (!isMissingOnGcal) throw firstErr;
+        ev.gcalEventId = "";
+        data = await sendUpsert("");
+      }
       if (data && data.gcalEventId) {
         ev.gcalEventId = data.gcalEventId;
       }
