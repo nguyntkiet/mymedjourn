@@ -12,6 +12,16 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.6.251226",
+      date: "25/12/2026",
+      title: "Sửa xung đột đồng bộ Google Calendar",
+      items: [
+        { type: "fix", title: "Chống mất lịch khi kéo từ GG Calendar", detail: "Không xóa lịch gốc/lịch tạo trên web khi Google Calendar chưa trả về đủ; khớp theo gcalEventId để cập nhật tại chỗ." },
+        { type: "fix", title: "Khóa xung đột đẩy/kéo & cờ gcalDirty", detail: "Đánh dấu lịch vừa sửa trên web (gcalDirty) và chặn kéo lịch khi đang đẩy hàng loạt lên Google Calendar." },
+        { type: "new", title: "Khôi phục lịch gốc bị thiếu", detail: "Thêm nút Khôi phục lịch gốc bị thiếu trong hộp thoại Google Calendar để lấy lại ngay các buổi học mặc định (như THLS Nội 2)." },
+      ],
+    },
+    {
       version: "1.5.251226",
       date: "25/12/2026",
       title: "Giao diện Glassmorphism & chuyển động 60fps",
@@ -287,6 +297,7 @@
     return rawEvents.map((ev, idx) => ({
       id: ev.id || `ev_custom_${idx + 1}`,
       gcalEventId: ev.gcalEventId || "",
+      gcalDirty: Boolean(ev.gcalDirty),
       date: ev.date || getTodayISO(),
       start: ev.start || "07:00",
       end: ev.end || "08:30",
@@ -902,6 +913,7 @@
   let gcalStatus = "idle"; // "idle" | "synced" | "syncing" | "error"
   let gcalStatusMsg = "Chưa liên kết Google Calendar";
   let lastGcalPullMs = 0;
+  let gcalPushCount = 0;
 
   function loadGcalConfig() {
     try {
@@ -997,6 +1009,7 @@
 
   async function pushEventToGcal(ev, silent) {
     if (!gcalCfg.url || !gcalCfg.twoWay || !navigator.onLine || !ev) return false;
+    gcalPushCount++;
     try {
       const data = await gcalPost({
         action: "upsert",
@@ -1013,8 +1026,9 @@
       });
       if (data && data.gcalEventId) {
         ev.gcalEventId = data.gcalEventId;
-        saveState();
       }
+      ev.gcalDirty = false;
+      saveState();
       gcalCfg.lastSyncedAt = new Date().toISOString();
       saveGcalConfig();
       gcalStatus = "synced";
@@ -1022,8 +1036,13 @@
       updateGcalUI();
       return true;
     } catch (err) {
+      gcalStatus = "error";
+      gcalStatusMsg = `Chưa đẩy được "${ev.title}": ${err.message}`;
+      updateGcalUI();
       if (!silent) showToast(`Chưa đẩy được sang GG Calendar: ${err.message}`);
       return false;
+    } finally {
+      gcalPushCount = Math.max(0, gcalPushCount - 1);
     }
   }
 
@@ -1033,39 +1052,66 @@
     }
     let pushed = 0;
     const CHUNK = 35;
-    for (let i = 0; i < eventsList.length; i += CHUNK) {
-      const slice = eventsList.slice(i, i + CHUNK);
-      const data = await gcalPost({
-        action: "batch_upsert",
-        events: slice.map((ev) => ({
-          id: ev.id,
-          gcalEventId: ev.gcalEventId || "",
-          date: ev.date,
-          start: ev.start,
-          end: ev.end,
-          title: ev.title,
-          location: ev.location || "",
-          type: ev.type
-        }))
-      });
-      if (data && Array.isArray(data.results)) {
-        data.results.forEach((r, idx) => {
-          if (r && r.gcalEventId && slice[idx]) {
-            slice[idx].gcalEventId = r.gcalEventId;
-            pushed++;
-          }
+    gcalPushCount++;
+    try {
+      for (let i = 0; i < eventsList.length; i += CHUNK) {
+        const slice = eventsList.slice(i, i + CHUNK);
+        const data = await gcalPost({
+          action: "batch_upsert",
+          events: slice.map((ev) => ({
+            id: ev.id,
+            gcalEventId: ev.gcalEventId || "",
+            date: ev.date,
+            start: ev.start,
+            end: ev.end,
+            title: ev.title,
+            location: ev.location || "",
+            type: ev.type
+          }))
         });
+        if (data && Array.isArray(data.results)) {
+          data.results.forEach((r, idx) => {
+            if (slice[idx]) {
+              if (r && r.gcalEventId) {
+                slice[idx].gcalEventId = r.gcalEventId;
+                slice[idx].gcalDirty = false;
+                pushed++;
+              } else if (r && r.ok !== false && slice[idx].gcalEventId) {
+                slice[idx].gcalDirty = false;
+                pushed++;
+              }
+            }
+          });
+        } else if (data && data.ok !== false) {
+          slice.forEach((ev) => {
+            if (ev.gcalEventId) ev.gcalDirty = false;
+          });
+          pushed += slice.length;
+        }
       }
+      saveState();
+      gcalCfg.lastSyncedAt = new Date().toISOString();
+      saveGcalConfig();
+      gcalStatus = "synced";
+      gcalStatusMsg = `Đã đẩy ${pushed} lịch lên Google Calendar`;
+      updateGcalUI();
+      if (!silent) showToast(`Đã đẩy ${pushed} lịch sang Google Calendar!`);
+      return pushed;
+    } catch (err) {
+      saveState();
+      gcalStatus = "error";
+      gcalStatusMsg = `Lỗi đẩy hàng loạt: ${err.message}`;
+      updateGcalUI();
+      if (!silent) showToast(`Đã lưu trên web, nhưng lỗi đẩy lên GG Calendar: ${err.message}`);
+      throw err;
+    } finally {
+      gcalPushCount = Math.max(0, gcalPushCount - 1);
     }
-    saveState();
-    gcalCfg.lastSyncedAt = new Date().toISOString();
-    saveGcalConfig();
-    if (!silent) showToast(`Đã đẩy ${pushed} lịch sang Google Calendar!`);
-    return pushed;
   }
 
   async function deleteEventFromGcal(ev) {
     if (!gcalCfg.url || !gcalCfg.twoWay || !navigator.onLine || !ev) return false;
+    gcalPushCount++;
     try {
       await gcalPost({
         action: "delete",
@@ -1085,7 +1131,38 @@
     } catch (err) {
       showToast(`Đã xóa trên MMJ, nhưng chưa xóa được trên GG Calendar: ${err.message}`);
       return false;
+    } finally {
+      gcalPushCount = Math.max(0, gcalPushCount - 1);
     }
+  }
+
+  function restoreMissingSeedEvents() {
+    const seeds = Array.isArray(window.INITIAL_EVENTS) ? window.INITIAL_EVENTS : [];
+    const existingIds = new Set(state.events.map((ev) => String(ev.id)));
+    const existingKeys = new Set(state.events.map((ev) => makeEventDedupeKey(ev)));
+    let restored = 0;
+
+    seeds.forEach((seed) => {
+      const sId = String(seed.id || "");
+      const key = makeEventDedupeKey(seed);
+      if (existingIds.has(sId) || existingKeys.has(key)) return;
+      const clone = deepClone(seed);
+      clone.gcalEventId = "";
+      clone.gcalDirty = false;
+      state.events.push(clone);
+      existingIds.add(sId);
+      existingKeys.add(key);
+      restored++;
+    });
+
+    if (restored > 0) {
+      saveState();
+      renderAll();
+      showToast(`Đã khôi phục ${restored} buổi học mặc định bị thiếu!`);
+    } else {
+      showToast("Không có buổi học mặc định nào bị thiếu.");
+    }
+    return restored;
   }
 
   async function pushAllUpcomingToGcal() {
@@ -1124,6 +1201,10 @@
       if (!silent) showToast("Chưa nhập link Google Apps Script.");
       return false;
     }
+    if (gcalPushCount > 0) {
+      if (!silent) showToast("Đang đẩy lịch lên Google Calendar, vui lòng thử lại sau vài giây.");
+      return false;
+    }
     if (!navigator.onLine) {
       gcalStatus = "idle";
       gcalStatusMsg = "Đang offline — dùng lịch đã lưu trên máy";
@@ -1151,6 +1232,10 @@
         throw new Error((data && data.error) || "Phản hồi không hợp lệ từ Apps Script");
       }
 
+      if (gcalPushCount > 0) {
+        return false;
+      }
+
       const incoming = Array.isArray(data.events) ? data.events : [];
       const winStart = data.windowStart || "";
       const winEnd = data.windowEnd || "";
@@ -1158,6 +1243,7 @@
       const normalizedIncoming = incoming.map((item, idx) => ({
         id: `gcal_${item.id || `${item.date}_${idx}`}`,
         gcalEventId: item.gcalEventId || "",
+        gcalDirty: false,
         date: item.date || getTodayISO(),
         start: item.start || "07:00",
         end: item.end || "08:30",
@@ -1166,29 +1252,66 @@
         type: classifyGcalEventType(item.title, gcalCfg.defaultType, item.calendarName, item.type)
       }));
 
-      // Keep local-only events + gcal-linked events outside fetched window, and dedupe existing
+      const incomingByGcalId = new Map();
+      normalizedIncoming.forEach((item) => {
+        if (item.gcalEventId && !incomingByGcalId.has(item.gcalEventId)) {
+          incomingByGcalId.set(item.gcalEventId, item);
+        }
+      });
+      const consumedIncoming = new Set();
+
       const seenMap = new Map();
       const keptEvents = [];
+      let updatedInPlace = 0;
+
       state.events.forEach((ev) => {
-        const inWindow = !winStart || !winEnd || (ev.date >= winStart && ev.date <= winEnd);
-        if ((String(ev.id).startsWith("gcal_") || ev.gcalEventId) && inWindow) {
+        const inWindow = Boolean(winStart && winEnd && ev.date >= winStart && ev.date <= winEnd);
+        const matchedInc = ev.gcalEventId ? incomingByGcalId.get(ev.gcalEventId) : null;
+
+        // 1. Never overwrite or delete events with pending local edits
+        if (ev.gcalDirty) {
+          if (matchedInc) consumedIncoming.add(matchedInc);
+        } else if (matchedInc) {
+          // 2. Same gcalEventId found on Google Calendar -> update in place (preserves local id)
+          consumedIncoming.add(matchedInc);
+          if (
+            ev.date !== matchedInc.date ||
+            ev.start !== matchedInc.start ||
+            ev.end !== matchedInc.end ||
+            ev.title !== matchedInc.title ||
+            ev.location !== matchedInc.location ||
+            ev.type !== matchedInc.type
+          ) {
+            ev.date = matchedInc.date;
+            ev.start = matchedInc.start;
+            ev.end = matchedInc.end;
+            ev.title = matchedInc.title;
+            ev.location = matchedInc.location;
+            ev.type = matchedInc.type;
+            updatedInPlace++;
+          }
+        } else if (String(ev.id).startsWith("gcal_") && inWindow && normalizedIncoming.length > 0) {
+          // 3. Only remove GCal-originated events if GCal returned a non-empty window and omitted them
           return;
-        }
-        // Replace stale unlinked seed events (ev_123) when GCal has a renamed version in the same slot
-        if (/^ev_\d+$/.test(String(ev.id)) && !ev.gcalEventId && inWindow) {
+        } else if (/^ev_\d+$/.test(String(ev.id)) && !ev.gcalEventId && inWindow) {
+          // 4. Replace unlinked seed events only when GCal actually returns a matching slot replacement
           const evTitle = String(ev.title || "").trim().toLowerCase();
           const replacedByGcal = normalizedIncoming.some((inc) => {
+            if (consumedIncoming.has(inc)) return false;
             if (inc.date !== ev.date || inc.start !== ev.start) return false;
             const incTitle = String(inc.title || "").trim().toLowerCase();
             return incTitle === evTitle || incTitle.includes(evTitle) || evTitle.includes(incTitle);
           });
           if (replacedByGcal) return;
         }
+        // Note: Web-originated events (ev_* / ev_user_*) are NEVER deleted if missing from GCal response!
+
         const key = makeEventDedupeKey(ev);
         const existing = seenMap.get(key);
         if (existing) {
           if (!existing.location && ev.location) existing.location = ev.location;
           if (!existing.gcalEventId && ev.gcalEventId) existing.gcalEventId = ev.gcalEventId;
+          if (ev.gcalDirty) existing.gcalDirty = true;
           return;
         }
         seenMap.set(key, ev);
@@ -1198,10 +1321,11 @@
       const importedEvents = [];
       let skippedDupes = 0;
       normalizedIncoming.forEach((candidate) => {
+        if (consumedIncoming.has(candidate)) return;
         const key = makeEventDedupeKey(candidate);
         const existing = seenMap.get(key);
         if (existing) {
-          if (!existing.location && candidate.location) {
+          if (!existing.location && candidate.location && !existing.gcalDirty) {
             existing.location = candidate.location;
           }
           if (!existing.gcalEventId && candidate.gcalEventId) {
@@ -1216,7 +1340,7 @@
 
       const prevJson = JSON.stringify(state.events);
       const nextEvents = keptEvents.concat(importedEvents);
-      const eventsChanged = JSON.stringify(nextEvents) !== prevJson;
+      const eventsChanged = updatedInPlace > 0 || JSON.stringify(nextEvents) !== prevJson;
       state.events = nextEvents;
       gcalCfg.lastSyncedAt = new Date().toISOString();
       saveGcalConfig();
@@ -1226,10 +1350,10 @@
       }
 
       gcalStatus = "synced";
-      gcalStatusMsg = `Đã thêm ${importedEvents.length} lịch mới từ Google Calendar (bỏ qua ${skippedDupes} lịch trùng)`;
+      gcalStatusMsg = `Đã thêm ${importedEvents.length} lịch mới, cập nhật ${updatedInPlace} lịch từ Google Calendar (bỏ qua ${skippedDupes} lịch trùng)`;
       updateGcalUI();
       if (!silent) {
-        showToast(`Đã đồng bộ ${importedEvents.length} sự kiện mới (gộp ${skippedDupes} lịch trùng)!`);
+        showToast(`Đã đồng bộ ${importedEvents.length} lịch mới, cập nhật ${updatedInPlace} lịch!`);
       }
       return true;
     } catch (err) {
@@ -5488,6 +5612,7 @@
         const origDate = editIdEl.dataset.origDate || date;
         const batchApply = document.getElementById("ev-batch-apply").checked;
 
+        const markDirty = Boolean(gcalCfg.url && gcalCfg.twoWay);
         const existing = state.events.find((ev) => ev.id === editId);
         if (existing) {
           existing.title = title;
@@ -5496,6 +5621,7 @@
           existing.end = end;
           existing.location = location;
           existing.type = type;
+          if (markDirty) existing.gcalDirty = true;
         }
 
         const batchUpdated = existing ? [existing] : [];
@@ -5512,6 +5638,7 @@
               ev.end = end;
               ev.location = location;
               ev.type = type;
+              if (markDirty) ev.gcalDirty = true;
               batchUpdated.push(ev);
               batchCount++;
             }
@@ -5529,13 +5656,14 @@
         );
         if (batchUpdated.length === 1) {
           pushEventToGcal(batchUpdated[0], false);
-        } else if (batchUpdated.length > 1 && gcalCfg.url && gcalCfg.twoWay) {
+        } else if (batchUpdated.length > 1 && markDirty) {
           pushBatchEventsToGcal(batchUpdated, false).catch(() => {});
         }
       } else {
         const newEv = {
           id: `ev_user_${Date.now()}`,
           gcalEventId: "",
+          gcalDirty: Boolean(gcalCfg.url && gcalCfg.twoWay),
           date,
           start,
           end,
@@ -5616,6 +5744,13 @@
     document.getElementById("btn-gcal-push-all").addEventListener("click", () => {
       pushAllUpcomingToGcal();
     });
+
+    const restoreSeedBtn = document.getElementById("btn-gcal-restore-seed");
+    if (restoreSeedBtn) {
+      restoreSeedBtn.addEventListener("click", () => {
+        restoreMissingSeedEvents();
+      });
+    }
 
     document.getElementById("btn-gcal-disconnect").addEventListener("click", () => {
       gcalCfg.url = "";
