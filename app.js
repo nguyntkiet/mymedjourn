@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.9.251226",
+      date: "25/12/2026",
+      title: "Đẩy hàng loạt Google Calendar ổn định hơn",
+      items: [
+        { type: "fix", title: "Tự đẩy từng buổi khi batch_upsert lỗi", detail: "Nếu đẩy hàng loạt gặp sự kiện có gcalEventId cũ không còn trên Google Calendar, web tự chuyển sang đẩy từng buổi và tự tạo lại sự kiện mới thay vì làm hỏng cả nhóm." },
+      ],
+    },
+    {
       version: "1.8.251226",
       date: "25/12/2026",
       title: "Hoàn thiện đồng bộ 2 chiều Google Calendar",
@@ -1088,49 +1096,74 @@
     let pushed = 0;
     const CHUNK = 35;
     gcalPushCount++;
+    gcalStatus = "syncing";
+    gcalStatusMsg = `Đang đẩy ${eventsList.length} lịch lên Google Calendar...`;
+    updateGcalUI();
+
+    const fallbackPushSlice = async (slice) => {
+      let okCount = 0;
+      for (const ev of slice) {
+        const ok = await pushEventToGcal(ev, true);
+        if (ok) okCount++;
+      }
+      return okCount;
+    };
+
     try {
       for (let i = 0; i < eventsList.length; i += CHUNK) {
         const slice = eventsList.slice(i, i + CHUNK);
-        const data = await gcalPost({
-          action: "batch_upsert",
-          events: slice.map((ev) => ({
-            id: ev.id,
-            gcalEventId: ev.gcalEventId || "",
-            date: ev.date,
-            start: ev.start,
-            end: ev.end,
-            title: ev.title,
-            location: ev.location || "",
-            type: ev.type
-          }))
-        });
-        if (data && Array.isArray(data.results)) {
-          data.results.forEach((r, idx) => {
-            if (slice[idx]) {
+        try {
+          const data = await gcalPost({
+            action: "batch_upsert",
+            events: slice.map((ev) => ({
+              id: ev.id,
+              gcalEventId: ev.gcalEventId || "",
+              date: ev.date,
+              start: ev.start,
+              end: ev.end,
+              title: ev.title,
+              location: ev.location || "",
+              type: ev.type
+            }))
+          });
+          if (data && Array.isArray(data.results)) {
+            const failedItems = [];
+            data.results.forEach((r, idx) => {
+              const ev = slice[idx];
+              if (!ev) return;
               if (r && r.gcalEventId) {
-                slice[idx].gcalEventId = r.gcalEventId;
-                slice[idx].gcalDirty = false;
+                ev.gcalEventId = r.gcalEventId;
+                ev.gcalDirty = false;
                 pushed++;
-              } else if (r && r.ok !== false && slice[idx].gcalEventId) {
-                slice[idx].gcalDirty = false;
+              } else if (r && r.ok !== false && ev.gcalEventId) {
+                ev.gcalDirty = false;
                 pushed++;
+              } else {
+                failedItems.push(ev);
               }
+            });
+            if (failedItems.length > 0) {
+              pushed += await fallbackPushSlice(failedItems);
             }
-          });
-        } else if (data && data.ok !== false) {
-          slice.forEach((ev) => {
-            if (ev.gcalEventId) ev.gcalDirty = false;
-          });
-          pushed += slice.length;
+          } else if (data && data.ok !== false) {
+            slice.forEach((ev) => {
+              if (ev.gcalEventId) ev.gcalDirty = false;
+            });
+            pushed += slice.length;
+          } else {
+            pushed += await fallbackPushSlice(slice);
+          }
+        } catch (_sliceErr) {
+          pushed += await fallbackPushSlice(slice);
         }
       }
       saveState();
       gcalCfg.lastSyncedAt = new Date().toISOString();
       saveGcalConfig();
-      gcalStatus = "synced";
-      gcalStatusMsg = `Đã đẩy ${pushed} lịch lên Google Calendar`;
+      gcalStatus = pushed > 0 ? "synced" : "error";
+      gcalStatusMsg = `Đã đẩy ${pushed}/${eventsList.length} lịch lên Google Calendar`;
       updateGcalUI();
-      if (!silent) showToast(`Đã đẩy ${pushed} lịch sang Google Calendar!`);
+      if (!silent) showToast(`Đã đẩy ${pushed}/${eventsList.length} lịch sang Google Calendar!`);
       return pushed;
     } catch (err) {
       saveState();
