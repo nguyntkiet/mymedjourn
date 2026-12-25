@@ -5,8 +5,10 @@
 
 :root,
 [data-theme="light"] {
-  --font-ui: "Plus Jakarta Sans", "Nunito", system-ui, -apple-system, sans-serif;
+  --font-ui: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-liquid: cubic-bezier(0.22, 1.15, 0.36, 1);
+  --ease-depth: cubic-bezier(0.16, 1, 0.3, 1);
 
   --bg-canvas: hsl(180, 20%, 97%);
   --bg-surface: hsl(0, 0%, 100%);
@@ -14,8 +16,9 @@
   --bg-surface-hover: hsl(168, 25%, 94%);
   --bg-header: hsla(0, 0%, 100%, 0.82);
 
-  --glass-bg: hsla(0, 0%, 100%, 0.78);
-  --glass-bg-elevated: hsla(0, 0%, 100%, 0.9);
+  --glass-bg: hsla(0, 0%, 100%, 0.8);
+  --glass-bg-elevated: hsla(0, 0%, 100%, 0.92);
+  --glass-well: rgba(15, 23, 42, 0.04);
   --glass-border: rgba(15, 23, 42, 0.09);
   --glass-border-hover: rgba(15, 23, 42, 0.18);
   --glass-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.09), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
@@ -55,24 +58,25 @@
 }
 
 [data-theme="dark"] {
-  --bg-canvas: hsl(218, 62%, 9%);
-  --bg-surface: hsl(218, 52%, 13%);
-  --bg-surface-subtle: hsl(218, 46%, 17%);
-  --bg-surface-hover: hsl(218, 44%, 22%);
-  --bg-header: hsla(218, 60%, 10%, 0.8);
+  --bg-canvas: #060913;
+  --bg-surface: rgba(15, 23, 42, 0.72);
+  --bg-surface-subtle: rgba(3, 7, 18, 0.45);
+  --bg-surface-hover: rgba(30, 41, 59, 0.68);
+  --bg-header: rgba(6, 9, 19, 0.76);
 
-  --glass-bg: hsla(218, 52%, 13%, 0.72);
-  --glass-bg-elevated: hsla(218, 54%, 13%, 0.88);
-  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.055) 0%, rgba(15, 23, 42, 0.56) 100%);
+  --glass-bg-elevated: linear-gradient(145deg, rgba(255, 255, 255, 0.085) 0%, rgba(15, 23, 42, 0.86) 100%);
+  --glass-well: rgba(3, 7, 18, 0.45);
+  --glass-border: rgba(255, 255, 255, 0.08);
   --glass-border-hover: rgba(255, 255, 255, 0.22);
-  --glass-shadow: 0 12px 32px -8px rgba(2, 6, 23, 0.55), 0 2px 8px -2px rgba(2, 6, 23, 0.3);
+  --glass-shadow: 0 18px 42px -12px rgba(2, 6, 23, 0.65), inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
 
-  --text-primary: hsl(210, 45%, 96%);
-  --text-secondary: hsl(214, 32%, 81%);
-  --text-muted: hsl(215, 24%, 65%);
+  --text-primary: #F8FAFC;
+  --text-secondary: rgba(148, 163, 184, 0.86);
+  --text-muted: rgba(148, 163, 184, 0.72);
 
-  --border-subtle: hsl(218, 40%, 23%);
-  --border-strong: hsl(218, 38%, 32%);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
 
   --brand-primary: hsl(160, 70%, 46%);
   --brand-primary-hover: hsl(160, 72%, 53%);
@@ -97,11 +101,11 @@
   --purple-soft: hsla(268, 76%, 60%, 0.2);
   --purple-text: hsl(268, 88%, 80%);
 
-  --shadow-xs: 0 1px 2px hsla(220, 65%, 3%, 0.32);
-  --shadow-sm: 0 3px 12px hsla(220, 65%, 3%, 0.42);
-  --shadow-md: 0 14px 32px -6px hsla(220, 70%, 2%, 0.6);
+  --shadow-xs: 0 1px 2px rgba(2, 6, 23, 0.36);
+  --shadow-sm: 0 4px 14px rgba(2, 6, 23, 0.44);
+  --shadow-md: 0 16px 36px -8px rgba(2, 6, 23, 0.64);
 
-  --focus-ring: 0 0 0 3px hsla(206, 88%, 62%, 0.32);
+  --focus-ring: 0 0 0 3px rgba(99, 102, 241, 0.36);
 }
 
 *,
@@ -125,6 +129,10 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   transition: background-color 0.2s ease, color 0.2s ease;
   -webkit-tap-highlight-color: transparent;
   position: relative;
@@ -141,7 +149,7 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=2.3.251226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=2.4.251226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -151,7 +159,10 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg, rgba(6, 14, 34, 0.26) 0%, rgba(8, 18, 42, 0.38) 55%, rgba(6, 14, 32, 0.55) 100%);
+  background:
+    radial-gradient(60% 45% at 15% 10%, rgba(99, 102, 241, 0.11), transparent 70%),
+    radial-gradient(55% 45% at 85% 18%, rgba(20, 184, 166, 0.08), transparent 72%),
+    linear-gradient(180deg, rgba(6, 9, 19, 0.34) 0%, rgba(6, 9, 19, 0.52) 55%, rgba(6, 9, 19, 0.72) 100%);
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -389,14 +400,19 @@ textarea {
 }
 
 .btn-primary {
-  background: var(--brand-primary);
-  border-color: var(--brand-primary);
+  background: linear-gradient(180deg, #6366F1 0%, #4F46E5 100%);
+  border-color: rgba(129, 140, 248, 0.48);
   color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 20px -6px rgba(79, 70, 229, 0.55);
 }
 
 .btn-primary:hover {
-  background: var(--brand-primary-hover);
-  border-color: var(--brand-primary-hover);
+  background: linear-gradient(180deg, #818CF8 0%, #4F46E5 100%);
+  border-color: rgba(165, 180, 252, 0.65);
+}
+
+.btn-primary:active {
+  transform: scale(0.97);
 }
 
 .btn-ghost {
@@ -493,8 +509,8 @@ button,
   position: relative;
   overflow: hidden;
   background: var(--glass-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
   border: 1px solid var(--glass-border);
   border-radius: 16px;
   padding: 1.2rem 1.25rem;
@@ -505,12 +521,14 @@ button,
 .surface-card::before,
 .ep-ws-card::before,
 .exam-prep-shell::before,
-.cl-card::before {
+.cl-card::before,
+.ep-sr-hero::before,
+.ep-stats-card::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: radial-gradient(600px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(255, 255, 255, 0.06), transparent 40%);
+  background: radial-gradient(560px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(255, 255, 255, 0.065), transparent 42%);
   opacity: 0;
   transition: opacity 0.22s var(--ease-spring);
   pointer-events: none;
@@ -520,7 +538,9 @@ button,
 .surface-card > *,
 .ep-ws-card > *,
 .exam-prep-shell > *,
-.cl-card > * {
+.cl-card > *,
+.ep-sr-hero > *,
+.ep-stats-card > * {
   position: relative;
   z-index: 1;
 }
@@ -528,12 +548,16 @@ button,
 .surface-card:hover::before,
 .ep-ws-card:hover::before,
 .exam-prep-shell:hover::before,
-.cl-card:hover::before {
+.cl-card:hover::before,
+.ep-sr-hero:hover::before,
+.ep-stats-card:hover::before {
   opacity: 1;
 }
 
 .ep-ws-card:hover,
-.cl-card:hover {
+.cl-card:hover,
+.ep-sr-hero:hover,
+.ep-stats-card:hover {
   transform: translate3d(0, -2px, 0);
   border-color: rgba(255, 255, 255, 0.22);
 }
@@ -555,7 +579,8 @@ button,
 .surface-card .surface-card {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  background: var(--bg-surface-subtle);
+  background: var(--glass-well);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .kpi-label {
@@ -699,19 +724,19 @@ button,
 .progress-fill-done {
   background: var(--brand-primary);
   height: 100%;
-  transition: width 0.35s ease;
+  transition: transform 0.35s var(--ease-spring), opacity 0.25s ease;
 }
 
 .progress-fill-hk2 {
   background: var(--amber-accent);
   height: 100%;
-  transition: width 0.35s ease;
+  transition: transform 0.35s var(--ease-spring), opacity 0.25s ease;
 }
 
 .progress-fill-hk1 {
   background: var(--blue-accent);
   height: 100%;
-  transition: width 0.35s ease;
+  transition: transform 0.35s var(--ease-spring), opacity 0.25s ease;
 }
 
 /* Grade Distribution Bars */
@@ -753,7 +778,7 @@ button,
 .grade-bar-fill {
   width: 100%;
   border-radius: 9px 9px 0 0;
-  transition: height 0.35s ease;
+  transition: transform 0.35s var(--ease-spring), opacity 0.25s ease;
 }
 
 .grade-bar-label {
@@ -881,10 +906,64 @@ button,
 }
 
 .switch-input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  margin: 0;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: background-color 0.22s var(--ease-spring), border-color 0.22s ease;
+}
+
+.switch-input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
   width: 18px;
   height: 18px;
-  accent-color: var(--brand-primary);
-  cursor: pointer;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(2, 6, 23, 0.45), 0 1px 2px rgba(2, 6, 23, 0.3);
+  transform-origin: left center;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.switch-input:checked {
+  background: linear-gradient(135deg, #6366F1 0%, #818CF8 100%);
+  border-color: rgba(165, 180, 252, 0.55);
+  box-shadow: 0 0 14px -2px rgba(99, 102, 241, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.switch-input:checked::after {
+  transform-origin: right center;
+  transform: translate3d(20px, 0, 0);
+}
+
+.switch-input:active::after {
+  transform: translate3d(0, 0, 0) scaleX(1.18);
+}
+
+.switch-input:checked:active::after {
+  transform: translate3d(20px, 0, 0) scaleX(1.18);
+}
+
+.switch-input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+[data-theme="light"] .switch-input {
+  background: rgba(15, 23, 42, 0.14);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.12);
 }
 
 /* Tables & Course Rows */
@@ -2126,19 +2205,19 @@ body.xmas-active .xmas-santa-hat {
 .progress-fill-purple {
   background: var(--purple-text, hsl(268, 72%, 62%));
   height: 100%;
-  transition: width 0.35s ease;
+  transition: transform 0.35s var(--ease-spring), opacity 0.25s ease;
 }
 
 .progress-fill-amber {
   background: var(--amber-accent);
   height: 100%;
-  transition: width 0.35s ease;
+  transition: transform 0.35s var(--ease-spring), opacity 0.25s ease;
 }
 
 .progress-fill-blue {
   background: var(--blue-accent);
   height: 100%;
-  transition: width 0.35s ease;
+  transition: transform 0.35s var(--ease-spring), opacity 0.25s ease;
 }
 
 /* SV5T (Sinh viên 5 Tốt) Section */
@@ -5250,6 +5329,201 @@ body.xmas-active .xmas-santa-hat {
   }
 }
 
+/* ==========================================================================
+   Flagship Liquid Dark Glass, LiquidTabGroup, DepthTabPanel & Card-to-Page FLIP
+   ========================================================================== */
+
+[data-theme="dark"] .kpi-value,
+[data-theme="dark"] .ep-ws-kpi:not(.is-emerald):not(.is-rose):not(.is-amber):not(.is-blue) .ep-ws-kpi-val,
+[data-theme="dark"] .ep-sr-ring-num,
+[data-theme="dark"] .ep-stats-ring-val,
+[data-theme="dark"] .ep-start-info strong {
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums lining-nums;
+  background: linear-gradient(180deg, #FFFFFF 0%, #CBD5E1 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.ep-ws-card-title,
+.ep-sr-eyebrow,
+.ep-stats-card-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(148, 163, 184, 0.85);
+}
+
+[data-theme="dark"] .ep-ws-card,
+[data-theme="dark"] .ep-sr-hero,
+[data-theme="dark"] .ep-stats-card,
+[data-theme="dark"] .ep-start-bar,
+[data-theme="dark"] .exam-prep-shell {
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+[data-theme="dark"] .ep-sr-empty,
+[data-theme="dark"] .ep-stats-subbox,
+[data-theme="dark"] .ep-priority-panel,
+[data-theme="dark"] .ep-lesson-sum-box {
+  background: var(--glass-well);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+[data-theme="dark"] .ep-start-btn:not(:disabled),
+[data-theme="dark"] .ep-sr-cta:not(:disabled) {
+  background: linear-gradient(180deg, #6366F1 0%, #4F46E5 100%);
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 22px -6px rgba(79, 70, 229, 0.58);
+  transition: transform 0.18s var(--ease-spring), opacity 0.18s ease;
+}
+
+[data-theme="dark"] .ep-start-btn:not(:disabled):hover,
+[data-theme="dark"] .ep-sr-cta:not(:disabled):hover {
+  transform: translate3d(0, -1px, 0);
+}
+
+[data-theme="dark"] .ep-start-btn:not(:disabled):active,
+[data-theme="dark"] .ep-sr-cta:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* Unified LiquidTabGroup Indicator */
+.has-liquid-indicator {
+  position: relative;
+}
+
+.liquid-tab-indicator {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 100px;
+  height: calc(100% - 8px);
+  border-radius: 9999px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 16px -4px rgba(2, 6, 23, 0.45);
+  pointer-events: none;
+  transform-origin: left center;
+  transform: translate3d(0, 0, 0) scaleX(0);
+  opacity: 0;
+  z-index: 0;
+}
+
+.tab-nav .liquid-tab-indicator {
+  top: 0.28rem;
+  height: calc(100% - 0.56rem);
+  border-radius: 10px;
+}
+
+.filter-pills .liquid-tab-indicator,
+.ep-filter-pills .liquid-tab-indicator,
+.subpage-nav-pills .liquid-tab-indicator,
+.exam-prep-year-bar .liquid-tab-indicator {
+  top: 0;
+  height: 100%;
+  border-radius: 9999px;
+}
+
+[data-theme="light"] .liquid-tab-indicator {
+  background: var(--bg-surface);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: var(--shadow-xs);
+}
+
+.has-liquid-indicator > *:not(.liquid-tab-indicator) {
+  position: relative;
+  z-index: 1;
+  transition: color 0.18s ease, opacity 0.18s ease, transform 0.22s var(--ease-liquid);
+}
+
+.has-liquid-indicator > .active {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+  opacity: 1;
+  transform: scale(1.02);
+}
+
+/* Card-to-Page FLIP Morph */
+.exam-prep-card {
+  transition: transform 0.24s var(--ease-spring), opacity 0.24s var(--ease-spring), border-color 0.22s ease;
+}
+
+.exam-prep-card.is-morph-press {
+  transform: scale(0.97) !important;
+}
+
+.exam-prep-card.is-morph-sibling-out {
+  opacity: 0 !important;
+  transform: scale(0.96) translate3d(0, 8px, 0) !important;
+  pointer-events: none;
+}
+
+.ep-flip-shell {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 90;
+  pointer-events: none;
+  transform-origin: top left;
+  background: linear-gradient(145deg, rgba(20, 30, 54, 0.94) 0%, rgba(6, 9, 19, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 64px -12px rgba(2, 6, 23, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  padding: 1.5rem;
+  overflow: hidden;
+  will-change: transform, opacity, border-radius;
+}
+
+.ep-flip-shell-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #F8FAFC;
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+.ep-ws-reveal-stagger > * {
+  animation: epStaggerIn 0.34s var(--ease-depth) both;
+}
+.ep-ws-reveal-stagger > *:nth-child(1) { animation-delay: 140ms; }
+.ep-ws-reveal-stagger > *:nth-child(2) { animation-delay: 185ms; }
+.ep-ws-reveal-stagger > *:nth-child(3) { animation-delay: 230ms; }
+.ep-ws-reveal-stagger > *:nth-child(4) { animation-delay: 270ms; }
+
+@keyframes epStaggerIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Performance: Skip off-screen paint on large lists & tables */
+.ep-lesson-list,
+.ep-table-wrap,
+.course-table tbody,
+.cal-grid,
+#subpage-changelog-list {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -5261,7 +5535,9 @@ body.xmas-active .xmas-santa-hat {
   .surface-card::before,
   .ep-ws-card::before,
   .exam-prep-shell::before,
-  .cl-card::before {
+  .cl-card::before,
+  .ep-sr-hero::before,
+  .ep-stats-card::before {
     display: none;
   }
   .surface-card:hover,
@@ -5269,7 +5545,12 @@ body.xmas-active .xmas-santa-hat {
   .cl-card:hover,
   .ep-ws-kpi:hover,
   .ep-quick-card:hover,
-  .ep-lesson-tile:hover {
+  .ep-lesson-tile:hover,
+  .ep-sr-hero:hover,
+  .ep-stats-card:hover {
     transform: none !important;
+  }
+  .ep-flip-shell {
+    display: none !important;
   }
 }

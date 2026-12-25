@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.4.251226",
+      date: "25/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Nâng cấp Liquid Dark Glass, LiquidTabGroup, DepthTabPanel, Card-to-Page FLIP và tối ưu 60-120fps" },
+      ],
+    },
+    {
       version: "2.3.251226",
       date: "25/12/2026",
       title: "Cập nhật tự động",
@@ -5423,6 +5431,7 @@
         ${completedSectionHtml}
       </div>
     `;
+    LiquidTabGroup.syncAll(false);
   }
 
   /* ==========================================================================
@@ -5554,142 +5563,257 @@
     renderFooterSubpageMeta();
   }
 
-  let lastMainNavRect = null;
-  let lastModeBarRect = null;
-  let lastStatsSubRect = null;
-
-  function ensureMainTabIndicator() {
-    const nav = document.querySelector(".tab-nav");
-    if (!nav) return null;
-    let ind = nav.querySelector(".tab-nav-indicator");
-    if (!ind) {
-      ind = document.createElement("span");
-      ind.className = "tab-nav-indicator";
-      ind.setAttribute("aria-hidden", "true");
-      nav.insertBefore(ind, nav.firstChild);
-    }
-    nav.classList.add("has-indicator");
-    return { nav, ind };
+  const REDUCED_MOTION_MQ = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  function prefersReducedMotion() {
+    return Boolean(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches);
   }
 
+  const LiquidTabGroup = {
+    rects: new Map(),
+    sync(container, itemSel, activeSel, key, immediate) {
+      if (!container) return;
+      let ind = container.querySelector(":scope > .liquid-tab-indicator");
+      if (!ind) {
+        ind = document.createElement("span");
+        ind.className = "liquid-tab-indicator";
+        ind.setAttribute("aria-hidden", "true");
+        container.insertBefore(ind, container.firstChild);
+      }
+      container.classList.add("has-liquid-indicator");
+      const active = container.querySelector(activeSel);
+      if (!active) {
+        ind.style.opacity = "0";
+        return;
+      }
+      const x = active.offsetLeft;
+      const w = active.offsetWidth;
+      if (!w) return;
+      const prev = this.rects.get(key);
+      const targetTransform = `translate3d(${x}px, 0, 0) scaleX(${w / 100})`;
+      if (immediate || !prev || prefersReducedMotion() || typeof ind.animate !== "function" || (prev.x === x && prev.w === w)) {
+        ind.getAnimations().forEach((a) => a.cancel());
+        ind.style.opacity = "1";
+        ind.style.transform = targetTransform;
+      } else {
+        const dist = Math.abs(x - prev.x);
+        const stretch = Math.min(1.1, 1 + dist / 900);
+        const midX = (prev.x + x) / 2;
+        const midScale = (((prev.w + w) / 2) / 100) * stretch;
+        ind.getAnimations().forEach((a) => a.cancel());
+        const anim = ind.animate(
+          [
+            { transform: `translate3d(${prev.x}px, 0, 0) scaleX(${prev.w / 100})`, opacity: 1 },
+            { transform: `translate3d(${midX}px, 0, 0) scaleX(${midScale})`, opacity: 1, offset: 0.45 },
+            { transform: targetTransform, opacity: 1 }
+          ],
+          { duration: 320, easing: "cubic-bezier(0.22, 1.15, 0.36, 1)", fill: "forwards" }
+        );
+        anim.onfinish = () => {
+          ind.style.opacity = "1";
+          ind.style.transform = targetTransform;
+          anim.cancel();
+        };
+      }
+      this.rects.set(key, { x, w });
+    },
+    syncAll(immediate) {
+      this.sync(document.querySelector(".tab-nav"), ".tab-btn", ".tab-btn.active", "main-nav", immediate);
+      this.sync(document.querySelector(".exam-prep-year-bar"), ".exam-prep-year-pill", ".exam-prep-year-pill.active", "ep-year", immediate);
+      this.sync(document.querySelector(".ep-mode-bar"), ".ep-mode-tab", ".ep-mode-tab.active", "ep-mode", immediate);
+      this.sync(document.querySelector(".ep-stats-subnav"), ".ep-stats-subtab", ".ep-stats-subtab.active", "ep-stats-sub", immediate);
+      document.querySelectorAll(".ep-filter-pills").forEach((bar, i) => {
+        this.sync(bar, ".ep-filter-pill", ".ep-filter-pill.active", `ep-filter-${i}`, immediate);
+      });
+      document.querySelectorAll(".filter-pills").forEach((bar, i) => {
+        this.sync(bar, ".filter-pill", ".filter-pill.active", `filter-${i}`, immediate);
+      });
+      document.querySelectorAll(".subpage-nav-pills").forEach((bar, i) => {
+        this.sync(bar, ".subpage-nav-pill", ".subpage-nav-pill.active", `subpage-${i}`, immediate);
+      });
+    }
+  };
+
+  const DepthTabPanel = {
+    reveal(el, dir) {
+      if (!el || typeof el.animate !== "function") return;
+      el.getAnimations().forEach((a) => a.cancel());
+      if (prefersReducedMotion()) {
+        el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
+        return;
+      }
+      const dx = typeof dir === "number" && dir !== 0 ? dir * 8 : 0;
+      el.style.willChange = "transform, opacity, filter";
+      const anim = el.animate(
+        [
+          { opacity: 0, transform: `scale(1.018) translate3d(${dx}px, -4px, 0)`, filter: "blur(4px)" },
+          { opacity: 1, transform: "scale(1) translate3d(0, 0, 0)", filter: "blur(0px)" }
+        ],
+        { duration: 290, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+      );
+      const cleanup = () => {
+        el.style.willChange = "";
+      };
+      anim.onfinish = cleanup;
+      anim.oncancel = cleanup;
+    }
+  };
+
+  const CardPageMorph = {
+    open(cardEl, subject, onRender) {
+      if (!cardEl || prefersReducedMotion() || typeof HTMLElement.prototype.animate !== "function") {
+        onRender();
+        const ws = document.querySelector("#exam-prep-root .ep-workspace");
+        if (ws) DepthTabPanel.reveal(ws, 1);
+        return;
+      }
+      const rect = cardEl.getBoundingClientRect();
+      const vw = Math.max(window.innerWidth, 1);
+      const vh = Math.max(window.innerHeight, 1);
+      cardEl.classList.add("is-morph-press");
+      document.querySelectorAll("#exam-prep-root .exam-prep-card").forEach((c) => {
+        if (c !== cardEl) c.classList.add("is-morph-sibling-out");
+      });
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+
+      const shell = document.createElement("div");
+      shell.className = "ep-flip-shell";
+      shell.innerHTML = `<div class="ep-flip-shell-head">${getExamPrepIconSvg(subject.icon)}<span>${escapeHtml(subject.title)}</span></div>`;
+      document.body.appendChild(shell);
+
+      const sx = rect.width / vw;
+      const sy = rect.height / vh;
+      const anim = shell.animate(
+        [
+          { transform: `translate3d(${rect.left}px, ${rect.top}px, 0) scale(${sx}, ${sy})`, borderRadius: "18px", opacity: 0.96 },
+          { transform: "translate3d(0, 0, 0) scale(1, 1)", borderRadius: "0px", opacity: 1 }
+        ],
+        { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+      );
+
+      setTimeout(() => {
+        onRender();
+        window.scrollTo(0, 0);
+        const ws = document.querySelector("#exam-prep-root .ep-workspace");
+        if (ws) ws.classList.add("ep-ws-reveal-stagger");
+      }, 110);
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        shell.remove();
+        document.body.style.overflow = prevOverflow;
+      };
+      setTimeout(cleanup, 580);
+
+      anim.onfinish = () => {
+        const fade = shell.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: "ease-out" });
+        fade.onfinish = cleanup;
+        fade.oncancel = cleanup;
+      };
+      anim.oncancel = cleanup;
+    },
+    close(subjectId, onRender) {
+      const ws = document.querySelector("#exam-prep-root .ep-workspace");
+      if (!ws || prefersReducedMotion() || typeof HTMLElement.prototype.animate !== "function") {
+        onRender();
+        return;
+      }
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      const fadeOut = ws.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.985)" }], {
+        duration: 110,
+        easing: "ease-in"
+      });
+      fadeOut.onfinish = () => {
+        onRender();
+        const targetBtn = document.querySelector(`#exam-prep-root button[data-ep-open="${subjectId}"]`);
+        const targetCard = targetBtn ? targetBtn.closest(".exam-prep-card") : null;
+        if (!targetCard) {
+          document.body.style.overflow = prevOverflow;
+          return;
+        }
+        const rect = targetCard.getBoundingClientRect();
+        const vw = Math.max(window.innerWidth, 1);
+        const vh = Math.max(window.innerHeight, 1);
+        const shell = document.createElement("div");
+        shell.className = "ep-flip-shell";
+        document.body.appendChild(shell);
+        let cleaned = false;
+        const cleanup = () => {
+          if (cleaned) return;
+          cleaned = true;
+          shell.remove();
+          document.body.style.overflow = prevOverflow;
+        };
+        setTimeout(cleanup, 420);
+        const anim = shell.animate(
+          [
+            { transform: "translate3d(0, 0, 0) scale(1, 1)", borderRadius: "0px", opacity: 0.92 },
+            { transform: `translate3d(${rect.left}px, ${rect.top}px, 0) scale(${rect.width / vw}, ${rect.height / vh})`, borderRadius: "18px", opacity: 0 }
+          ],
+          { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+        );
+        anim.onfinish = cleanup;
+        anim.oncancel = cleanup;
+      };
+    }
+  };
+
   function syncMainTabIndicator(immediate) {
-    const pair = ensureMainTabIndicator();
-    if (!pair) return;
-    const { nav, ind } = pair;
-    const active = nav.querySelector(".tab-btn.active");
-    if (!active) {
-      ind.style.opacity = "0";
-      return;
-    }
-    const x = active.offsetLeft;
-    const w = active.offsetWidth;
-    if (!w) return;
-    const applyPos = (px, pw) => {
-      ind.style.opacity = "1";
-      ind.style.transform = `translate3d(${px}px, 0, 0) scaleX(${pw / 100})`;
-    };
-    if (immediate || !lastMainNavRect) {
-      const prevTrans = ind.style.transition;
-      ind.style.transition = "none";
-      applyPos(x, w);
-      void ind.offsetWidth;
-      ind.style.transition = prevTrans;
-    } else {
-      applyPos(x, w);
-    }
-    lastMainNavRect = { x, w };
+    LiquidTabGroup.sync(document.querySelector(".tab-nav"), ".tab-btn", ".tab-btn.active", "main-nav", immediate);
   }
 
   function syncModeBarIndicator() {
-    const bar = document.querySelector(".ep-mode-bar");
-    if (!bar) return;
-    const ind = bar.querySelector(".ep-mode-indicator");
-    const active = bar.querySelector(".ep-mode-tab.active");
-    if (!ind || !active) return;
-    bar.classList.add("has-indicator");
-    const x = active.offsetLeft;
-    const w = active.offsetWidth;
-    if (!w) return;
-    const applyPos = (px, pw) => {
-      ind.style.opacity = "1";
-      ind.style.transform = `translate3d(${px}px, 0, 0) scaleX(${pw / 100})`;
-    };
-    if (lastModeBarRect && (lastModeBarRect.x !== x || lastModeBarRect.w !== w)) {
-      const prevTrans = ind.style.transition;
-      ind.style.transition = "none";
-      applyPos(lastModeBarRect.x, lastModeBarRect.w);
-      void ind.offsetWidth;
-      ind.style.transition = prevTrans;
-      requestAnimationFrame(() => applyPos(x, w));
-    } else {
-      const prevTrans = ind.style.transition;
-      ind.style.transition = "none";
-      applyPos(x, w);
-      void ind.offsetWidth;
-      ind.style.transition = prevTrans;
-    }
-    lastModeBarRect = { x, w };
+    LiquidTabGroup.syncAll(false);
   }
 
   function syncStatsSubIndicator() {
-    const bar = document.querySelector(".ep-stats-subnav");
-    if (!bar) return;
-    const ind = bar.querySelector(".ep-stats-indicator");
-    const active = bar.querySelector(".ep-stats-subtab.active");
-    if (!ind || !active) return;
-    bar.classList.add("has-indicator");
-    const x = active.offsetLeft;
-    const w = active.offsetWidth;
-    if (!w) return;
-    const applyPos = (px, pw) => {
-      ind.style.opacity = "1";
-      ind.style.transform = `translate3d(${px}px, 0, 0) scaleX(${pw / 100})`;
-    };
-    if (lastStatsSubRect && (lastStatsSubRect.x !== x || lastStatsSubRect.w !== w)) {
-      const prevTrans = ind.style.transition;
-      ind.style.transition = "none";
-      applyPos(lastStatsSubRect.x, lastStatsSubRect.w);
-      void ind.offsetWidth;
-      ind.style.transition = prevTrans;
-      requestAnimationFrame(() => applyPos(x, w));
-    } else {
-      const prevTrans = ind.style.transition;
-      ind.style.transition = "none";
-      applyPos(x, w);
-      void ind.offsetWidth;
-      ind.style.transition = prevTrans;
-    }
-    lastStatsSubRect = { x, w };
+    LiquidTabGroup.sync(document.querySelector(".ep-stats-subnav"), ".ep-stats-subtab", ".ep-stats-subtab.active", "ep-stats-sub", false);
   }
 
   function initMorphingIndicators() {
-    syncMainTabIndicator(true);
+    LiquidTabGroup.syncAll(true);
     const nav = document.querySelector(".tab-nav");
     if (nav && typeof ResizeObserver !== "undefined") {
       const ro = new ResizeObserver(() => {
-        syncMainTabIndicator(true);
-        syncModeBarIndicator();
-        syncStatsSubIndicator();
+        LiquidTabGroup.syncAll(true);
       });
       ro.observe(nav);
     } else {
       window.addEventListener("resize", () => {
-        syncMainTabIndicator(true);
-        syncModeBarIndicator();
-        syncStatsSubIndicator();
+        LiquidTabGroup.syncAll(true);
       });
     }
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
-        syncMainTabIndicator(true);
-        syncModeBarIndicator();
-        syncStatsSubIndicator();
+        LiquidTabGroup.syncAll(true);
       });
     }
+    // Keyboard ArrowLeft/ArrowRight navigation for all LiquidTabGroup bars
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const bar = e.target && e.target.closest ? e.target.closest(".has-liquid-indicator") : null;
+      if (!bar) return;
+      const items = Array.from(bar.querySelectorAll(":scope > button"));
+      const idx = items.indexOf(e.target);
+      if (idx === -1 || items.length < 2) return;
+      e.preventDefault();
+      const nextIdx = e.key === "ArrowRight" ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length;
+      items[nextIdx].focus();
+      items[nextIdx].click();
+    });
+    // Sync filter-pill liquid indicators whenever any filter pill is clicked
+    document.addEventListener("click", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".filter-pill, .subpage-nav-pill")) {
+        requestAnimationFrame(() => LiquidTabGroup.syncAll(false));
+      }
+    });
   }
 
   function initGlassSpotlight() {
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
     let rafPending = false;
     let lastTarget = null;
     let lastX = 0;
@@ -5699,7 +5823,7 @@
       "pointermove",
       (e) => {
         const card = e.target && e.target.closest
-          ? e.target.closest(".surface-card, .ep-ws-card, .exam-prep-shell, .cl-card")
+          ? e.target.closest(".surface-card, .ep-ws-card, .exam-prep-shell, .cl-card, .ep-sr-hero, .ep-stats-card")
           : null;
         if (!card) return;
         lastTarget = card;
@@ -5727,12 +5851,7 @@
       }
       panel.classList.toggle("active", isTarget);
       if (isTarget) {
-        panel.style.willChange = "transform, opacity";
-        const clearWillChange = () => {
-          panel.style.willChange = "";
-        };
-        panel.addEventListener("animationend", clearWillChange, { once: true });
-        setTimeout(clearWillChange, 380);
+        DepthTabPanel.reveal(panel, dir);
       } else if (panel.style.willChange) {
         panel.style.willChange = "";
       }
@@ -6081,6 +6200,8 @@
           examPrepYear = yearBtn.getAttribute("data-ep-year") || "Y3";
           examPrepActiveSubjectId = null;
           renderExamPrep();
+          const grid = examPrepRoot.querySelector(".exam-prep-grid");
+          if (grid) DepthTabPanel.reveal(grid);
           return;
         }
         if (e.target.closest("#btn-ep-toggle-done")) {
@@ -6089,17 +6210,22 @@
           return;
         }
         if (e.target.closest("#btn-ep-back")) {
-          examPrepActiveSubjectId = null;
-          examPrepSelectedGland = null;
-          examPrepSearch = "";
-          renderExamPrep();
-          window.scrollTo(0, 0);
+          const prevId = examPrepActiveSubjectId;
+          CardPageMorph.close(prevId, () => {
+            examPrepActiveSubjectId = null;
+            examPrepSelectedGland = null;
+            examPrepSearch = "";
+            renderExamPrep();
+            window.scrollTo(0, 0);
+          });
           return;
         }
         const modeBtn = e.target.closest("[data-ep-mode]");
         if (modeBtn) {
           examPrepMode = modeBtn.getAttribute("data-ep-mode") || "exam";
           renderExamPrep();
+          const viewEl = examPrepRoot.querySelector(".ep-sr-view, .ep-stats-view, .ep-ws-grid, .ep-ws-card");
+          if (viewEl) DepthTabPanel.reveal(viewEl);
           return;
         }
         const srcBtn = e.target.closest("[data-ep-source]");
@@ -6177,6 +6303,8 @@
         if (statsTabBtn) {
           examPrepStatsSubTab = statsTabBtn.getAttribute("data-ep-stats-tab") || "overview";
           renderExamPrep();
+          const statsBody = examPrepRoot.querySelector(".ep-stats-view > :last-child");
+          if (statsBody) DepthTabPanel.reveal(statsBody);
           return;
         }
         const weakMetricBtn = e.target.closest("[data-ep-weak-metric]");
@@ -6202,13 +6330,15 @@
           const id = targetBtn.getAttribute("data-ep-open");
           const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === id);
           if (subject) {
-            examPrepActiveSubjectId = subject.id;
-            examPrepSelectedGland = null;
-            examPrepSelectedLessons.clear();
-            examPrepSearch = "";
-            examPrepBuilderCollapsed = false;
-            renderExamPrep();
-            window.scrollTo(0, 0);
+            const originCard = cardEl || targetBtn.closest(".exam-prep-card");
+            CardPageMorph.open(originCard, subject, () => {
+              examPrepActiveSubjectId = subject.id;
+              examPrepSelectedGland = null;
+              examPrepSelectedLessons.clear();
+              examPrepSearch = "";
+              examPrepBuilderCollapsed = false;
+              renderExamPrep();
+            });
           }
         }
       });
