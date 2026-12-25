@@ -141,7 +141,7 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=2.2.251226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=2.3.251226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -4310,6 +4310,13 @@ body.xmas-active .xmas-santa-hat {
 .ep-start-btn {
   background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
   border-color: transparent;
+  color: #ffffff;
+}
+.ep-start-btn:disabled,
+.ep-roadmap-cta:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none !important;
 }
 .ep-start-hint {
   margin-top: 0.55rem;
@@ -4317,22 +4324,67 @@ body.xmas-active .xmas-santa-hat {
   color: var(--text-muted);
 }
 
-/* Gland Map */
+/* Actionable KPI chevron */
+.ep-ws-kpi.is-actionable {
+  position: relative;
+  cursor: pointer;
+}
+.ep-ws-kpi.is-actionable:active {
+  transform: scale(0.98);
+}
+.ep-ws-kpi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+.ep-ws-kpi-chev {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  transition: transform 0.18s var(--ease-spring), color 0.18s ease;
+}
+.ep-ws-kpi.is-actionable:hover .ep-ws-kpi-chev {
+  transform: translate3d(2px, 0, 0);
+  color: var(--text-primary);
+}
+
+/* Gland Map — Unified single-SVG + bidirectional hover/focus */
 .ep-gland-layout {
   display: grid;
-  grid-template-columns: 155px minmax(0, 1fr);
-  gap: 0.85rem;
-  align-items: center;
+  grid-template-columns: 185px minmax(0, 1fr);
+  gap: 0.45rem;
+  align-items: stretch;
 }
 .ep-gland-svg {
-  width: 100%;
-  height: auto;
+  width: 185px;
+  height: 270px;
   display: block;
 }
+.ep-gland-node {
+  cursor: pointer;
+  outline: none;
+  pointer-events: bounding-box;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity 0.2s var(--ease-spring), transform 0.2s var(--ease-spring);
+}
+.ep-gland-line {
+  fill: none;
+  stroke-width: 1.2;
+  opacity: 0.42;
+  transition: opacity 0.2s var(--ease-spring);
+}
+.ep-gland-anchor {
+  opacity: 0.72;
+  transition: opacity 0.2s var(--ease-spring), transform 0.2s var(--ease-spring);
+  transform-box: fill-box;
+  transform-origin: center;
+}
 .ep-gland-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  display: grid;
+  grid-template-rows: repeat(5, 1fr);
+  height: 270px;
+  gap: 0.2rem;
 }
 .ep-gland-row {
   appearance: none;
@@ -4341,33 +4393,72 @@ body.xmas-active .xmas-santa-hat {
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
-  padding: 0.48rem 0.68rem;
+  padding: 0.35rem 0.68rem;
   border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.2s var(--ease-spring), border-color 0.2s ease, opacity 0.2s ease, transform 0.2s var(--ease-spring);
 }
-.ep-gland-row:hover {
+.ep-gland-row:hover,
+.ep-gland-row:focus-visible {
   background: var(--bg-surface-hover);
+  outline: none;
+}
+.ep-gland-row:active {
+  transform: scale(0.98);
 }
 .ep-gland-row.active {
   background: var(--bg-surface-subtle);
   border-color: var(--glass-border-hover);
 }
+
+/* Bidirectional dimming & highlight via data-hover-gland */
+.ep-gland-layout[data-hover-gland] .ep-gland-node,
+.ep-gland-layout[data-hover-gland] .ep-gland-row {
+  opacity: 0.35;
+}
+.ep-gland-layout[data-hover-gland="pituitary"] .ep-gland-node[data-ep-gland="pituitary"],
+.ep-gland-layout[data-hover-gland="thyroid"] .ep-gland-node[data-ep-gland="thyroid"],
+.ep-gland-layout[data-hover-gland="parathyroid"] .ep-gland-node[data-ep-gland="parathyroid"],
+.ep-gland-layout[data-hover-gland="adrenal"] .ep-gland-node[data-ep-gland="adrenal"],
+.ep-gland-layout[data-hover-gland="pancreas"] .ep-gland-node[data-ep-gland="pancreas"] {
+  opacity: 1;
+  transform: scale(1.06);
+}
+.ep-gland-layout[data-hover-gland="pituitary"] .ep-gland-node[data-ep-gland="pituitary"] .ep-gland-line,
+.ep-gland-layout[data-hover-gland="thyroid"] .ep-gland-node[data-ep-gland="thyroid"] .ep-gland-line,
+.ep-gland-layout[data-hover-gland="parathyroid"] .ep-gland-node[data-ep-gland="parathyroid"] .ep-gland-line,
+.ep-gland-layout[data-hover-gland="adrenal"] .ep-gland-node[data-ep-gland="adrenal"] .ep-gland-line,
+.ep-gland-layout[data-hover-gland="pancreas"] .ep-gland-node[data-ep-gland="pancreas"] .ep-gland-line {
+  opacity: 1;
+  stroke-width: 1.8;
+}
+.ep-gland-layout[data-hover-gland="pituitary"] .ep-gland-row[data-ep-gland="pituitary"],
+.ep-gland-layout[data-hover-gland="thyroid"] .ep-gland-row[data-ep-gland="thyroid"],
+.ep-gland-layout[data-hover-gland="parathyroid"] .ep-gland-row[data-ep-gland="parathyroid"],
+.ep-gland-layout[data-hover-gland="adrenal"] .ep-gland-row[data-ep-gland="adrenal"],
+.ep-gland-layout[data-hover-gland="pancreas"] .ep-gland-row[data-ep-gland="pancreas"] {
+  opacity: 1;
+  background: var(--bg-surface-hover);
+  border-color: var(--glass-border-hover);
+  transform: translate3d(3px, 0, 0);
+}
+
 .ep-gland-row-name {
   font-size: 0.88rem;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-primary);
 }
 .ep-gland-row-sub {
   font-size: 0.74rem;
-  color: var(--text-muted);
+  color: rgba(203, 213, 225, 0.72);
 }
 .ep-gland-row-pct {
   font-size: 0.9rem;
-  font-weight: 800;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 .ep-gland-note {
   margin: 0.65rem 0 0;
@@ -4786,11 +4877,342 @@ body.xmas-active .xmas-santa-hat {
   transform: scale(0.98);
 }
 
+/* ==========================================================================
+   Ôn tập câu sai (Spaced Repetition) & Thống kê (Analytics)
+   ========================================================================== */
+.ep-sr-wrap,
+.ep-stats-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+}
+
+.ep-sr-hero {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+.ep-sr-ring-wrap {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+}
+.ep-sr-ring-wrap svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.ep-sr-ring-track {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.16);
+  stroke-width: 7;
+}
+.ep-sr-ring-fill {
+  fill: none;
+  stroke: #818cf8;
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.35s var(--ease-spring);
+}
+.ep-sr-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.ep-sr-ring-center strong {
+  font-size: 1.65rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1;
+  color: var(--text-primary);
+}
+.ep-sr-ring-center span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+.ep-sr-hero-body {
+  flex: 1;
+  min-width: 240px;
+}
+.ep-sr-headline {
+  margin: 0.25rem 0 0.65rem;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.ep-sr-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.48rem;
+  margin-bottom: 0.85rem;
+}
+.ep-sr-pill {
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.ep-sr-pill.is-blue { background: hsla(214, 80%, 58%, 0.16); color: #93c5fd; border: 1px solid hsla(214, 80%, 58%, 0.26); }
+.ep-sr-pill.is-amber { background: hsla(38, 88%, 54%, 0.16); color: #fbbf24; border: 1px solid hsla(38, 88%, 54%, 0.26); }
+
+.ep-sr-mid-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.05rem;
+}
+.ep-sr-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.55rem 0 0.85rem;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.ep-sr-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+.ep-sr-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.ep-sr-mem-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.ep-sr-mem-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.24rem 0.35rem;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  transition: background-color 0.15s ease;
+}
+.ep-sr-mem-row:hover {
+  background: var(--bg-surface-hover);
+}
+.ep-sr-mem-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+  display: flex;
+}
+.ep-sr-how-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+.ep-sr-how-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.ep-sr-how-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--glass-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ep-sr-how-item strong {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  margin-bottom: 0.2rem;
+}
+.ep-sr-how-item p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: rgba(203, 213, 225, 0.72);
+}
+.ep-sr-stepper-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+.ep-sr-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+}
+.ep-sr-stepper button {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--glass-border);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-weight: 700;
+}
+.ep-sr-stepper button:active {
+  transform: scale(0.94);
+}
+.ep-sr-stepper span {
+  min-width: 26px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--text-primary);
+}
+
+/* Statistics (Thống kê) */
+.ep-stats-subnav {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: fit-content;
+  padding: 0.28rem;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+}
+.ep-stats-indicator {
+  position: absolute;
+  top: 0.28rem;
+  left: 0;
+  width: 100px;
+  height: calc(100% - 0.56rem);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+  transform-origin: left center;
+  transform: translate3d(0, 0, 0) scaleX(0);
+  opacity: 0;
+  transition: transform 0.28s var(--ease-spring), opacity 0.18s ease;
+  z-index: 0;
+}
+.ep-stats-subtab {
+  position: relative;
+  z-index: 1;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  padding: 0.42rem 0.88rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.16s ease, transform 0.15s var(--ease-spring);
+}
+.ep-stats-subtab:active { transform: scale(0.97); }
+.ep-stats-subtab.active { color: var(--text-primary); }
+.ep-stats-caption {
+  margin: 0;
+  font-size: 0.83rem;
+  color: rgba(203, 213, 225, 0.72);
+}
+.ep-stats-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 1.05rem;
+}
+.ep-stats-ring-card {
+  display: flex;
+  align-items: center;
+  gap: 1.35rem;
+}
+.ep-stats-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.ep-stats-mini-card {
+  padding: 0.85rem 0.95rem;
+  border-radius: 14px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+}
+.ep-stats-mini-val {
+  font-size: 1.55rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.ep-stats-3col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.7rem;
+}
+.ep-stats-subbox {
+  padding: 0.78rem 0.85rem;
+  border-radius: 12px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--glass-border);
+}
+.ep-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.ep-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.ep-table th {
+  text-align: left;
+  padding: 0.62rem 0.75rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.ep-table td {
+  padding: 0.68rem 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
 @media (max-width: 1024px) {
   .ep-ws-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .ep-ws-grid {
+  .ep-ws-grid,
+  .ep-sr-mid-grid,
+  .ep-stats-hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .ep-sr-how-grid {
     grid-template-columns: 1fr;
   }
   .ep-quick-cards {

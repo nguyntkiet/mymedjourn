@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.3.251226",
+      date: "25/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Hoàn thiện Bản đồ tuyến SVG, Tùy chọn luyện tập, Ôn tập câu sai và Thống kê 4 tab" },
+      ],
+    },
+    {
       version: "2.2.251226",
       date: "25/12/2026",
       title: "Morph chuyển tab 60fps, Lộ trình & Luyện nhanh 1 chạm",
@@ -4254,6 +4262,46 @@
     ]
   };
 
+  const EXAM_PREP_PREFS_KEY = "mymedjourn_ep_prefs_v1";
+  const EXAM_PREP_RULE_CONFIG = {
+    shuffleExcludeRegex: /a\s*và\s*b|cả\s*a,\s*b|tất cả đều đúng|không có đáp án nào/i,
+    priorityRules: [
+      {
+        key: "flaggedRule",
+        num: 1,
+        cls: "is-1",
+        title: "Câu đánh dấu",
+        options: [
+          { value: "priority", label: "Ưu tiên" },
+          { value: "must", label: "Bắt buộc lấy trước" },
+          { value: "skip", label: "Bỏ qua" }
+        ]
+      },
+      {
+        key: "wrongRule",
+        num: 2,
+        cls: "is-2",
+        title: "Câu sai",
+        options: [
+          { value: "latest_wrong", label: "Đang sai ở lần làm gần nhất" },
+          { value: "ever_wrong", label: "Đã từng sai" },
+          { value: "multi_wrong", label: "Sai nhiều lần" },
+          { value: "skip", label: "Bỏ qua" }
+        ]
+      },
+      {
+        key: "unseenRule",
+        num: 3,
+        cls: "is-3",
+        title: "Câu chưa làm",
+        options: [
+          { value: "unseen", label: "Chưa từng làm" },
+          { value: "skip", label: "Bỏ qua" }
+        ]
+      }
+    ]
+  };
+
   let examPrepYear = "Y3";
   let examPrepShowCompleted = true;
   let examPrepActiveSubjectId = null;
@@ -4264,14 +4312,64 @@
   let examPrepSelectedGland = null;
   const examPrepSelectedLessons = new Set();
   let examPrepBuilderCollapsed = false;
+  let examPrepStatsSubTab = "overview"; // "overview" | "weak" | "by_exam" | "history"
+  let examPrepWeakMetric = "wrong"; // "wrong" | "accuracy" | "turn_acc" | "time"
+  let examPrepHistoryFilter = "all"; // "all" | "exam" | "practice"
   const examPrepOpenGroups = { past: true, pretest: true, slide: false, other: true };
   const examPrepOptions = {
     timeLimit: 60,
     shuffleQ: true,
-    shuffleA: false,
-    prioritizeReview: false,
-    onlyPriority: false
+    shuffleA: true,
+    prioritizeReview: true,
+    onlyPriority: false,
+    flaggedRule: "priority",
+    wrongRule: "latest_wrong",
+    unseenRule: "unseen",
+    dailyNewLimit: 20
   };
+
+  function loadExamPrepPrefs() {
+    try {
+      const raw = localStorage.getItem(EXAM_PREP_PREFS_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (typeof p.timeLimit === "number") examPrepOptions.timeLimit = p.timeLimit;
+      if (typeof p.shuffleQ === "boolean") examPrepOptions.shuffleQ = p.shuffleQ;
+      if (typeof p.shuffleA === "boolean") examPrepOptions.shuffleA = p.shuffleA;
+      if (typeof p.prioritizeReview === "boolean") examPrepOptions.prioritizeReview = p.prioritizeReview;
+      if (typeof p.onlyPriority === "boolean") examPrepOptions.onlyPriority = p.onlyPriority;
+      if (p.flaggedRule) examPrepOptions.flaggedRule = p.flaggedRule;
+      if (p.wrongRule) examPrepOptions.wrongRule = p.wrongRule;
+      if (p.unseenRule) examPrepOptions.unseenRule = p.unseenRule;
+      if (typeof p.dailyNewLimit === "number") examPrepOptions.dailyNewLimit = Math.max(0, Math.min(200, p.dailyNewLimit));
+    } catch (_e) {}
+  }
+
+  function saveExamPrepPrefs() {
+    try {
+      localStorage.setItem(EXAM_PREP_PREFS_KEY, JSON.stringify(examPrepOptions));
+    } catch (_e) {}
+  }
+
+  function computeExamPrepSelectionStats(subject) {
+    const lessons = EXAM_PREP_LESSONS[subject.id] || [];
+    const poolTotal =
+      examPrepSource === "by_lesson" && examPrepSelectedLessons.size > 0
+        ? lessons
+            .filter((l) => examPrepSelectedLessons.has(l.num))
+            .reduce((sum, l) => sum + (Number(l.total) || 0), 0)
+        : Number(subject.questions) || 0;
+    return {
+      poolTotal,
+      flaggedMatch: 0,
+      flaggedTake: 0,
+      wrongMatch: 0,
+      wrongTake: 0,
+      unseenMatch: poolTotal,
+      unseenTake: poolTotal,
+      selectedCount: poolTotal
+    };
+  }
 
   function getExamPrepIconSvg(type) {
     switch (type) {
@@ -4348,33 +4446,348 @@
 
   function renderEndocrineMapSvg(selectedGland) {
     const hl = (id) => (selectedGland === id ? "is-selected" : "");
+    // Unified 185x270 viewBox: right-hand 5 rows sit at y = 27, 81, 135, 189, 243 (10%, 30%, 50%, 70%, 90%)
     return `
-      <svg class="ep-gland-svg" viewBox="0 0 180 260" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M90 18c22 0 36 16 36 37 0 15-8 28-18 33v13c18 6 38 18 44 44l10 56c2 10-5 19-15 19H33c-10 0-17-9-15-19l10-56c6-26 26-38 44-44V88c-10-5-18-18-18-33 0-21 14-37 36-37z" stroke="rgba(148,163,184,0.32)" stroke-width="1.6" fill="rgba(15,23,42,0.22)"/>
-        <g class="ep-gland-node ${hl("pituitary")}" data-ep-gland="pituitary">
-          <circle cx="90" cy="48" r="7" fill="rgba(52,211,153,0.32)" stroke="#34d399" stroke-width="1.5"/>
-          <line x1="97" y1="48" x2="176" y2="48" stroke="rgba(52,211,153,0.35)" stroke-dasharray="2 2"/>
+      <svg class="ep-gland-svg" viewBox="0 0 185 270" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bản đồ các tuyến nội tiết">
+        <g pointer-events="none">
+          <!-- Human head, neck & torso silhouette -->
+          <path d="M90 16c21 0 35 16 35 36 0 14-7 26-17 31v13c18 6 38 19 44 45l9 58c2 11-5 20-16 20H35c-11 0-18-9-16-20l9-58c6-26 26-39 44-45V83c-10-5-17-17-17-31 0-20 14-36 35-36z" stroke="rgba(148,163,184,0.34)" stroke-width="1.5" fill="rgba(15,23,42,0.22)"/>
+          <!-- Subtle kidney anatomical landmarks -->
+          <path d="M62 162c0-7 5-12 10-12 5 0 9 5 9 13 0 9-4 17-9 17-6 0-10-6-10-18z" stroke="rgba(148,163,184,0.22)" stroke-width="1.1" fill="rgba(148,163,184,0.06)"/>
+          <path d="M118 162c0-7-5-12-10-12-5 0-9 5-9 13 0 9 4 17 9 17 6 0 10-6 10-18z" stroke="rgba(148,163,184,0.22)" stroke-width="1.1" fill="rgba(148,163,184,0.06)"/>
         </g>
-        <g class="ep-gland-node ${hl("thyroid")}" data-ep-gland="thyroid">
-          <path d="M77 95c-5 0-9 5-9 11s4 11 9 11c3 0 6-2 8-5h10c2 3 5 5 8 5 5 0 9-5 9-11s-4-11-9-11c-3 0-6 2-8 5H85c-2-3-5-5-8-5z" fill="rgba(245,158,11,0.28)" stroke="#f59e0b" stroke-width="1.5"/>
-          <line x1="112" y1="104" x2="176" y2="104" stroke="rgba(245,158,11,0.35)" stroke-dasharray="2 2"/>
+
+        <!-- 1. Tuyến yên (Pituitary: base of brain / sella turcica) -> y = 27 -->
+        <g class="ep-gland-node ${hl("pituitary")}" data-ep-gland="pituitary" tabindex="0" role="button" aria-label="Tuyến yên: Bài 1, 8">
+          <circle cx="90" cy="50" r="8" fill="rgba(52,211,153,0.14)"/>
+          <ellipse cx="90" cy="50" rx="5.2" ry="4.2" fill="rgba(52,211,153,0.45)" stroke="#34d399" stroke-width="1.5"/>
+          <polyline class="ep-gland-line" points="95,50 132,50 148,27 185,27" stroke="#34d399"/>
+          <circle class="ep-gland-anchor" cx="95" cy="50" r="2.5" fill="#34d399"/>
         </g>
-        <g class="ep-gland-node ${hl("parathyroid")}" data-ep-gland="parathyroid">
-          <circle cx="76" cy="100" r="2.6" fill="#fbbf24"/>
-          <circle cx="104" cy="100" r="2.6" fill="#fbbf24"/>
-          <circle cx="76" cy="112" r="2.6" fill="#fbbf24"/>
-          <circle cx="104" cy="112" r="2.6" fill="#fbbf24"/>
+
+        <!-- 2. Tuyến giáp (Thyroid: butterfly bilobed in lower neck) -> y = 81 -->
+        <g class="ep-gland-node ${hl("thyroid")}" data-ep-gland="thyroid" tabindex="0" role="button" aria-label="Tuyến giáp: Bài 2, 7, 9, 13">
+          <path d="M77 95c-5 0-9 5-9 11s4 11 9 11c3 0 6-2 8-5h10c2 3 5 5 8 5 5 0 9-5 9-11s-4-11-9-11c-3 0-6 2-8 5H85c-2-3-5-5-8-5z" fill="rgba(245,158,11,0.3)" stroke="#f59e0b" stroke-width="1.5"/>
+          <polyline class="ep-gland-line" points="112,102 138,102 152,81 185,81" stroke="#f59e0b"/>
+          <circle class="ep-gland-anchor" cx="112" cy="102" r="2.5" fill="#f59e0b"/>
         </g>
-        <g class="ep-gland-node ${hl("adrenal")}" data-ep-gland="adrenal">
-          <path d="M62 158c0-6 6-11 13-11 6 0 11 4 11 10 0 5-5 9-12 9-7 0-12-3-12-8z" fill="rgba(56,189,248,0.26)" stroke="#38bdf8" stroke-width="1.5"/>
-          <path d="M118 158c0-6-6-11-13-11-6 0-11 4-11 10 0 5 5 9 12 9 7 0 12-3 12-8z" fill="rgba(56,189,248,0.26)" stroke="#38bdf8" stroke-width="1.5"/>
-          <line x1="118" y1="158" x2="176" y2="158" stroke="rgba(56,189,248,0.35)" stroke-dasharray="2 2"/>
+
+        <!-- 3. Tuyến cận giáp (Parathyroid: 4 posterior-medial poles) -> y = 135 -->
+        <g class="ep-gland-node ${hl("parathyroid")}" data-ep-gland="parathyroid" tabindex="0" role="button" aria-label="Tuyến cận giáp: Bài 5">
+          <circle cx="81" cy="99" r="2.8" fill="#fbbf24" stroke="#1e293b" stroke-width="0.9"/>
+          <circle cx="99" cy="99" r="2.8" fill="#fbbf24" stroke="#1e293b" stroke-width="0.9"/>
+          <circle cx="81" cy="113" r="2.8" fill="#fbbf24" stroke="#1e293b" stroke-width="0.9"/>
+          <circle cx="99" cy="113" r="2.8" fill="#fbbf24" stroke="#1e293b" stroke-width="0.9"/>
+          <polyline class="ep-gland-line" points="102,113 136,113 152,135 185,135" stroke="#fbbf24"/>
+          <circle class="ep-gland-anchor" cx="102" cy="113" r="2.4" fill="#fbbf24"/>
         </g>
-        <g class="ep-gland-node ${hl("pancreas")}" data-ep-gland="pancreas">
-          <path d="M68 182c12-6 36-8 46-2 6 4 4 13-4 15-13 3-34 2-44-3-5-2-4-7 2-10z" fill="rgba(74,222,128,0.28)" stroke="#4ade80" stroke-width="1.5"/>
-          <line x1="116" y1="186" x2="176" y2="186" stroke="rgba(74,222,128,0.35)" stroke-dasharray="2 2"/>
+
+        <!-- 4. Tuyến thượng thận (Adrenal caps on superior renal poles) -> y = 189 -->
+        <g class="ep-gland-node ${hl("adrenal")}" data-ep-gland="adrenal" tabindex="0" role="button" aria-label="Tuyến thượng thận: Bài 3, 7, 10, 11, 14">
+          <path d="M62 152c2-6 8-9 13-7 5 2 7 6 5 10-4-1-12-1-18-3z" fill="rgba(56,189,248,0.34)" stroke="#38bdf8" stroke-width="1.4"/>
+          <path d="M118 152c-2-6-8-9-13-7-5 2-7 6-5 10 4-1 12-1 18-3z" fill="rgba(56,189,248,0.34)" stroke="#38bdf8" stroke-width="1.4"/>
+          <polyline class="ep-gland-line" points="117,151 142,151 156,189 185,189" stroke="#38bdf8"/>
+          <circle class="ep-gland-anchor" cx="117" cy="151" r="2.5" fill="#38bdf8"/>
+        </g>
+
+        <!-- 5. Tuyến tụy (Pancreas: retroperitoneal oblique organ) -> y = 243 -->
+        <g class="ep-gland-node ${hl("pancreas")}" data-ep-gland="pancreas" tabindex="0" role="button" aria-label="Tuyến tụy: Bài 4, 12, 15">
+          <path d="M72 184c12-6 33-12 45-7 5 2 4 10-3 12-13 4-32 7-42 3-5-2-5-6 0-8z" fill="rgba(74,222,128,0.32)" stroke="#4ade80" stroke-width="1.4"/>
+          <polyline class="ep-gland-line" points="115,184 136,184 156,243 185,243" stroke="#4ade80"/>
+          <circle class="ep-gland-anchor" cx="115" cy="184" r="2.5" fill="#4ade80"/>
         </g>
       </svg>
+    `;
+  }
+
+  function renderExamPrepWrongReviewView(subject, lessons) {
+    const dailyLimit = examPrepOptions.dailyNewLimit || 20;
+    const reviewDue = 0;
+    const newDue = 0;
+    const totalDue = reviewDue + newDue;
+    const circumference = 276.46;
+    const offset = circumference;
+
+    const getShortLessonLabel = (l) => {
+      if (/^phụ lục/i.test(l.title)) return "Phụ lục";
+      const m = /^(Bài\s*\d+)/i.exec(l.title);
+      return m ? m[1] : l.title;
+    };
+
+    return `
+      <div class="ep-sr-wrap">
+        <section class="ep-ws-card ep-sr-hero">
+          <div class="ep-sr-ring-wrap">
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <circle class="ep-sr-ring-track" cx="50" cy="50" r="44"></circle>
+              <circle class="ep-sr-ring-fill" cx="50" cy="50" r="44" stroke-dasharray="${circumference}" stroke-dashoffset="${offset.toFixed(1)}"></circle>
+            </svg>
+            <div class="ep-sr-ring-center">
+              <strong>${totalDue}</strong>
+              <span>còn lại</span>
+            </div>
+          </div>
+          <div class="ep-sr-hero-body">
+            <div class="ep-ws-card-title">HÔM NAY</div>
+            <p class="ep-sr-headline num-tabular">Hôm nay cần ôn ${totalDue} câu.</p>
+            <div class="ep-sr-pills">
+              <span class="ep-sr-pill is-blue">${reviewDue} đến hạn ôn lại</span>
+              <span class="ep-sr-pill is-amber">${newDue} câu mới · tối đa ${dailyLimit}/ngày</span>
+            </div>
+            <button type="button" class="btn ep-start-btn" id="btn-ep-start-sr" ${totalDue === 0 ? "disabled" : ""}>Bắt đầu ôn · ${totalDue} câu →</button>
+          </div>
+        </section>
+
+        <div class="ep-sr-mid-grid">
+          <section class="ep-ws-card">
+            <h3 class="ep-ws-card-title">LỊCH ÔN 14 NGÀY TỚI</h3>
+            <div class="ep-empty-box" style="margin-top: 0.85rem; padding: 2.2rem 1rem;">
+              Chưa có câu nào được hẹn ôn. Ôn xong lượt đầu, lịch các ngày tới sẽ hiện ở đây.
+            </div>
+          </section>
+
+          <section class="ep-ws-card">
+            <h3 class="ep-ws-card-title">MỨC ĐỘ NHỚ · 0 CÂU</h3>
+            <div class="ep-sr-legend">
+              <span><i style="background:#f59e0b"></i> Chưa ôn <strong>0</strong></span>
+              <span><i style="background:#f87171"></i> Đang học lại <strong>0</strong></span>
+              <span><i style="background:#38bdf8"></i> Đang nhớ <strong>0</strong></span>
+              <span><i style="background:#4ade80"></i> Nhớ chắc <strong>0</strong></span>
+            </div>
+            ${
+              lessons.length > 0
+                ? `<div class="ep-sr-mem-list">
+                    ${lessons
+                      .map(
+                        (l) => `
+                      <div class="ep-sr-mem-row" title="${escapeHtml(l.title)} · Chưa ôn: 0, Học lại: 0, Đang nhớ: 0, Nhớ chắc: 0">
+                        <span>${escapeHtml(getShortLessonLabel(l))}</span>
+                        <div class="ep-sr-mem-bar"></div>
+                        <span class="num-tabular" style="text-align:right;color:var(--text-muted);">0</span>
+                      </div>
+                    `
+                      )
+                      .join("")}
+                  </div>`
+                : `<div class="ep-empty-box">Chưa có danh sách bài học cho môn này.</div>`
+            }
+          </section>
+        </div>
+
+        <section class="ep-ws-card">
+          <h3 class="ep-ws-card-title">CÁCH HOẠT ĐỘNG</h3>
+          <div class="ep-sr-how-grid">
+            <div class="ep-sr-how-item">
+              <span class="ep-sr-how-icon" style="color:var(--amber-accent);">⚠</span>
+              <div>
+                <strong>Sai hoặc đánh dấu là vào hàng</strong>
+                <p>Câu bạn làm sai hay đánh dấu ở bất kỳ đâu sẽ vào đây. Mỗi ngày mở thêm một số câu mới để hàng ôn không dồn quá tải.</p>
+              </div>
+            </div>
+            <div class="ep-sr-how-item">
+              <span class="ep-sr-how-icon" style="color:#818cf8;">☑</span>
+              <div>
+                <strong>Làm lại rồi tự chấm</strong>
+                <p>Chọn sai thì tính là Quên. Chọn đúng thì bấm mức bạn nhớ: Nhớ một phần, Nhớ có cố gắng hay Rất dễ nhớ. Mỗi nút ghi sẵn bao lâu nữa câu quay lại.</p>
+              </div>
+            </div>
+            <div class="ep-sr-how-item">
+              <span class="ep-sr-how-icon" style="color:var(--brand-primary);">〰</span>
+              <div>
+                <strong>Nhớ càng chắc, lần sau càng xa</strong>
+                <p>Khoảng ôn giãn dần, ví dụ 1 ngày, 4 ngày, 2 tuần, 1 tháng, để bạn ôn đúng lúc sắp quên. Làm sai câu đó ở Luyện tập hay Thi thử thì nó đến hạn lại ngay. Môn có ngày thi thì không câu nào hẹn sau ngày thi.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="ep-sr-stepper-bar">
+          <strong>Câu mới mỗi ngày</strong>
+          <div class="ep-sr-stepper">
+            <button type="button" data-ep-daily-step="-5" aria-label="Giảm giới hạn mỗi ngày">−</button>
+            <span id="ep-daily-limit-val">${dailyLimit}</span>
+            <button type="button" data-ep-daily-step="5" aria-label="Tăng giới hạn mỗi ngày">+</button>
+          </div>
+          <span>Câu đến hạn ôn lại luôn được ôn hết, không tính vào giới hạn này.</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderExamPrepStatsView(subject, lessons) {
+    const subTabs = [
+      { id: "overview", label: "Tổng quan" },
+      { id: "weak", label: "Chỗ yếu" },
+      { id: "by_exam", label: "Theo đề" },
+      { id: "history", label: "Lịch sử" }
+    ];
+    const totalQ = Number(subject.questions) || 0;
+    const circumference = 276.46;
+
+    let bodyHtml = "";
+    if (examPrepStatsSubTab === "overview") {
+      bodyHtml = `
+        <p class="ep-stats-caption">Tính theo lần làm gần nhất của mỗi câu. Thi thử được ghi điểm sau khi nộp bài, luyện tập được ghi ngay khi chọn đáp án.</p>
+        <div class="ep-stats-hero-grid">
+          <section class="ep-ws-card ep-stats-ring-card">
+            <div class="ep-sr-ring-wrap">
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <circle class="ep-sr-ring-track" cx="50" cy="50" r="44"></circle>
+                <circle class="ep-sr-ring-fill" cx="50" cy="50" r="44" stroke-dasharray="${circumference}" stroke-dashoffset="${circumference}"></circle>
+              </svg>
+              <div class="ep-sr-ring-center"><strong>0%</strong></div>
+            </div>
+            <div>
+              <div class="num-tabular" style="font-size:1.85rem;color:var(--text-primary);">0 <span style="font-size:1rem;color:var(--text-muted);font-weight:600;">/ ${totalQ}</span></div>
+              <div style="font-size:0.84rem;color:var(--text-secondary);">câu đã làm</div>
+              <div class="num-tabular" style="font-size:0.8rem;color:var(--text-muted);margin-top:0.2rem;font-weight:500;">còn ${totalQ} câu chưa làm</div>
+            </div>
+          </section>
+
+          <div style="display:flex;flex-direction:column;gap:0.85rem;">
+            <div class="ep-stats-mini-grid">
+              <div class="ep-stats-mini-card">
+                <div class="ep-stats-mini-val" style="color:var(--brand-primary);">0%</div>
+                <div class="ep-ws-kpi-label">đúng ở lần gần nhất</div>
+              </div>
+              <div class="ep-stats-mini-card">
+                <div class="ep-stats-mini-val" style="color:var(--rose-accent);">0</div>
+                <div class="ep-ws-kpi-label">câu đang sai</div>
+              </div>
+              <div class="ep-stats-mini-card">
+                <div class="ep-stats-mini-val">—</div>
+                <div class="ep-ws-kpi-label">điểm TB 5 lần thi gần nhất</div>
+              </div>
+            </div>
+
+            <section class="ep-ws-card" style="padding:0.95rem 1.1rem;">
+              <h3 class="ep-ws-card-title">BÀI CẦN ÔN NHẤT</h3>
+              <div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.45rem;">Chưa có dữ liệu làm bài. Bấm một bài sau khi làm để luyện ngay các câu chưa đúng.</div>
+            </section>
+          </div>
+        </div>
+
+        <div class="ep-sr-mid-grid">
+          <section class="ep-ws-card">
+            <h3 class="ep-ws-card-title">ĐỘ CHÍNH XÁC MỖI LƯỢT CHỌN</h3>
+            <div class="ep-stats-3col">
+              <div class="ep-stats-subbox"><strong class="num-tabular">-</strong><div class="ep-ws-kpi-label">Hôm nay · đúng 0/0 lượt</div></div>
+              <div class="ep-stats-subbox"><strong class="num-tabular">-</strong><div class="ep-ws-kpi-label">7 ngày qua · đúng 0/0 lượt</div></div>
+              <div class="ep-stats-subbox"><strong class="num-tabular">-</strong><div class="ep-ws-kpi-label">Từ trước đến nay · 0/0 lượt</div></div>
+            </div>
+            <div class="ep-lesson-footnote" style="margin-top:0.6rem;">Tính mọi lượt chọn, kể cả làm lại. Theo từng bài: xem mục Chỗ yếu.</div>
+          </section>
+
+          <section class="ep-ws-card">
+            <h3 class="ep-ws-card-title">THỜI GIAN MỖI CÂU</h3>
+            <div class="ep-stats-3col">
+              <div class="ep-stats-subbox"><strong class="num-tabular">0 giây</strong><div class="ep-ws-kpi-label">Trung bình · 0 lượt</div></div>
+              <div class="ep-stats-subbox"><strong class="num-tabular">0 giây</strong><div class="ep-ws-kpi-label">Khi làm đúng · 0 lượt</div></div>
+              <div class="ep-stats-subbox"><strong class="num-tabular">0 giây</strong><div class="ep-ws-kpi-label">Khi làm sai · 0 lượt</div></div>
+            </div>
+            <div class="ep-lesson-footnote" style="margin-top:0.6rem;">Từ lúc câu hiện ra đến khi chọn đáp án.</div>
+          </section>
+        </div>
+      `;
+    } else if (examPrepStatsSubTab === "weak") {
+      const metrics = [
+        { id: "wrong", label: "Câu đang sai", desc: "Số câu mà lần làm gần nhất bạn trả lời sai." },
+        { id: "accuracy", label: "Tỷ lệ đúng", desc: "Tỷ lệ câu trả lời đúng theo từng bài." },
+        { id: "turn_acc", label: "Chính xác mỗi lượt", desc: "Tỷ lệ chọn đúng tính trên mọi lượt làm." },
+        { id: "time", label: "Thời gian mỗi câu", desc: "Thời gian trung bình mỗi câu theo bài." }
+      ];
+      const activeMetric = metrics.find((m) => m.id === examPrepWeakMetric) || metrics[0];
+      bodyHtml = `
+        <section class="ep-ws-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.65rem;">
+            <h3 class="ep-ws-card-title">THEO BÀI</h3>
+            <div class="ep-filter-pills">
+              ${metrics.map((m) => `<button type="button" class="ep-filter-pill ${examPrepWeakMetric === m.id ? "active" : ""}" data-ep-weak-metric="${m.id}">${m.label}</button>`).join("")}
+            </div>
+          </div>
+          <p class="ep-stats-caption" style="margin-top:0.45rem;">${activeMetric.desc}</p>
+          ${
+            lessons.length > 0
+              ? `<div class="ep-lesson-list" style="margin-top:0.65rem;">
+                  ${lessons
+                    .map(
+                      (l) => `
+                    <div class="ep-lesson-row">
+                      <div class="ep-lesson-row-title">${escapeHtml(l.title)}</div>
+                      <div class="ep-lesson-row-bar"><span style="width:0%"></span></div>
+                      <div class="ep-lesson-row-num num-tabular">0</div>
+                      <div class="ep-lesson-row-pct num-tabular">${examPrepWeakMetric === "time" ? "0s" : "0%"}</div>
+                    </div>
+                  `
+                    )
+                    .join("")}
+                </div>`
+              : `<div class="ep-empty-box" style="margin-top:0.75rem;">Chưa có danh sách bài học cho môn này.</div>`
+          }
+        </section>
+
+        <div class="ep-sr-mid-grid">
+          <section class="ep-ws-card">
+            <h3 class="ep-ws-card-title">CÂU SAI NHIỀU LẦN NHẤT</h3>
+            <div class="ep-empty-box" style="margin:0.75rem 0;">Chưa có câu nào sai nhiều lần.</div>
+            <button type="button" class="btn btn-primary btn-sm" disabled>Luyện 10 câu này</button>
+          </section>
+          <section class="ep-ws-card">
+            <h3 class="ep-ws-card-title">CÂU TỐN THỜI GIAN NHẤT</h3>
+            <div class="ep-empty-box" style="margin:0.75rem 0;">Chưa có dữ liệu thời gian trả lời câu hỏi.</div>
+            <button type="button" class="btn btn-primary btn-sm" disabled>Luyện 10 câu này</button>
+          </section>
+        </div>
+      `;
+    } else if (examPrepStatsSubTab === "by_exam") {
+      bodyHtml = `
+        <section class="ep-ws-card">
+          <h3 class="ep-ws-card-title">ĐIỂM CÁC LẦN THI THỬ</h3>
+          <div class="ep-empty-box" style="margin-top:0.75rem;padding:2.2rem 1rem;">Chưa có lượt thi thử nào để vẽ biểu đồ điểm (thang 0–10).</div>
+        </section>
+        <section class="ep-ws-card">
+          <h3 class="ep-ws-card-title">THEO ĐỀ</h3>
+          <div class="ep-table-wrap" style="margin-top:0.65rem;">
+            <table class="ep-table">
+              <thead><tr><th>ĐỀ</th><th>SỐ CÂU</th><th>ĐÃ LÀM</th><th>ĐÚNG</th><th></th></tr></thead>
+              <tbody><tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:1.4rem;">Chưa có đề nào cho môn này.</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    } else {
+      bodyHtml = `
+        <section class="ep-ws-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.65rem;">
+            <div class="ep-filter-pills">
+              ${[
+                { id: "all", label: "Tất cả (0)" },
+                { id: "exam", label: "Thi thử (0)" },
+                { id: "practice", label: "Luyện tập (0)" }
+              ]
+                .map((f) => `<button type="button" class="ep-filter-pill ${examPrepHistoryFilter === f.id ? "active" : ""}" data-ep-hist-filter="${f.id}">${f.label}</button>`)
+                .join("")}
+            </div>
+            <button type="button" class="btn btn-sm" data-ep-quick="import-session">Nhập phiên được chia sẻ</button>
+          </div>
+          <div class="ep-table-wrap" style="margin-top:0.85rem;">
+            <table class="ep-table">
+              <thead><tr><th>THỜI GIAN</th><th>LOẠI</th><th>KẾT QUẢ</th><th>LÀM TRONG</th><th></th></tr></thead>
+              <tbody><tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:1.6rem;">Chưa có lịch sử làm bài nào.</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    return `
+      <div class="ep-stats-wrap">
+        <div class="ep-stats-subnav" role="tablist" aria-label="Mục thống kê">
+          <span class="ep-stats-indicator" aria-hidden="true"></span>
+          ${subTabs.map((t) => `<button type="button" class="ep-stats-subtab ${examPrepStatsSubTab === t.id ? "active" : ""}" data-ep-stats-tab="${t.id}">${t.label}</button>`).join("")}
+        </div>
+        ${bodyHtml}
+      </div>
     `;
   }
 
@@ -4572,6 +4985,8 @@
             .join("")
         : `<div class="ep-empty-box" style="margin-top: 0.75rem;">Chưa có danh sách bài học cho môn này.</div>`;
 
+    const selStats = computeExamPrepSelectionStats(subject);
+
     return `
       <div class="ep-workspace" data-theme="${escapeHtml(subject.theme || "amber")}">
         <div class="ep-ws-header">
@@ -4599,13 +5014,19 @@
             <div class="ep-ws-kpi-val mono">0 <small>0%</small></div>
             <div class="ep-ws-kpi-label">Đúng (lần gần nhất)</div>
           </div>
-          <div class="ep-ws-kpi is-rose">
+          <div class="ep-ws-kpi is-rose is-actionable" role="button" tabindex="0" data-ep-mode="wrong" aria-label="Ôn tập câu đang sai">
             <div class="ep-ws-kpi-val mono">0</div>
-            <div class="ep-ws-kpi-label">Đang sai</div>
+            <div class="ep-ws-kpi-foot">
+              <div class="ep-ws-kpi-label">Đang sai</div>
+              <span class="ep-ws-kpi-chev" aria-hidden="true">›</span>
+            </div>
           </div>
-          <div class="ep-ws-kpi is-amber">
+          <div class="ep-ws-kpi is-amber is-actionable" role="button" tabindex="0" data-ep-quick="flagged" aria-label="Ôn tập câu đã đánh dấu">
             <div class="ep-ws-kpi-val mono">0</div>
-            <div class="ep-ws-kpi-label">Đã đánh dấu</div>
+            <div class="ep-ws-kpi-foot">
+              <div class="ep-ws-kpi-label">Đã đánh dấu</div>
+              <span class="ep-ws-kpi-chev" aria-hidden="true">›</span>
+            </div>
           </div>
           <div class="ep-ws-kpi is-blue">
             <div class="ep-ws-kpi-val mono">0</div>
@@ -4617,6 +5038,18 @@
           <span class="ep-mode-indicator" aria-hidden="true"></span>
           ${modeTabsHtml}
         </div>
+
+        ${
+          examPrepMode === "wrong"
+            ? renderExamPrepWrongReviewView(subject, lessons)
+            : examPrepMode === "stats"
+              ? renderExamPrepStatsView(subject, lessons)
+              : examPrepMode === "anki"
+                ? `<div class="ep-ws-card" style="text-align:center;padding:36px 20px;">
+                    <div style="font-size:16px;font-weight:700;margin-bottom:6px;">Thẻ ghi nhớ Anki · ${escapeHtml(subject.title)}</div>
+                    <div style="font-size:13px;color:var(--text-secondary);">Chưa có bộ thẻ Anki cho môn này. Hãy bổ sung dữ liệu câu hỏi hoặc thẻ để bắt đầu ôn tập.</div>
+                  </div>`
+                : `
 
         ${
           examPrepMode === "practice"
@@ -4817,45 +5250,37 @@
                     examPrepOptions.prioritizeReview
                       ? `
                     <div class="ep-priority-panel">
-                      <div class="ep-priority-row">
-                        <div class="ep-priority-left">
-                          <span class="ep-priority-num is-1">1</span>
-                          <div>
-                            <strong>Câu đánh dấu</strong>
-                            <small class="num-tabular">0 câu phù hợp · bài này lấy 0</small>
+                      ${EXAM_PREP_RULE_CONFIG.priorityRules
+                        .map((rule) => {
+                          const matchCount =
+                            rule.key === "flaggedRule"
+                              ? selStats.flaggedMatch
+                              : rule.key === "wrongRule"
+                                ? selStats.wrongMatch
+                                : selStats.unseenMatch;
+                          const takeCount =
+                            rule.key === "flaggedRule"
+                              ? selStats.flaggedTake
+                              : rule.key === "wrongRule"
+                                ? selStats.wrongTake
+                                : selStats.unseenTake;
+                          const curVal = examPrepOptions[rule.key];
+                          return `
+                          <div class="ep-priority-row">
+                            <div class="ep-priority-left">
+                              <span class="ep-priority-num ${rule.cls}">${rule.num}</span>
+                              <div>
+                                <strong>${escapeHtml(rule.title)}</strong>
+                                <small class="num-tabular">${matchCount} câu phù hợp · bài này lấy ${takeCount}</small>
+                              </div>
+                            </div>
+                            <select class="select-control ep-priority-select" data-ep-rule-select="${rule.key}" aria-label="Ưu tiên ${escapeHtml(rule.title.toLowerCase())}">
+                              ${rule.options.map((opt) => `<option value="${opt.value}" ${curVal === opt.value ? "selected" : ""}>${escapeHtml(opt.label)}</option>`).join("")}
+                            </select>
                           </div>
-                        </div>
-                        <select class="select-control ep-priority-select" aria-label="Ưu tiên câu đánh dấu">
-                          <option>Ưu tiên</option>
-                          <option>Bỏ qua</option>
-                        </select>
-                      </div>
-                      <div class="ep-priority-row">
-                        <div class="ep-priority-left">
-                          <span class="ep-priority-num is-2">2</span>
-                          <div>
-                            <strong>Câu sai</strong>
-                            <small class="num-tabular">0 câu phù hợp · bài này lấy 0</small>
-                          </div>
-                        </div>
-                        <select class="select-control ep-priority-select" aria-label="Ưu tiên câu sai">
-                          <option>Đang sai ở lần làm gần nhất</option>
-                          <option>Từng làm sai</option>
-                        </select>
-                      </div>
-                      <div class="ep-priority-row">
-                        <div class="ep-priority-left">
-                          <span class="ep-priority-num is-3">3</span>
-                          <div>
-                            <strong>Câu chưa làm</strong>
-                            <small class="num-tabular">0 câu phù hợp · bài này lấy 0</small>
-                          </div>
-                        </div>
-                        <select class="select-control ep-priority-select" aria-label="Ưu tiên câu chưa làm">
-                          <option>Chưa từng làm</option>
-                          <option>Bỏ qua</option>
-                        </select>
-                      </div>
+                        `;
+                        })
+                        .join("")}
                       <label class="ep-option-row ep-option-toggle" style="border-radius:12px;border:1px solid var(--glass-border);background:var(--bg-surface-subtle);">
                         <div>
                           <strong>Chỉ lấy câu ưu tiên</strong>
@@ -4871,15 +5296,19 @@
 
                 <div class="ep-start-bar">
                   <div class="ep-start-info">
-                    <strong class="num-tabular">0</strong>
+                    <strong class="num-tabular">${selStats.selectedCount}</strong>
                     <div>
                       <div class="ep-start-title">câu sẽ được chọn</div>
                       <div class="ep-start-sub">${examPrepMode === "practice" ? "Luyện tập · hiện đáp án ngay sau mỗi câu" : `${examPrepMode === "exam" ? "Thi thử" : "Ôn tập"} · ${examPrepOptions.timeLimit > 0 ? `${examPrepOptions.timeLimit} phút` : "Không giới hạn"}`}</div>
                     </div>
                   </div>
-                  <button type="button" class="btn btn-primary ep-start-btn" id="btn-ep-start-quiz">${examPrepMode === "practice" ? "Bắt đầu luyện →" : "Bắt đầu thi →"}</button>
+                  <button type="button" class="btn btn-primary ep-start-btn" id="btn-ep-start-quiz" ${selStats.selectedCount === 0 ? "disabled" : ""}>${examPrepMode === "practice" ? "Bắt đầu luyện →" : "Bắt đầu thi →"}</button>
                 </div>
-                <div class="ep-start-hint">Không có câu nào khớp lựa chọn. Hãy bổ sung dữ liệu đề hoặc câu hỏi để bắt đầu.</div>
+                ${
+                  selStats.selectedCount === 0
+                    ? `<div class="ep-start-hint">Không có câu nào khớp lựa chọn. Hãy chọn thêm bài hoặc đề.</div>`
+                    : ""
+                }
               `
               }
             </section>
@@ -4915,6 +5344,8 @@
             </section>
           </div>
         </div>
+        `
+        }
       </div>
     `;
   }
@@ -4929,6 +5360,7 @@
       if (activeSub) {
         root.innerHTML = renderExamPrepSubjectDetail(activeSub);
         if (typeof syncModeBarIndicator === "function") syncModeBarIndicator();
+        if (typeof syncStatsSubIndicator === "function") syncStatsSubIndicator();
         return;
       }
       examPrepActiveSubjectId = null;
@@ -5124,6 +5556,7 @@
 
   let lastMainNavRect = null;
   let lastModeBarRect = null;
+  let lastStatsSubRect = null;
 
   function ensureMainTabIndicator() {
     const nav = document.querySelector(".tab-nav");
@@ -5198,6 +5631,37 @@
     lastModeBarRect = { x, w };
   }
 
+  function syncStatsSubIndicator() {
+    const bar = document.querySelector(".ep-stats-subnav");
+    if (!bar) return;
+    const ind = bar.querySelector(".ep-stats-indicator");
+    const active = bar.querySelector(".ep-stats-subtab.active");
+    if (!ind || !active) return;
+    bar.classList.add("has-indicator");
+    const x = active.offsetLeft;
+    const w = active.offsetWidth;
+    if (!w) return;
+    const applyPos = (px, pw) => {
+      ind.style.opacity = "1";
+      ind.style.transform = `translate3d(${px}px, 0, 0) scaleX(${pw / 100})`;
+    };
+    if (lastStatsSubRect && (lastStatsSubRect.x !== x || lastStatsSubRect.w !== w)) {
+      const prevTrans = ind.style.transition;
+      ind.style.transition = "none";
+      applyPos(lastStatsSubRect.x, lastStatsSubRect.w);
+      void ind.offsetWidth;
+      ind.style.transition = prevTrans;
+      requestAnimationFrame(() => applyPos(x, w));
+    } else {
+      const prevTrans = ind.style.transition;
+      ind.style.transition = "none";
+      applyPos(x, w);
+      void ind.offsetWidth;
+      ind.style.transition = prevTrans;
+    }
+    lastStatsSubRect = { x, w };
+  }
+
   function initMorphingIndicators() {
     syncMainTabIndicator(true);
     const nav = document.querySelector(".tab-nav");
@@ -5205,18 +5669,21 @@
       const ro = new ResizeObserver(() => {
         syncMainTabIndicator(true);
         syncModeBarIndicator();
+        syncStatsSubIndicator();
       });
       ro.observe(nav);
     } else {
       window.addEventListener("resize", () => {
         syncMainTabIndicator(true);
         syncModeBarIndicator();
+        syncStatsSubIndicator();
       });
     }
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
         syncMainTabIndicator(true);
         syncModeBarIndicator();
+        syncStatsSubIndicator();
       });
     }
   }
@@ -5698,6 +6165,32 @@
           showToast("Chưa có câu hỏi nào trong mục này.");
           return;
         }
+        const dailyStepBtn = e.target.closest("[data-ep-daily-step]");
+        if (dailyStepBtn) {
+          const delta = Number(dailyStepBtn.getAttribute("data-ep-daily-step")) || 0;
+          examPrepOptions.dailyNewLimit = Math.max(0, Math.min(200, (examPrepOptions.dailyNewLimit || 20) + delta));
+          saveExamPrepPrefs();
+          renderExamPrep();
+          return;
+        }
+        const statsTabBtn = e.target.closest("[data-ep-stats-tab]");
+        if (statsTabBtn) {
+          examPrepStatsSubTab = statsTabBtn.getAttribute("data-ep-stats-tab") || "overview";
+          renderExamPrep();
+          return;
+        }
+        const weakMetricBtn = e.target.closest("[data-ep-weak-metric]");
+        if (weakMetricBtn) {
+          examPrepWeakMetric = weakMetricBtn.getAttribute("data-ep-weak-metric") || "wrong";
+          renderExamPrep();
+          return;
+        }
+        const histFilterBtn = e.target.closest("[data-ep-hist-filter]");
+        if (histFilterBtn) {
+          examPrepHistoryFilter = histFilterBtn.getAttribute("data-ep-hist-filter") || "all";
+          renderExamPrep();
+          return;
+        }
         if (e.target.closest("#btn-ep-start-quiz")) {
           showToast("Chưa có câu hỏi nào. Hãy bổ sung bộ đề để bắt đầu làm bài.");
           return;
@@ -5732,6 +6225,7 @@
           }
         } else if (e.target.id === "ep-opt-time") {
           examPrepOptions.timeLimit = Math.max(0, Math.min(300, Number(e.target.value) || 0));
+          saveExamPrepPrefs();
           const sub = examPrepRoot.querySelector(".ep-start-sub");
           if (sub) {
             sub.textContent = `${examPrepMode === "exam" ? "Thi thử" : "Luyện tập"} · ${examPrepOptions.timeLimit > 0 ? `${examPrepOptions.timeLimit} phút` : "Không giới hạn"}`;
@@ -5745,16 +6239,68 @@
           if (e.target.checked) examPrepSelectedLessons.add(num);
           else examPrepSelectedLessons.delete(num);
           renderExamPrep();
+        } else if (e.target.matches("[data-ep-rule-select]")) {
+          const key = e.target.getAttribute("data-ep-rule-select");
+          if (key) {
+            examPrepOptions[key] = e.target.value;
+            saveExamPrepPrefs();
+            renderExamPrep();
+          }
         } else if (e.target.id === "ep-opt-shuffle-q") {
           examPrepOptions.shuffleQ = e.target.checked;
+          saveExamPrepPrefs();
         } else if (e.target.id === "ep-opt-shuffle-a") {
           examPrepOptions.shuffleA = e.target.checked;
+          saveExamPrepPrefs();
         } else if (e.target.id === "ep-opt-prioritize") {
           examPrepOptions.prioritizeReview = e.target.checked;
+          saveExamPrepPrefs();
           renderExamPrep();
         } else if (e.target.id === "ep-opt-only-priority") {
           examPrepOptions.onlyPriority = e.target.checked;
+          saveExamPrepPrefs();
+          renderExamPrep();
         }
+      });
+
+      const setGlandHover = (el, glandId) => {
+        const layout = el && el.closest(".ep-gland-layout");
+        if (!layout) return;
+        if (glandId) layout.setAttribute("data-hover-gland", glandId);
+        else layout.removeAttribute("data-hover-gland");
+      };
+
+      examPrepRoot.addEventListener("pointerover", (e) => {
+        const target = e.target.closest("[data-ep-gland]");
+        if (target) setGlandHover(target, target.getAttribute("data-ep-gland"));
+      });
+
+      examPrepRoot.addEventListener("pointerout", (e) => {
+        const target = e.target.closest("[data-ep-gland]");
+        if (!target) return;
+        const related = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest("[data-ep-gland]") : null;
+        if (related && related.getAttribute("data-ep-gland") === target.getAttribute("data-ep-gland")) return;
+        if (!related) setGlandHover(target, null);
+      });
+
+      examPrepRoot.addEventListener("focusin", (e) => {
+        const target = e.target.closest("[data-ep-gland]");
+        if (target) setGlandHover(target, target.getAttribute("data-ep-gland"));
+      });
+
+      examPrepRoot.addEventListener("focusout", (e) => {
+        const target = e.target.closest("[data-ep-gland]");
+        if (!target) return;
+        const related = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest("[data-ep-gland]") : null;
+        if (!related) setGlandHover(target, null);
+      });
+
+      examPrepRoot.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const target = e.target.closest("[data-ep-gland], .ep-ws-kpi.is-actionable");
+        if (!target) return;
+        e.preventDefault();
+        target.click();
       });
     }
 
@@ -7194,6 +7740,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     loadSyncConfig();
     loadGcalConfig();
+    loadExamPrepPrefs();
     loadState();
     touchCurrentDevice(false);
     applyTheme();
