@@ -12,8 +12,17 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
-      version: "1.3.241226",
-      date: "24/12/2026",
+      version: "1.4.251226",
+      date: "25/12/2026",
+      title: "Sửa logic ngày tháng phiên bản",
+      items: [
+        { type: "fix", title: "Đồng bộ ngày 25/12 cho 1.2 và 1.3", detail: "Sửa lại các bản 1.2 và 1.3 từ 24/12 thành 25/12/2026 và chặn script phát hành lùi ngày khi đồng hồ runner lệch múi giờ." },
+        { type: "improve", title: "Tăng MAJOR khi sang ngày mới", detail: "Cùng ngày tăng MINOR (1.3.251226 → 1.4.251226); sang ngày mới có chỉnh sửa tự chuyển sang MAJOR+1.1 (2.1.261226)." },
+      ],
+    },
+    {
+      version: "1.3.251226",
+      date: "25/12/2026",
       title: "Đồng bộ cách phát hành",
       items: [
         { type: "improve", title: "Cập nhật phiên bản nhất quán", detail: "Thêm script phát hành để tăng MINOR, ghi lịch sử cập nhật và đồng bộ nhãn phiên bản cùng cache." },
@@ -21,8 +30,8 @@
       ],
     },
     {
-      version: "1.2.241226",
-      date: "24/12/2026",
+      version: "1.2.251226",
+      date: "25/12/2026",
       title: "Cập nhật phiên bản và giao diện",
       items: [
         { type: "improve", title: "Quy tắc tăng phiên bản", detail: "Script phát hành tăng MINOR, thêm mục lịch sử và đồng bộ các nhãn phiên bản cùng cache." },

@@ -17,6 +17,20 @@ function getVietnamDate() {
   };
 }
 
+function stampToNumber(ddmmyy) {
+  if (!/^\d{6}$/.test(ddmmyy)) {
+    throw new Error(`Invalid ddmmyy date stamp: ${ddmmyy}`);
+  }
+  const dd = Number(ddmmyy.slice(0, 2));
+  const mm = Number(ddmmyy.slice(2, 4));
+  const yy = Number(ddmmyy.slice(4, 6));
+  return (2000 + yy) * 10000 + mm * 100 + dd;
+}
+
+function stampToLabel(ddmmyy) {
+  return `${ddmmyy.slice(0, 2)}/${ddmmyy.slice(2, 4)}/20${ddmmyy.slice(4, 6)}`;
+}
+
 function getDate(versionDate) {
   if (!versionDate) return getVietnamDate();
   if (!/^\d{6}$/.test(versionDate)) {
@@ -24,14 +38,25 @@ function getDate(versionDate) {
   }
   return {
     stamp: versionDate,
-    label: `${versionDate.slice(0, 2)}/${versionDate.slice(2, 4)}/20${versionDate.slice(4)}`,
+    label: stampToLabel(versionDate),
   };
 }
 
 function bumpVersion(previousVersion, dateStamp) {
-  const match = /^(\d+)\.(\d+)\.\d{6}$/.exec(previousVersion);
+  const match = /^(\d+)\.(\d+)\.(\d{6})$/.exec(previousVersion);
   if (!match) throw new Error(`Unsupported app version: ${previousVersion}`);
-  return `${match[1]}.${Number(match[2]) + 1}.${dateStamp}`;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const prevStamp = match[3];
+
+  // Không bao giờ lùi ngày phiên bản nếu đồng hồ runner bị chậm hơn phiên bản trước
+  const effectiveStamp =
+    stampToNumber(dateStamp) < stampToNumber(prevStamp) ? prevStamp : dateStamp;
+
+  if (effectiveStamp === prevStamp) {
+    return `${major}.${minor + 1}.${effectiveStamp}`;
+  }
+  return `${major + 1}.1.${effectiveStamp}`;
 }
 
 function bumpAppVersion(rootDir) {
@@ -50,8 +75,10 @@ function bumpAppVersion(rootDir) {
   )?.[1];
   if (!currentVersion) throw new Error("Could not find the latest VERSION_HISTORY entry.");
 
-  const { stamp, label } = getDate(process.env.VERSION_DATE);
+  const { stamp } = getDate(process.env.VERSION_DATE);
   const nextVersion = bumpVersion(currentVersion, stamp);
+  const effectiveStamp = nextVersion.slice(-6);
+  const effectiveLabel = stampToLabel(effectiveStamp);
   const releaseNote =
     (process.env.RELEASE_NOTE || "Cập nhật trên nhánh pull request")
       .split(/\r?\n/, 1)[0]
@@ -60,7 +87,7 @@ function bumpAppVersion(rootDir) {
   const releaseEntry = [
     "    {",
     `      version: ${JSON.stringify(nextVersion)},`,
-    `      date: ${JSON.stringify(label)},`,
+    `      date: ${JSON.stringify(effectiveLabel)},`,
     '      title: "Cập nhật tự động",',
     "      items: [",
     `        { type: "improve", title: "Thay đổi mới trên GitHub", detail: ${JSON.stringify(

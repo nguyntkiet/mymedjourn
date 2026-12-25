@@ -9,6 +9,16 @@ const test = require("node:test");
 
 const scriptPath = path.join(__dirname, "..", "scripts", "bump-version.js");
 
+const { bumpVersion } = require(scriptPath);
+
+test("increments MINOR on same day, MAJOR+1.1 on new day, and never regresses date", () => {
+  assert.equal(bumpVersion("1.1.251226", "251226"), "1.2.251226");
+  assert.equal(bumpVersion("1.2.251226", "251226"), "1.3.251226");
+  assert.equal(bumpVersion("1.3.251226", "261226"), "2.1.261226");
+  assert.equal(bumpVersion("1.1.251226", "241226"), "1.2.251226");
+  assert.equal(bumpVersion("2.1.311226", "010127"), "3.1.010127");
+});
+
 test("increments MINOR and syncs the displayed version and cache references", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "mymedjourn-version-test-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -28,19 +38,19 @@ test("increments MINOR and syncs the displayed version and cache references", (t
       'const ASSETS = ["./styles.css?v=1.1.251226.1"];\n'
   );
 
-  const runBump = (note) =>
+  const runBump = (note, versionDate = "251226") =>
     spawnSync(process.execPath, [scriptPath, root], {
       encoding: "utf8",
       env: {
         ...process.env,
         RELEASE_NOTE: note,
-        VERSION_DATE: "251226",
+        VERSION_DATE: versionDate,
       },
     });
 
-  const first = runBump("First PR update");
+  const first = runBump("First PR update", "241226");
   assert.equal(first.status, 0, first.stderr);
-  const second = runBump("Second PR update");
+  const second = runBump("Second PR update", "251226");
   assert.equal(second.status, 0, second.stderr);
 
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
@@ -51,6 +61,7 @@ test("increments MINOR and syncs the displayed version and cache references", (t
   assert.match(app, /version: "1\.3\.251226"/);
   assert.match(app, /version: "1\.2\.251226"/);
   assert.match(app, /version: "1\.1\.251226"/);
+  assert.doesNotMatch(app, /241226|24\/12\/2026/);
   assert.match(app, /Second PR update/);
   assert.match(html, /Phiên bản 1\.3\.251226/);
   assert.match(html, /app\.js\?v=1\.3\.251226\.1/);
