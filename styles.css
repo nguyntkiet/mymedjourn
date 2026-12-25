@@ -5,7 +5,7 @@
 
 :root,
 [data-theme="light"] {
-  --font-ui: "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-ui: "Plus Jakarta Sans", "Nunito", system-ui, -apple-system, sans-serif;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
   --bg-canvas: hsl(180, 20%, 97%);
@@ -141,7 +141,7 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=2.1.251226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=2.2.251226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -166,8 +166,15 @@ textarea {
 }
 
 .mono {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.num-tabular {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 /* Header & Brand */
@@ -246,6 +253,7 @@ textarea {
 }
 
 .tab-nav {
+  position: relative;
   display: flex;
   gap: 0.24rem;
   background: var(--bg-surface-subtle);
@@ -260,7 +268,33 @@ textarea {
   display: none;
 }
 
+.tab-nav-indicator {
+  position: absolute;
+  top: 0.28rem;
+  left: 0;
+  width: 100px;
+  height: calc(100% - 0.56rem);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+  transform-origin: left center;
+  transform: translate3d(0, 0, 0) scaleX(0);
+  opacity: 0;
+  transition: transform 0.28s var(--ease-spring), opacity 0.18s ease;
+  z-index: 0;
+}
+
+[data-theme="light"] .tab-nav-indicator {
+  background: var(--bg-surface);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-xs);
+}
+
 .tab-btn {
+  position: relative;
+  z-index: 1;
   appearance: none;
   border: none;
   background: transparent;
@@ -281,7 +315,7 @@ textarea {
 
 .tab-btn:hover {
   color: var(--text-primary);
-  background: hsla(165, 25%, 50%, 0.1);
+  background: hsla(165, 25%, 50%, 0.08);
 }
 
 .tab-btn:active {
@@ -292,6 +326,12 @@ textarea {
   background: var(--bg-surface);
   color: var(--brand-primary);
   box-shadow: var(--shadow-xs);
+}
+
+.tab-nav.has-indicator .tab-btn.active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--brand-primary);
 }
 
 .tab-badge {
@@ -408,17 +448,17 @@ textarea {
 
 .tab-panel.active {
   display: block;
-  animation: fadeSlide 0.28s var(--ease-spring) both;
+  animation: fadeSlide 0.3s var(--ease-spring) both;
 }
 
 @keyframes fadeSlide {
   from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0);
+    transform: translate3d(calc(var(--tab-dir, 0) * 14px), 6px, 0) scale(0.99);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -450,6 +490,8 @@ button,
 }
 
 .surface-card {
+  position: relative;
+  overflow: hidden;
   background: var(--glass-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -457,15 +499,48 @@ button,
   border-radius: 16px;
   padding: 1.2rem 1.25rem;
   box-shadow: var(--glass-shadow);
+  transition: transform 0.22s var(--ease-spring), border-color 0.22s ease;
 }
 
-.kpi-grid > .surface-card {
-  transition: transform 0.2s var(--ease-spring), border-color 0.2s ease;
+.surface-card::before,
+.ep-ws-card::before,
+.exam-prep-shell::before,
+.cl-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(600px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(255, 255, 255, 0.06), transparent 40%);
+  opacity: 0;
+  transition: opacity 0.22s var(--ease-spring);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.surface-card > *,
+.ep-ws-card > *,
+.exam-prep-shell > *,
+.cl-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.surface-card:hover::before,
+.ep-ws-card:hover::before,
+.exam-prep-shell:hover::before,
+.cl-card:hover::before {
+  opacity: 1;
+}
+
+.ep-ws-card:hover,
+.cl-card:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 .kpi-grid > .surface-card:hover {
   transform: translate3d(0, -2px, 0);
-  border-color: var(--glass-border-hover);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 .tab-panel.active .kpi-grid > .surface-card {
@@ -3639,7 +3714,9 @@ body.xmas-active .xmas-santa-hat {
 }
 .ep-ws-kpi-val {
   font-size: 1.55rem;
-  font-weight: 800;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
   line-height: 1.15;
   color: var(--text-primary);
 }
@@ -3651,8 +3728,11 @@ body.xmas-active .xmas-santa-hat {
 .ep-ws-kpi-label {
   margin-top: 0.24rem;
   font-size: 0.78rem;
+  color: rgba(203, 213, 225, 0.72);
+  font-weight: 500;
+}
+[data-theme="light"] .ep-ws-kpi-label {
   color: var(--text-muted);
-  font-weight: 600;
 }
 .ep-ws-kpi.is-emerald { border-color: hsla(158, 70%, 46%, 0.32); }
 .ep-ws-kpi.is-emerald .ep-ws-kpi-val { color: var(--brand-primary); }
@@ -3664,6 +3744,7 @@ body.xmas-active .xmas-santa-hat {
 .ep-ws-kpi.is-blue .ep-ws-kpi-val { color: var(--blue-accent); }
 
 .ep-mode-bar {
+  position: relative;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -3676,7 +3757,27 @@ body.xmas-active .xmas-santa-hat {
   border: 1px solid var(--glass-border);
 }
 
+.ep-mode-indicator {
+  position: absolute;
+  top: 0.3rem;
+  left: 0;
+  width: 100px;
+  height: calc(100% - 0.6rem);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+  transform-origin: left center;
+  transform: translate3d(0, 0, 0) scaleX(0);
+  opacity: 0;
+  transition: transform 0.28s var(--ease-spring), opacity 0.18s ease;
+  z-index: 0;
+}
+
 .ep-mode-tab {
+  position: relative;
+  z-index: 1;
   appearance: none;
   border: 1px solid transparent;
   background: transparent;
@@ -3694,7 +3795,7 @@ body.xmas-active .xmas-santa-hat {
 }
 .ep-mode-tab:hover {
   color: var(--text-primary);
-  background: rgba(148, 163, 184, 0.12);
+  background: rgba(148, 163, 184, 0.1);
 }
 .ep-mode-tab:active {
   transform: scale(0.97);
@@ -3704,9 +3805,13 @@ body.xmas-active .xmas-santa-hat {
   border-color: var(--glass-border-hover);
   color: var(--text-primary);
 }
+.ep-mode-bar.has-indicator .ep-mode-tab.active {
+  background: transparent;
+  border-color: transparent;
+}
 .ep-mode-badge {
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 700;
   padding: 0.06rem 0.42rem;
   border-radius: 999px;
   background: var(--amber-accent);
@@ -3729,6 +3834,8 @@ body.xmas-active .xmas-santa-hat {
 }
 
 .ep-ws-card {
+  position: relative;
+  overflow: hidden;
   background: var(--glass-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -3736,6 +3843,7 @@ body.xmas-active .xmas-santa-hat {
   border-radius: 18px;
   padding: 1.15rem 1.2rem;
   box-shadow: var(--glass-shadow);
+  transition: transform 0.22s var(--ease-spring), border-color 0.22s ease;
 }
 
 .ep-ws-card-head {
@@ -4375,6 +4483,309 @@ body.xmas-active .xmas-santa-hat {
   color: var(--text-muted);
 }
 
+/* ==========================================================================
+   Lộ trình tới ngày thi + Luyện nhanh 1 chạm (morphs in/out in Luyện tập)
+   ========================================================================== */
+.ep-practice-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  transform-origin: top center;
+}
+.ep-practice-extras.is-entering {
+  animation: epMorphIn 0.3s var(--ease-spring) both;
+}
+@keyframes epMorphIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ep-roadmap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+.ep-roadmap-days-left {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+.ep-roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.ep-roadmap-box {
+  padding: 0.85rem 1rem;
+  border-radius: 13px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--glass-border);
+}
+.ep-roadmap-val {
+  font-size: 1.55rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+.ep-roadmap-label {
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  color: rgba(203, 213, 225, 0.72);
+}
+[data-theme="light"] .ep-roadmap-label {
+  color: var(--text-muted);
+}
+
+.ep-roadmap-foot {
+  margin-top: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.ep-roadmap-track-wrap {
+  flex: 1;
+  min-width: 240px;
+}
+.ep-roadmap-bars {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(6px, 1fr));
+  gap: 4px;
+  align-items: center;
+}
+.ep-roadmap-bar {
+  height: 14px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.2);
+}
+.ep-roadmap-bar.is-today {
+  height: 22px;
+  background: #a5b4fc;
+}
+.ep-roadmap-bar.is-review {
+  background: rgba(74, 222, 128, 0.52);
+}
+.ep-roadmap-captions {
+  margin-top: 0.35rem;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.ep-roadmap-cta {
+  background: linear-gradient(135deg, #818cf8 0%, #8b5cf6 100%);
+  border-color: transparent;
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 0.62rem 1.15rem;
+}
+
+.ep-quick-heading {
+  margin: 0 0 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(203, 213, 225, 0.72);
+}
+.ep-quick-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.72rem;
+}
+.ep-quick-card {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 14px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-spring), border-color 0.2s ease, background-color 0.2s ease;
+}
+.ep-quick-card:hover {
+  transform: translate3d(0, -1px, 0) scale(1.01);
+  border-color: var(--glass-border-hover);
+  background: var(--bg-surface-hover);
+}
+.ep-quick-card:active {
+  transform: scale(0.98);
+}
+.ep-quick-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+.ep-quick-card-icon.is-rose { background: hsla(352, 76%, 56%, 0.16); color: var(--rose-accent); }
+.ep-quick-card-icon.is-amber { background: hsla(38, 88%, 54%, 0.16); color: var(--amber-accent); }
+.ep-quick-card-icon.is-blue { background: hsla(208, 84%, 58%, 0.16); color: var(--blue-accent); }
+.ep-quick-card-body {
+  flex: 1;
+  min-width: 0;
+}
+.ep-quick-card-body strong {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.ep-quick-card-body small {
+  display: block;
+  font-size: 0.77rem;
+  color: rgba(203, 213, 225, 0.72);
+  margin-top: 0.12rem;
+}
+.ep-quick-card-chev {
+  color: var(--text-muted);
+  font-size: 1rem;
+}
+
+/* 6-column compact lesson tile grid for Luyện tập -> Theo bài */
+.ep-lesson-tiles {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.48rem;
+}
+.ep-lesson-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.56rem 0.62rem;
+  border-radius: 11px;
+  border: 1px solid var(--glass-border);
+  background: var(--bg-surface-subtle);
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-spring), border-color 0.18s ease, background-color 0.18s ease;
+}
+.ep-lesson-tile:hover {
+  transform: translate3d(0, -1px, 0) scale(1.01);
+  border-color: var(--glass-border-hover);
+  background: var(--bg-surface-hover);
+}
+.ep-lesson-tile:active {
+  transform: scale(0.98);
+}
+.ep-lesson-tile.selected {
+  border-color: #6366f1;
+  background: hsla(239, 72%, 58%, 0.16);
+}
+.ep-lesson-tile input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.ep-lesson-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+.ep-lesson-tile-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.ep-lesson-tile-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  flex-shrink: 0;
+}
+.ep-lesson-tile.selected .ep-lesson-tile-dot {
+  border-color: #818cf8;
+  background: #818cf8;
+  box-shadow: inset 0 0 0 3px #1e293b;
+}
+.ep-lesson-tile-count {
+  margin-top: 0.22rem;
+  font-size: 0.74rem;
+  color: rgba(203, 213, 225, 0.72);
+}
+
+/* Ưu tiên câu cần ôn breakdown */
+.ep-priority-panel {
+  margin-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.ep-priority-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--glass-border);
+}
+.ep-priority-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.ep-priority-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 0.74rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ep-priority-num.is-1 { background: hsla(38, 88%, 54%, 0.2); color: var(--amber-accent); }
+.ep-priority-num.is-2 { background: hsla(352, 76%, 56%, 0.2); color: var(--rose-accent); }
+.ep-priority-num.is-3 { background: hsla(230, 78%, 62%, 0.2); color: #93c5fd; }
+.ep-priority-left strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+}
+.ep-priority-left small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.ep-priority-select {
+  min-width: 175px;
+  min-height: 36px;
+  font-size: 0.8rem;
+}
+
+/* Inner card hover/press polish */
+.ep-source-card:hover,
+.ep-quick-pill:hover {
+  transform: translate3d(0, -1px, 0) scale(1.01);
+}
+.ep-source-card:active,
+.ep-quick-pill:active {
+  transform: scale(0.98);
+}
+
 @media (max-width: 1024px) {
   .ep-ws-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -4382,15 +4793,27 @@ body.xmas-active .xmas-santa-hat {
   .ep-ws-grid {
     grid-template-columns: 1fr;
   }
+  .ep-quick-cards {
+    grid-template-columns: 1fr;
+  }
+  .ep-lesson-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {
   .ep-ws-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .ep-roadmap-grid {
+    grid-template-columns: 1fr;
+  }
   .ep-source-grid,
   .ep-quick-review-grid {
     grid-template-columns: 1fr;
+  }
+  .ep-lesson-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .ep-gland-layout {
     grid-template-columns: 1fr;
@@ -4398,6 +4821,10 @@ body.xmas-active .xmas-santa-hat {
   .ep-lesson-row {
     grid-template-columns: minmax(0, 1fr) 48px 42px 34px;
     gap: 0.4rem;
+  }
+  .ep-priority-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 
@@ -4408,5 +4835,19 @@ body.xmas-active .xmas-santa-hat {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .surface-card::before,
+  .ep-ws-card::before,
+  .exam-prep-shell::before,
+  .cl-card::before {
+    display: none;
+  }
+  .surface-card:hover,
+  .ep-ws-card:hover,
+  .cl-card:hover,
+  .ep-ws-kpi:hover,
+  .ep-quick-card:hover,
+  .ep-lesson-tile:hover {
+    transform: none !important;
   }
 }

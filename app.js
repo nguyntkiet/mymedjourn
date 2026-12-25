@@ -12,6 +12,16 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.2.251226",
+      date: "25/12/2026",
+      title: "Morph chuyển tab 60fps, Lộ trình & Luyện nhanh 1 chạm",
+      items: [
+        { type: "new", title: "Lộ trình tới ngày thi & Luyện nhanh 1 chạm", detail: "Xuất hiện mượt trong chế độ Luyện tập (tự ẩn khi chuyển sang Thi thử/Anki/Ôn tập/Thống kê), kèm lưới chọn bài 6 cột và chi tiết ưu tiên câu cần ôn." },
+        { type: "improve", title: "Font Plus Jakarta Sans & định dạng số tabular-nums", detail: "Chuẩn hóa toàn bộ số liệu sang sans-serif hình học đều cột, nâng phân cấp chữ và thêm hiệu ứng spotlight rAF khi di chuột lên các thẻ lớn." },
+        { type: "improve", title: "Hiệu ứng Morph thanh tab 60fps", detail: "Thanh pill trượt mượt bằng transform: translate3d + scaleX trên cả thanh tab chính và thanh chế độ Tab 9, kèm chuyển cảnh nội dung theo hướng bấm." },
+      ],
+    },
+    {
       version: "2.1.251226",
       date: "25/12/2026",
       title: "Trang chi tiết môn học Tab 9",
@@ -4247,8 +4257,8 @@
   let examPrepYear = "Y3";
   let examPrepShowCompleted = true;
   let examPrepActiveSubjectId = null;
-  let examPrepMode = "exam"; // "practice" | "anki" | "wrong" | "exam" | "stats"
-  let examPrepSource = "by_exam"; // "by_lesson" | "by_exam" | "like_real"
+  let examPrepMode = "practice"; // "practice" | "anki" | "wrong" | "exam" | "stats"
+  let examPrepSource = "by_lesson"; // "by_lesson" | "by_exam" | "like_real"
   let examPrepFilter = "all"; // "all" | "todo" | "doing" | "done"
   let examPrepSearch = "";
   let examPrepSelectedGland = null;
@@ -4259,7 +4269,8 @@
     timeLimit: 60,
     shuffleQ: true,
     shuffleA: false,
-    prioritizeReview: false
+    prioritizeReview: false,
+    onlyPriority: false
   };
 
   function getExamPrepIconSvg(type) {
@@ -4393,7 +4404,7 @@
     ];
 
     const modeDescMap = {
-      practice: "Luyện tập: hiện đáp án và giải thích ngay sau khi chọn từng câu.",
+      practice: "Luyện tập: chọn xong là hiện đáp án, giải thích và nguồn slide ngay. Đổi chế độ ở thanh tab phía trên.",
       anki: "Anki: ôn thẻ ghi nhớ theo thuật toán lặp lại ngắt quãng.",
       wrong: "Ôn tập câu sai: tập trung các câu làm sai hoặc đã đánh dấu gần đây.",
       exam: "Thi thử: làm hết rồi nộp bài, đáp án hiện một lần lúc chấm điểm. Đổi chế độ ở thanh tab phía trên.",
@@ -4416,33 +4427,39 @@
       ? lessons.filter((l) => l.title.toLowerCase().includes(examPrepSearch.trim().toLowerCase()))
       : lessons;
 
+    const getShortLessonLabel = (l) => {
+      if (/^phụ lục/i.test(l.title)) return "Phụ lục";
+      const m = /^(Bài\s*\d+)/i.exec(l.title);
+      return m ? m[1] : l.title;
+    };
+
     const step2Html =
       examPrepSource === "by_lesson"
         ? `
-        <div class="ep-step-head">
+        <div class="ep-step-head" style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
           <div class="ep-step-title-wrap">
             <span class="ep-step-num">2</span>
-            <span class="ep-step-title">BÀI HỌC</span>
+            <span class="ep-step-title">BÀI</span>
           </div>
-        </div>
-        <div class="ep-search-row">
-          <span class="ep-selection-info">${examPrepSelectedLessons.size > 0 ? `Đã chọn ${examPrepSelectedLessons.size} bài` : "Chưa chọn bài nào"}</span>
-          <div class="ep-search-box">
-            <span aria-hidden="true">🔍</span>
-            <input type="search" id="ep-ws-search" value="${escapeHtml(examPrepSearch)}" placeholder="Tìm bài học..." aria-label="Tìm bài học" />
+          <div style="display:inline-flex;align-items:center;gap:0.65rem;">
+            <span class="ep-selection-info num-tabular">${examPrepSelectedLessons.size}/${lessons.length} bài · 0 câu</span>
+            ${lessons.length > 0 ? `<button type="button" class="ep-select-all-link" id="btn-ep-select-all-lessons">${examPrepSelectedLessons.size === lessons.length ? "Bỏ chọn" : "Chọn tất cả"}</button>` : ""}
           </div>
         </div>
         ${
           filteredLessons.length > 0
-            ? `<div class="ep-lesson-pick-list">
+            ? `<div class="ep-lesson-tiles">
                 ${filteredLessons
                   .map((l) => {
                     const checked = examPrepSelectedLessons.has(l.num);
                     return `
-                    <label class="ep-lesson-pick-item ${checked ? "selected" : ""}">
+                    <label class="ep-lesson-tile ${checked ? "selected" : ""}" title="${escapeHtml(l.title)}">
                       <input type="checkbox" data-ep-lesson-pick="${l.num}" ${checked ? "checked" : ""} />
-                      <span class="ep-lesson-pick-name">${escapeHtml(l.title)}</span>
-                      <span class="ep-lesson-pick-count mono">${l.total} câu</span>
+                      <div class="ep-lesson-tile-top">
+                        <span class="ep-lesson-tile-name">${escapeHtml(getShortLessonLabel(l))}</span>
+                        <span class="ep-lesson-tile-dot" aria-hidden="true"></span>
+                      </div>
+                      <div class="ep-lesson-tile-count num-tabular">${l.total} câu</div>
                     </label>
                   `;
                   })
@@ -4597,8 +4614,80 @@
         </div>
 
         <div class="ep-mode-bar" role="tablist" aria-label="Chế độ ôn tập">
+          <span class="ep-mode-indicator" aria-hidden="true"></span>
           ${modeTabsHtml}
         </div>
+
+        ${
+          examPrepMode === "practice"
+            ? `
+          <div class="ep-practice-extras is-entering">
+            <section class="ep-ws-card">
+              <div class="ep-roadmap-head">
+                <h2 class="ep-ws-card-title">LỘ TRÌNH TỚI NGÀY THI</h2>
+                <span class="ep-roadmap-days-left num-tabular">${subject.countdownDays ? `Còn ${subject.countdownDays} ngày` : subject.completed ? "Đã thi xong" : "Chưa có lịch thi"}</span>
+              </div>
+              <div class="ep-roadmap-grid">
+                <div class="ep-roadmap-box">
+                  <div class="ep-roadmap-val">0</div>
+                  <div class="ep-roadmap-label">câu mới hôm nay</div>
+                </div>
+                <div class="ep-roadmap-box">
+                  <div class="ep-roadmap-val">0</div>
+                  <div class="ep-roadmap-label">câu đến hạn ôn</div>
+                </div>
+                <div class="ep-roadmap-box">
+                  <div class="ep-roadmap-val">0</div>
+                  <div class="ep-roadmap-label">câu chưa làm</div>
+                </div>
+              </div>
+              <div class="ep-roadmap-foot">
+                <div class="ep-roadmap-track-wrap">
+                  <div class="ep-roadmap-bars" aria-hidden="true">
+                    ${Array.from({ length: 24 }, (_, idx) => `<span class="ep-roadmap-bar ${idx === 0 ? "is-today" : idx >= 22 ? "is-review" : ""}"></span>`).join("")}
+                  </div>
+                  <div class="ep-roadmap-captions">
+                    <span>Hôm nay</span>
+                    <span>2 ngày cuối chỉ ôn lại</span>
+                  </div>
+                </div>
+                <button type="button" class="btn ep-roadmap-cta" data-ep-quick="today-roadmap">Làm 0 câu đầu của hôm nay</button>
+              </div>
+            </section>
+
+            <div>
+              <h3 class="ep-quick-heading">LUYỆN NHANH MỘT CHẠM</h3>
+              <div class="ep-quick-cards">
+                <button type="button" class="ep-quick-card" data-ep-quick="wrong">
+                  <span class="ep-quick-card-icon is-rose" aria-hidden="true">✕</span>
+                  <span class="ep-quick-card-body">
+                    <strong>Sửa câu đang sai</strong>
+                    <small class="num-tabular">0 trong 0 câu đang sai</small>
+                  </span>
+                  <span class="ep-quick-card-chev" aria-hidden="true">›</span>
+                </button>
+                <button type="button" class="ep-quick-card" data-ep-quick="weakest">
+                  <span class="ep-quick-card-icon is-amber" aria-hidden="true">⚠</span>
+                  <span class="ep-quick-card-body">
+                    <strong>Bài yếu nhất: —</strong>
+                    <small class="num-tabular">Chưa có dữ liệu làm bài</small>
+                  </span>
+                  <span class="ep-quick-card-chev" aria-hidden="true">›</span>
+                </button>
+                <button type="button" class="ep-quick-card" data-ep-quick="unseen">
+                  <span class="ep-quick-card-icon is-blue" aria-hidden="true">✦</span>
+                  <span class="ep-quick-card-body">
+                    <strong>Câu chưa làm</strong>
+                    <small class="num-tabular">0 trong 0 câu chưa làm</small>
+                  </span>
+                  <span class="ep-quick-card-chev" aria-hidden="true">›</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `
+            : ""
+        }
 
         <div class="ep-ws-grid">
           <div class="ep-ws-col-left">
@@ -4649,10 +4738,10 @@
                   <div class="ep-or-divider"><span>Hoặc ôn lại</span></div>
 
                   <div class="ep-quick-review-grid">
-                    <button type="button" class="ep-quick-pill is-rose" data-ep-quick="wrong"><span>⊗ Đang sai</span><strong class="mono">0</strong></button>
-                    <button type="button" class="ep-quick-pill is-amber" data-ep-quick="flagged"><span>⚑ Đánh dấu</span><strong class="mono">0</strong></button>
-                    <button type="button" class="ep-quick-pill is-blue" data-ep-quick="notes"><span>💬 Có ghi chú</span><strong class="mono">0</strong></button>
-                    <button type="button" class="ep-quick-pill" data-ep-quick="unseen"><span>🕒 Chưa làm</span><strong class="mono">0</strong></button>
+                    <button type="button" class="ep-quick-pill is-rose" data-ep-quick="wrong"><span>⊗ Đang sai</span><strong class="num-tabular">0</strong></button>
+                    <button type="button" class="ep-quick-pill is-amber" data-ep-quick="flagged"><span>⚑ Đánh dấu</span><strong class="num-tabular">0</strong></button>
+                    <button type="button" class="ep-quick-pill is-blue" data-ep-quick="notes"><span>💬 Có ghi chú</span><strong class="num-tabular">0</strong></button>
+                    <button type="button" class="ep-quick-pill" data-ep-quick="unseen"><span>🕒 Chưa làm</span><strong class="num-tabular">0</strong></button>
                   </div>
                 </div>
 
@@ -4666,7 +4755,7 @@
                     </div>
                   </div>
                   <div class="ep-count-box">
-                    <div class="ep-count-big mono">0 <small>${unitLabel}</small></div>
+                    <div class="ep-count-big num-tabular">0 <small>${unitLabel}</small></div>
                     <div class="ep-count-sub">Chưa có câu phù hợp, hãy đổi phạm vi bên trên</div>
                     <div class="ep-count-slider-row">
                       <button type="button" class="ep-count-step-btn" disabled>−</button>
@@ -4685,16 +4774,22 @@
                     </div>
                   </div>
                   <div class="ep-options-card">
-                    <div class="ep-option-row">
-                      <div>
-                        <strong>Thời gian làm bài</strong>
-                        <small>Để 0 nếu không giới hạn</small>
+                    ${
+                      examPrepMode === "practice"
+                        ? ""
+                        : `
+                      <div class="ep-option-row">
+                        <div>
+                          <strong>Thời gian làm bài</strong>
+                          <small>Để 0 nếu không giới hạn</small>
+                        </div>
+                        <div class="ep-time-input-wrap">
+                          <input type="number" id="ep-opt-time" min="0" max="300" value="${examPrepOptions.timeLimit}" class="input-control num-tabular ep-time-input" aria-label="Thời gian làm bài (phút)" />
+                          <span>phút</span>
+                        </div>
                       </div>
-                      <div class="ep-time-input-wrap">
-                        <input type="number" id="ep-opt-time" min="0" max="300" value="${examPrepOptions.timeLimit}" class="input-control mono ep-time-input" aria-label="Thời gian làm bài (phút)" />
-                        <span>phút</span>
-                      </div>
-                    </div>
+                    `
+                    }
                     <label class="ep-option-row ep-option-toggle">
                       <div>
                         <strong>Xáo trộn thứ tự câu</strong>
@@ -4717,17 +4812,72 @@
                       <input type="checkbox" id="ep-opt-prioritize" class="switch-input" ${examPrepOptions.prioritizeReview ? "checked" : ""} />
                     </label>
                   </div>
+
+                  ${
+                    examPrepOptions.prioritizeReview
+                      ? `
+                    <div class="ep-priority-panel">
+                      <div class="ep-priority-row">
+                        <div class="ep-priority-left">
+                          <span class="ep-priority-num is-1">1</span>
+                          <div>
+                            <strong>Câu đánh dấu</strong>
+                            <small class="num-tabular">0 câu phù hợp · bài này lấy 0</small>
+                          </div>
+                        </div>
+                        <select class="select-control ep-priority-select" aria-label="Ưu tiên câu đánh dấu">
+                          <option>Ưu tiên</option>
+                          <option>Bỏ qua</option>
+                        </select>
+                      </div>
+                      <div class="ep-priority-row">
+                        <div class="ep-priority-left">
+                          <span class="ep-priority-num is-2">2</span>
+                          <div>
+                            <strong>Câu sai</strong>
+                            <small class="num-tabular">0 câu phù hợp · bài này lấy 0</small>
+                          </div>
+                        </div>
+                        <select class="select-control ep-priority-select" aria-label="Ưu tiên câu sai">
+                          <option>Đang sai ở lần làm gần nhất</option>
+                          <option>Từng làm sai</option>
+                        </select>
+                      </div>
+                      <div class="ep-priority-row">
+                        <div class="ep-priority-left">
+                          <span class="ep-priority-num is-3">3</span>
+                          <div>
+                            <strong>Câu chưa làm</strong>
+                            <small class="num-tabular">0 câu phù hợp · bài này lấy 0</small>
+                          </div>
+                        </div>
+                        <select class="select-control ep-priority-select" aria-label="Ưu tiên câu chưa làm">
+                          <option>Chưa từng làm</option>
+                          <option>Bỏ qua</option>
+                        </select>
+                      </div>
+                      <label class="ep-option-row ep-option-toggle" style="border-radius:12px;border:1px solid var(--glass-border);background:var(--bg-surface-subtle);">
+                        <div>
+                          <strong>Chỉ lấy câu ưu tiên</strong>
+                          <small>Không đủ thì bù câu khác cho đủ số câu</small>
+                        </div>
+                        <input type="checkbox" id="ep-opt-only-priority" class="switch-input" ${examPrepOptions.onlyPriority ? "checked" : ""} />
+                      </label>
+                    </div>
+                  `
+                      : ""
+                  }
                 </div>
 
                 <div class="ep-start-bar">
                   <div class="ep-start-info">
-                    <strong class="mono">0</strong>
+                    <strong class="num-tabular">0</strong>
                     <div>
                       <div class="ep-start-title">câu sẽ được chọn</div>
-                      <div class="ep-start-sub">${examPrepMode === "exam" ? "Thi thử" : "Luyện tập"} · ${examPrepOptions.timeLimit > 0 ? `${examPrepOptions.timeLimit} phút` : "Không giới hạn"}</div>
+                      <div class="ep-start-sub">${examPrepMode === "practice" ? "Luyện tập · hiện đáp án ngay sau mỗi câu" : `${examPrepMode === "exam" ? "Thi thử" : "Ôn tập"} · ${examPrepOptions.timeLimit > 0 ? `${examPrepOptions.timeLimit} phút` : "Không giới hạn"}`}</div>
                     </div>
                   </div>
-                  <button type="button" class="btn btn-primary ep-start-btn" id="btn-ep-start-quiz">Bắt đầu thi →</button>
+                  <button type="button" class="btn btn-primary ep-start-btn" id="btn-ep-start-quiz">${examPrepMode === "practice" ? "Bắt đầu luyện →" : "Bắt đầu thi →"}</button>
                 </div>
                 <div class="ep-start-hint">Không có câu nào khớp lựa chọn. Hãy bổ sung dữ liệu đề hoặc câu hỏi để bắt đầu.</div>
               `
@@ -4778,6 +4928,7 @@
       const activeSub = subjects.find((s) => s.id === examPrepActiveSubjectId);
       if (activeSub) {
         root.innerHTML = renderExamPrepSubjectDetail(activeSub);
+        if (typeof syncModeBarIndicator === "function") syncModeBarIndicator();
         return;
       }
       examPrepActiveSubjectId = null;
@@ -4971,9 +5122,142 @@
     renderFooterSubpageMeta();
   }
 
-  function activateTabPanel(targetPanelId) {
+  let lastMainNavRect = null;
+  let lastModeBarRect = null;
+
+  function ensureMainTabIndicator() {
+    const nav = document.querySelector(".tab-nav");
+    if (!nav) return null;
+    let ind = nav.querySelector(".tab-nav-indicator");
+    if (!ind) {
+      ind = document.createElement("span");
+      ind.className = "tab-nav-indicator";
+      ind.setAttribute("aria-hidden", "true");
+      nav.insertBefore(ind, nav.firstChild);
+    }
+    nav.classList.add("has-indicator");
+    return { nav, ind };
+  }
+
+  function syncMainTabIndicator(immediate) {
+    const pair = ensureMainTabIndicator();
+    if (!pair) return;
+    const { nav, ind } = pair;
+    const active = nav.querySelector(".tab-btn.active");
+    if (!active) {
+      ind.style.opacity = "0";
+      return;
+    }
+    const x = active.offsetLeft;
+    const w = active.offsetWidth;
+    if (!w) return;
+    const applyPos = (px, pw) => {
+      ind.style.opacity = "1";
+      ind.style.transform = `translate3d(${px}px, 0, 0) scaleX(${pw / 100})`;
+    };
+    if (immediate || !lastMainNavRect) {
+      const prevTrans = ind.style.transition;
+      ind.style.transition = "none";
+      applyPos(x, w);
+      void ind.offsetWidth;
+      ind.style.transition = prevTrans;
+    } else {
+      applyPos(x, w);
+    }
+    lastMainNavRect = { x, w };
+  }
+
+  function syncModeBarIndicator() {
+    const bar = document.querySelector(".ep-mode-bar");
+    if (!bar) return;
+    const ind = bar.querySelector(".ep-mode-indicator");
+    const active = bar.querySelector(".ep-mode-tab.active");
+    if (!ind || !active) return;
+    bar.classList.add("has-indicator");
+    const x = active.offsetLeft;
+    const w = active.offsetWidth;
+    if (!w) return;
+    const applyPos = (px, pw) => {
+      ind.style.opacity = "1";
+      ind.style.transform = `translate3d(${px}px, 0, 0) scaleX(${pw / 100})`;
+    };
+    if (lastModeBarRect && (lastModeBarRect.x !== x || lastModeBarRect.w !== w)) {
+      const prevTrans = ind.style.transition;
+      ind.style.transition = "none";
+      applyPos(lastModeBarRect.x, lastModeBarRect.w);
+      void ind.offsetWidth;
+      ind.style.transition = prevTrans;
+      requestAnimationFrame(() => applyPos(x, w));
+    } else {
+      const prevTrans = ind.style.transition;
+      ind.style.transition = "none";
+      applyPos(x, w);
+      void ind.offsetWidth;
+      ind.style.transition = prevTrans;
+    }
+    lastModeBarRect = { x, w };
+  }
+
+  function initMorphingIndicators() {
+    syncMainTabIndicator(true);
+    const nav = document.querySelector(".tab-nav");
+    if (nav && typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => {
+        syncMainTabIndicator(true);
+        syncModeBarIndicator();
+      });
+      ro.observe(nav);
+    } else {
+      window.addEventListener("resize", () => {
+        syncMainTabIndicator(true);
+        syncModeBarIndicator();
+      });
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        syncMainTabIndicator(true);
+        syncModeBarIndicator();
+      });
+    }
+  }
+
+  function initGlassSpotlight() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let rafPending = false;
+    let lastTarget = null;
+    let lastX = 0;
+    let lastY = 0;
+
+    document.addEventListener(
+      "pointermove",
+      (e) => {
+        const card = e.target && e.target.closest
+          ? e.target.closest(".surface-card, .ep-ws-card, .exam-prep-shell, .cl-card")
+          : null;
+        if (!card) return;
+        lastTarget = card;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        if (rafPending) return;
+        rafPending = true;
+        requestAnimationFrame(() => {
+          rafPending = false;
+          if (!lastTarget) return;
+          const rect = lastTarget.getBoundingClientRect();
+          lastTarget.style.setProperty("--mouse-x", `${(lastX - rect.left).toFixed(1)}px`);
+          lastTarget.style.setProperty("--mouse-y", `${(lastY - rect.top).toFixed(1)}px`);
+        });
+      },
+      { passive: true }
+    );
+  }
+
+  function activateTabPanel(targetPanelId, dir) {
     document.querySelectorAll(".tab-panel").forEach((panel) => {
       const isTarget = panel.id === targetPanelId;
+      if (isTarget && typeof dir === "number") {
+        panel.style.setProperty("--tab-dir", String(dir));
+      }
       panel.classList.toggle("active", isTarget);
       if (isTarget) {
         panel.style.willChange = "transform, opacity";
@@ -4994,18 +5278,24 @@
       openFooterPage(tabId, options);
       return;
     }
+    const tabBtns = Array.from(document.querySelectorAll(".tab-btn"));
+    const prevIdx = tabBtns.findIndex((b) => b.classList.contains("active"));
+    const nextIdx = tabBtns.findIndex((b) => b.getAttribute("data-tab") === tabId);
+    const dir = prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx ? (nextIdx > prevIdx ? 1 : -1) : 0;
+
     if (tabId === "bsnt" && state.activeTab === "bsnt" && state.bsntActiveTopicId) {
       state.bsntActiveTopicId = null;
       renderBsnt();
     }
     state.activeTab = tabId;
     lastMainTab = tabId;
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
+    tabBtns.forEach((btn) => {
       const isMatch = btn.getAttribute("data-tab") === tabId;
       btn.classList.toggle("active", isMatch);
       btn.setAttribute("aria-selected", isMatch ? "true" : "false");
     });
-    activateTabPanel(`panel-${tabId}`);
+    syncMainTabIndicator(false);
+    activateTabPanel(`panel-${tabId}`, dir);
     if (tabId === "exam-prep") {
       renderExamPrep();
     }
@@ -5032,6 +5322,7 @@
       btn.classList.remove("active");
       btn.setAttribute("aria-selected", "false");
     });
+    syncMainTabIndicator(true);
 
     // Activate matching subpage panel and highlight sibling nav pills
     activateTabPanel(`panel-${subId}`);
@@ -5389,6 +5680,16 @@
           renderExamPrep();
           return;
         }
+        if (e.target.closest("#btn-ep-select-all-lessons")) {
+          const lessons = EXAM_PREP_LESSONS[examPrepActiveSubjectId] || [];
+          if (examPrepSelectedLessons.size === lessons.length) {
+            examPrepSelectedLessons.clear();
+          } else {
+            lessons.forEach((l) => examPrepSelectedLessons.add(l.num));
+          }
+          renderExamPrep();
+          return;
+        }
         if (e.target.closest("#btn-ep-select-all")) {
           showToast("Chưa có đề nào để chọn.");
           return;
@@ -5450,6 +5751,9 @@
           examPrepOptions.shuffleA = e.target.checked;
         } else if (e.target.id === "ep-opt-prioritize") {
           examPrepOptions.prioritizeReview = e.target.checked;
+          renderExamPrep();
+        } else if (e.target.id === "ep-opt-only-priority") {
+          examPrepOptions.onlyPriority = e.target.checked;
         }
       });
     }
@@ -6903,6 +7207,8 @@
     }
     registerPWA();
     initChristmasSeason();
+    initMorphingIndicators();
+    initGlassSpotlight();
 
     updateSyncUI();
     if (gcalCfg.url) {
