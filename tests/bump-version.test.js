@@ -11,12 +11,16 @@ const scriptPath = path.join(__dirname, "..", "scripts", "bump-version.js");
 
 const { bumpVersion } = require(scriptPath);
 
-test("increments MINOR on same day, MAJOR+1.1 on new day, and never regresses date", () => {
-  assert.equal(bumpVersion("1.1.251226", "251226"), "1.2.251226");
-  assert.equal(bumpVersion("1.2.251226", "251226"), "1.3.251226");
-  assert.equal(bumpVersion("1.3.251226", "261226"), "2.1.261226");
+test("increments 1.0..1.9 -> 2.0 on same day, resets to 1.0.ddmmyy on new day, and never regresses date", () => {
+  assert.equal(bumpVersion("1.0.251226", "251226"), "1.1.251226");
+  assert.equal(bumpVersion("1.8.251226", "251226"), "1.9.251226");
+  assert.equal(bumpVersion("1.9.251226", "251226"), "2.0.251226");
+  assert.equal(bumpVersion("2.0.251226", "251226"), "2.1.251226");
+  assert.equal(bumpVersion("2.9.251226", "251226"), "3.0.251226");
+  assert.equal(bumpVersion("1.9.251226", "261226"), "1.0.261226");
+  assert.equal(bumpVersion("2.3.251226", "261226"), "1.0.261226");
   assert.equal(bumpVersion("1.1.251226", "241226"), "1.2.251226");
-  assert.equal(bumpVersion("2.1.311226", "010127"), "3.1.010127");
+  assert.equal(bumpVersion("2.1.311226", "010127"), "1.0.010127");
 });
 
 test("increments MINOR and syncs the displayed version and cache references", (t) => {

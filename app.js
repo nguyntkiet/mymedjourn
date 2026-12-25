@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.0.251226",
+      date: "25/12/2026",
+      title: "Quy tắc đánh số phiên bản mới",
+      items: [
+        { type: "improve", title: "1.0 → 1.9 → 2.0 trong ngày, sang ngày mới về 1.0", detail: "Mỗi ngày mới bắt đầu từ 1.0.ddmmyy, tăng 1.1 đến 1.9 rồi chuyển sang 2.0, 2.1...; qua ngày tiếp theo tự reset về 1.0.ddmmyy của ngày mới." },
+      ],
+    },
+    {
       version: "1.9.251226",
       date: "25/12/2026",
       title: "Đẩy hàng loạt Google Calendar ổn định hơn",

@@ -53,10 +53,15 @@ function bumpVersion(previousVersion, dateStamp) {
   const effectiveStamp =
     stampToNumber(dateStamp) < stampToNumber(prevStamp) ? prevStamp : dateStamp;
 
-  if (effectiveStamp === prevStamp) {
-    return `${major}.${minor + 1}.${effectiveStamp}`;
+  // Sang ngày mới: bắt đầu lại từ 1.0.ddmmyy
+  if (effectiveStamp !== prevStamp) {
+    return `1.0.${effectiveStamp}`;
   }
-  return `${major + 1}.1.${effectiveStamp}`;
+  // Cùng ngày: 1.0 -> 1.1 -> ... -> 1.9 -> 2.0 -> 2.1 ...
+  if (minor >= 9) {
+    return `${major + 1}.0.${effectiveStamp}`;
+  }
+  return `${major}.${minor + 1}.${effectiveStamp}`;
 }
 
 function bumpAppVersion(rootDir) {
