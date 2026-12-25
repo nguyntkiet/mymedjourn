@@ -12,6 +12,15 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.1.251226",
+      date: "25/12/2026",
+      title: "Trang chi tiết môn học Tab 9",
+      items: [
+        { type: "new", title: "Giao diện làm đề theo môn", detail: "Khi bấm vào từng môn ở Tab 9 sẽ mở không gian ôn tập gồm 6 KPI (mặc định 0), thanh chế độ (Luyện tập, Anki, Ôn tập câu sai, Thi thử, Thống kê), trình tạo bài làm 4 bước và tiến độ theo bài." },
+        { type: "new", title: "Bản đồ tuyến & 16 bài học Nội tiết", detail: "Bổ sung Bản đồ tuyến (5 tuyến nội tiết có thể bấm để lọc bài) và danh sách 16 bài học cho môn Nội tiết với số liệu mặc định bằng 0." },
+      ],
+    },
+    {
       version: "2.0.251226",
       date: "25/12/2026",
       title: "Quy tắc đánh số phiên bản mới",
@@ -4204,8 +4213,54 @@
     Y6: []
   };
 
+  const EXAM_PREP_LESSONS = {
+    "y3-noi-tiet": [
+      { id: "nt-1", num: 1, title: "Bài 1. Sinh lý – Hormone tăng trưởng (GH)", total: 0, done: 0, correct: 0 },
+      { id: "nt-2", num: 2, title: "Bài 2. Sinh lý – Hormone giáp", total: 0, done: 0, correct: 0 },
+      { id: "nt-3", num: 3, title: "Bài 3. Sinh lý – Hormone thượng thận", total: 0, done: 0, correct: 0 },
+      { id: "nt-4", num: 4, title: "Bài 4. Sinh lý – Hormone tụy nội tiết", total: 0, done: 0, correct: 0 },
+      { id: "nt-5", num: 5, title: "Bài 5. Sinh lý – Thăng bằng calci, phospho", total: 0, done: 0, correct: 0 },
+      { id: "nt-6", num: 6, title: "Bài 6. CLS – Nguyên lý thăm dò chức năng tuyến nội tiết", total: 0, done: 0, correct: 0 },
+      { id: "nt-7", num: 7, title: "Bài 7. CLS – Hình ảnh học tuyến giáp & thượng thận", total: 0, done: 0, correct: 0 },
+      { id: "nt-8", num: 8, title: "Bài 8. CLS – Hình ảnh học tuyến yên", total: 0, done: 0, correct: 0 },
+      { id: "nt-9", num: 9, title: "Bài 9. SLB – Hội chứng cường giáp, suy giáp", total: 0, done: 0, correct: 0 },
+      { id: "nt-10", num: 10, title: "Bài 10. SLB – Hội chứng Cushing", total: 0, done: 0, correct: 0 },
+      { id: "nt-11", num: 11, title: "Bài 11. SLB – Suy thượng thận", total: 0, done: 0, correct: 0 },
+      { id: "nt-12", num: 12, title: "Bài 12. SLB – Đái tháo đường", total: 0, done: 0, correct: 0 },
+      { id: "nt-13", num: 13, title: "Bài 13. Dược lý – Thuốc điều trị rối loạn chức năng tuyến giáp", total: 0, done: 0, correct: 0 },
+      { id: "nt-14", num: 14, title: "Bài 14. Dược lý – Thuốc glucocorticoid", total: 0, done: 0, correct: 0 },
+      { id: "nt-15", num: 15, title: "Bài 15. Dược lý – Thuốc hạ đường huyết", total: 0, done: 0, correct: 0 },
+      { id: "nt-16", num: 16, title: "Phụ lục. Ngoài slide", total: 0, done: 0, correct: 0 }
+    ]
+  };
+
+  const EXAM_PREP_GLANDS = {
+    "y3-noi-tiet": [
+      { id: "pituitary", name: "Tuyến yên", lessons: [1, 8], lessonLabel: "Bài 1, 8", color: "#34d399" },
+      { id: "thyroid", name: "Tuyến giáp", lessons: [2, 7, 9, 13], lessonLabel: "Bài 2, 7, 9, 13", color: "#f59e0b" },
+      { id: "parathyroid", name: "Tuyến cận giáp", lessons: [5], lessonLabel: "Bài 5", color: "#fbbf24" },
+      { id: "adrenal", name: "Tuyến thượng thận", lessons: [3, 7, 10, 11, 14], lessonLabel: "Bài 3, 7, 10, 11, 14", color: "#38bdf8" },
+      { id: "pancreas", name: "Tuyến tụy", lessons: [4, 12, 15], lessonLabel: "Bài 4, 12, 15", color: "#4ade80" }
+    ]
+  };
+
   let examPrepYear = "Y3";
   let examPrepShowCompleted = true;
+  let examPrepActiveSubjectId = null;
+  let examPrepMode = "exam"; // "practice" | "anki" | "wrong" | "exam" | "stats"
+  let examPrepSource = "by_exam"; // "by_lesson" | "by_exam" | "like_real"
+  let examPrepFilter = "all"; // "all" | "todo" | "doing" | "done"
+  let examPrepSearch = "";
+  let examPrepSelectedGland = null;
+  const examPrepSelectedLessons = new Set();
+  let examPrepBuilderCollapsed = false;
+  const examPrepOpenGroups = { past: true, pretest: true, slide: false, other: true };
+  const examPrepOptions = {
+    timeLimit: 60,
+    shuffleQ: true,
+    shuffleA: false,
+    prioritizeReview: false
+  };
 
   function getExamPrepIconSvg(type) {
     switch (type) {
@@ -4280,11 +4335,453 @@
     `;
   }
 
+  function renderEndocrineMapSvg(selectedGland) {
+    const hl = (id) => (selectedGland === id ? "is-selected" : "");
+    return `
+      <svg class="ep-gland-svg" viewBox="0 0 180 260" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M90 18c22 0 36 16 36 37 0 15-8 28-18 33v13c18 6 38 18 44 44l10 56c2 10-5 19-15 19H33c-10 0-17-9-15-19l10-56c6-26 26-38 44-44V88c-10-5-18-18-18-33 0-21 14-37 36-37z" stroke="rgba(148,163,184,0.32)" stroke-width="1.6" fill="rgba(15,23,42,0.22)"/>
+        <g class="ep-gland-node ${hl("pituitary")}" data-ep-gland="pituitary">
+          <circle cx="90" cy="48" r="7" fill="rgba(52,211,153,0.32)" stroke="#34d399" stroke-width="1.5"/>
+          <line x1="97" y1="48" x2="176" y2="48" stroke="rgba(52,211,153,0.35)" stroke-dasharray="2 2"/>
+        </g>
+        <g class="ep-gland-node ${hl("thyroid")}" data-ep-gland="thyroid">
+          <path d="M77 95c-5 0-9 5-9 11s4 11 9 11c3 0 6-2 8-5h10c2 3 5 5 8 5 5 0 9-5 9-11s-4-11-9-11c-3 0-6 2-8 5H85c-2-3-5-5-8-5z" fill="rgba(245,158,11,0.28)" stroke="#f59e0b" stroke-width="1.5"/>
+          <line x1="112" y1="104" x2="176" y2="104" stroke="rgba(245,158,11,0.35)" stroke-dasharray="2 2"/>
+        </g>
+        <g class="ep-gland-node ${hl("parathyroid")}" data-ep-gland="parathyroid">
+          <circle cx="76" cy="100" r="2.6" fill="#fbbf24"/>
+          <circle cx="104" cy="100" r="2.6" fill="#fbbf24"/>
+          <circle cx="76" cy="112" r="2.6" fill="#fbbf24"/>
+          <circle cx="104" cy="112" r="2.6" fill="#fbbf24"/>
+        </g>
+        <g class="ep-gland-node ${hl("adrenal")}" data-ep-gland="adrenal">
+          <path d="M62 158c0-6 6-11 13-11 6 0 11 4 11 10 0 5-5 9-12 9-7 0-12-3-12-8z" fill="rgba(56,189,248,0.26)" stroke="#38bdf8" stroke-width="1.5"/>
+          <path d="M118 158c0-6-6-11-13-11-6 0-11 4-11 10 0 5 5 9 12 9 7 0 12-3 12-8z" fill="rgba(56,189,248,0.26)" stroke="#38bdf8" stroke-width="1.5"/>
+          <line x1="118" y1="158" x2="176" y2="158" stroke="rgba(56,189,248,0.35)" stroke-dasharray="2 2"/>
+        </g>
+        <g class="ep-gland-node ${hl("pancreas")}" data-ep-gland="pancreas">
+          <path d="M68 182c12-6 36-8 46-2 6 4 4 13-4 15-13 3-34 2-44-3-5-2-4-7 2-10z" fill="rgba(74,222,128,0.28)" stroke="#4ade80" stroke-width="1.5"/>
+          <line x1="116" y1="186" x2="176" y2="186" stroke="rgba(74,222,128,0.35)" stroke-dasharray="2 2"/>
+        </g>
+      </svg>
+    `;
+  }
+
+  function renderExamPrepSubjectDetail(subject) {
+    const lessons = EXAM_PREP_LESSONS[subject.id] || [];
+    const glands = EXAM_PREP_GLANDS[subject.id] || [];
+    const totalQuestions = subject.isOsce ? subject.cases || 0 : subject.questions || 0;
+    const totalExams = subject.exams || 0;
+    const unitLabel = subject.isOsce ? "ca" : "câu";
+
+    const subtitleText = subject.isOsce
+      ? `${examPrepYear} · 0 ca · 0 trạm`
+      : `${examPrepYear} · ${totalQuestions} câu · ${totalExams} đề và bộ câu hỏi`;
+
+    const countdownPillHtml = subject.completed
+      ? `<div class="ep-ws-countdown is-done">✓ Đã thi xong${subject.examDate ? ` · ${escapeHtml(subject.examDate)}` : ""}</div>`
+      : subject.countdownDays
+        ? `<div class="ep-ws-countdown">🕒 Thi sau <strong>${subject.countdownDays} ngày</strong>${subject.examDate ? ` · ${escapeHtml(subject.examDate)}` : ""}</div>`
+        : "";
+
+    const modeTabs = [
+      { id: "practice", icon: "◫", label: "Luyện tập" },
+      { id: "anki", icon: "❏", label: "Anki" },
+      { id: "wrong", icon: "↺", label: "Ôn tập câu sai", badge: 0 },
+      { id: "exam", icon: "⏱", label: "Thi thử" },
+      { id: "stats", icon: "📊", label: "Thống kê" }
+    ];
+
+    const modeDescMap = {
+      practice: "Luyện tập: hiện đáp án và giải thích ngay sau khi chọn từng câu.",
+      anki: "Anki: ôn thẻ ghi nhớ theo thuật toán lặp lại ngắt quãng.",
+      wrong: "Ôn tập câu sai: tập trung các câu làm sai hoặc đã đánh dấu gần đây.",
+      exam: "Thi thử: làm hết rồi nộp bài, đáp án hiện một lần lúc chấm điểm. Đổi chế độ ở thanh tab phía trên.",
+      stats: "Thống kê: theo dõi tỷ lệ đúng, tốc độ làm bài và tiến độ từng chuyên đề."
+    };
+
+    const modeTabsHtml = modeTabs
+      .map(
+        (m) => `
+      <button type="button" class="ep-mode-tab ${examPrepMode === m.id ? "active" : ""}" data-ep-mode="${m.id}">
+        <span aria-hidden="true">${m.icon}</span>
+        <span>${m.label}</span>
+        ${typeof m.badge === "number" ? `<span class="ep-mode-badge mono">${m.badge}</span>` : ""}
+      </button>
+    `
+      )
+      .join("");
+
+    const filteredLessons = examPrepSearch.trim()
+      ? lessons.filter((l) => l.title.toLowerCase().includes(examPrepSearch.trim().toLowerCase()))
+      : lessons;
+
+    const step2Html =
+      examPrepSource === "by_lesson"
+        ? `
+        <div class="ep-step-head">
+          <div class="ep-step-title-wrap">
+            <span class="ep-step-num">2</span>
+            <span class="ep-step-title">BÀI HỌC</span>
+          </div>
+        </div>
+        <div class="ep-search-row">
+          <span class="ep-selection-info">${examPrepSelectedLessons.size > 0 ? `Đã chọn ${examPrepSelectedLessons.size} bài` : "Chưa chọn bài nào"}</span>
+          <div class="ep-search-box">
+            <span aria-hidden="true">🔍</span>
+            <input type="search" id="ep-ws-search" value="${escapeHtml(examPrepSearch)}" placeholder="Tìm bài học..." aria-label="Tìm bài học" />
+          </div>
+        </div>
+        ${
+          filteredLessons.length > 0
+            ? `<div class="ep-lesson-pick-list">
+                ${filteredLessons
+                  .map((l) => {
+                    const checked = examPrepSelectedLessons.has(l.num);
+                    return `
+                    <label class="ep-lesson-pick-item ${checked ? "selected" : ""}">
+                      <input type="checkbox" data-ep-lesson-pick="${l.num}" ${checked ? "checked" : ""} />
+                      <span class="ep-lesson-pick-name">${escapeHtml(l.title)}</span>
+                      <span class="ep-lesson-pick-count mono">${l.total} câu</span>
+                    </label>
+                  `;
+                  })
+                  .join("")}
+              </div>`
+            : `<div class="ep-empty-box">Chưa có bài học nào cho môn này.</div>`
+        }
+      `
+        : `
+        <div class="ep-step-head">
+          <div class="ep-step-title-wrap">
+            <span class="ep-step-num">2</span>
+            <span class="ep-step-title">ĐỀ</span>
+          </div>
+        </div>
+        <div class="ep-search-row">
+          <span class="ep-selection-info">Chưa chọn đề nào</span>
+          <div class="ep-search-box">
+            <span aria-hidden="true">🔍</span>
+            <input type="search" id="ep-ws-search" value="${escapeHtml(examPrepSearch)}" placeholder="Tìm đề..." aria-label="Tìm đề" />
+          </div>
+        </div>
+        <div class="ep-filter-row">
+          <div class="ep-filter-pills">
+            ${[
+              { id: "all", label: "Tất cả", count: 0 },
+              { id: "todo", label: "Chưa làm", count: 0 },
+              { id: "doing", label: "Đang làm dở", count: 0 },
+              { id: "done", label: "Đã làm hết", count: 0 }
+            ]
+              .map(
+                (f) =>
+                  `<button type="button" class="ep-filter-pill ${examPrepFilter === f.id ? "active" : ""}" data-ep-filter="${f.id}">${f.label} <span class="mono">${f.count}</span></button>`
+              )
+              .join("")}
+          </div>
+          <button type="button" class="ep-select-all-link" id="btn-ep-select-all">Chọn tất cả đề đang hiện</button>
+        </div>
+        <div class="ep-exam-groups">
+          ${[
+            { id: "past", label: "Đề thi các năm", count: 0 },
+            { id: "pretest", label: "Pretest", count: 0 },
+            { id: "slide", label: "Bài tập slide", count: 0 },
+            { id: "other", label: "Đề và bộ câu hỏi khác", count: 0 }
+          ]
+            .map((g) => {
+              const isOpen = Boolean(examPrepOpenGroups[g.id]);
+              return `
+              <div class="ep-exam-group ${isOpen ? "open" : ""}">
+                <button type="button" class="ep-exam-group-head" data-ep-group="${g.id}">
+                  <span class="ep-exam-group-left">
+                    <span class="ep-exam-checkbox-dummy" aria-hidden="true"></span>
+                    <strong>${g.label}</strong>
+                    <span class="ep-exam-group-count mono">${g.count} đề</span>
+                  </span>
+                  <span class="ep-exam-group-chev" aria-hidden="true"></span>
+                </button>
+                ${isOpen ? `<div class="ep-exam-group-body">Chưa có đề nào trong mục này.</div>` : ""}
+              </div>
+            `;
+            })
+            .join("")}
+        </div>
+      `;
+
+    const glandsCardHtml =
+      glands.length > 0
+        ? `
+        <section class="ep-ws-card">
+          <div class="ep-ws-card-head">
+            <h3 class="ep-ws-card-title">BẢN ĐỒ TUYẾN</h3>
+          </div>
+          <div class="ep-gland-layout">
+            <div class="ep-gland-diagram">${renderEndocrineMapSvg(examPrepSelectedGland)}</div>
+            <div class="ep-gland-list">
+              ${glands
+                .map((g) => {
+                  const active = examPrepSelectedGland === g.id;
+                  return `
+                  <button type="button" class="ep-gland-row ${active ? "active" : ""}" data-ep-gland="${g.id}">
+                    <div class="ep-gland-row-info">
+                      <div class="ep-gland-row-name">${escapeHtml(g.name)}</div>
+                      <div class="ep-gland-row-sub">${escapeHtml(g.lessonLabel)} · 0/0 câu</div>
+                    </div>
+                    <span class="ep-gland-row-pct mono" style="color: ${g.color};">0%</span>
+                  </button>
+                `;
+                })
+                .join("")}
+            </div>
+          </div>
+          <p class="ep-gland-note">Bấm một tuyến để luyện các bài của tuyến đó, câu đang sai lên trước.</p>
+        </section>
+      `
+        : "";
+
+    const lessonsProgressHtml =
+      lessons.length > 0
+        ? lessons
+            .map(
+              (l) => `
+          <div class="ep-lesson-row">
+            <div class="ep-lesson-row-title">${escapeHtml(l.title)}</div>
+            <div class="ep-lesson-row-bar"><span style="width: 0%"></span></div>
+            <div class="ep-lesson-row-num mono"><strong>0</strong>/0</div>
+            <div class="ep-lesson-row-pct mono">0%</div>
+          </div>
+        `
+            )
+            .join("")
+        : `<div class="ep-empty-box" style="margin-top: 0.75rem;">Chưa có danh sách bài học cho môn này.</div>`;
+
+    return `
+      <div class="ep-workspace" data-theme="${escapeHtml(subject.theme || "amber")}">
+        <div class="ep-ws-header">
+          <div class="ep-ws-header-left">
+            <button type="button" class="ep-ws-back-btn" id="btn-ep-back" aria-label="Quay lại danh sách môn">‹</button>
+            <div class="ep-ws-subject-icon">${getExamPrepIconSvg(subject.icon)}</div>
+            <div>
+              <h1 class="ep-ws-title">${escapeHtml(subject.title)}</h1>
+              <div class="ep-ws-subtitle">${escapeHtml(subtitleText)}</div>
+            </div>
+          </div>
+          ${countdownPillHtml}
+        </div>
+
+        <div class="ep-ws-kpis">
+          <div class="ep-ws-kpi">
+            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-label">Tổng số ${unitLabel}</div>
+          </div>
+          <div class="ep-ws-kpi">
+            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-label">Đã làm</div>
+          </div>
+          <div class="ep-ws-kpi is-emerald">
+            <div class="ep-ws-kpi-val mono">0 <small>0%</small></div>
+            <div class="ep-ws-kpi-label">Đúng (lần gần nhất)</div>
+          </div>
+          <div class="ep-ws-kpi is-rose">
+            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-label">Đang sai</div>
+          </div>
+          <div class="ep-ws-kpi is-amber">
+            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-label">Đã đánh dấu</div>
+          </div>
+          <div class="ep-ws-kpi is-blue">
+            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-label">Có ghi chú</div>
+          </div>
+        </div>
+
+        <div class="ep-mode-bar" role="tablist" aria-label="Chế độ ôn tập">
+          ${modeTabsHtml}
+        </div>
+
+        <div class="ep-ws-grid">
+          <div class="ep-ws-col-left">
+            <section class="ep-ws-card">
+              <div class="ep-ws-card-head">
+                <div>
+                  <h2 class="ep-ws-card-title">TẠO BÀI LÀM</h2>
+                  <p class="ep-ws-card-desc">${escapeHtml(modeDescMap[examPrepMode] || modeDescMap.exam)}</p>
+                </div>
+                <button type="button" class="btn btn-sm" id="btn-ep-collapse-builder">${examPrepBuilderCollapsed ? "⇄ Mở rộng" : "⇄ Thu gọn"}</button>
+              </div>
+
+              ${
+                examPrepBuilderCollapsed
+                  ? ""
+                  : `
+                <div class="ep-step-block">
+                  <div class="ep-step-head">
+                    <div class="ep-step-title-wrap">
+                      <span class="ep-step-num">1</span>
+                      <span class="ep-step-title">LẤY CÂU HỎI TỪ</span>
+                    </div>
+                  </div>
+                  <div class="ep-source-grid">
+                    <button type="button" class="ep-source-card ${examPrepSource === "by_lesson" ? "active" : ""}" data-ep-source="by_lesson">
+                      <span class="ep-source-icon" aria-hidden="true">◫</span>
+                      <span>
+                        <strong>Theo bài</strong>
+                        <small>Chọn bài, trộn đều câu</small>
+                      </span>
+                    </button>
+                    <button type="button" class="ep-source-card ${examPrepSource === "by_exam" ? "active" : ""}" data-ep-source="by_exam">
+                      <span class="ep-source-icon" aria-hidden="true">📄</span>
+                      <span>
+                        <strong>Theo đề</strong>
+                        <small>Làm lại đề đã có</small>
+                      </span>
+                    </button>
+                    <button type="button" class="ep-source-card full ${examPrepSource === "like_real" ? "active" : ""}" data-ep-source="like_real">
+                      <span class="ep-source-icon" aria-hidden="true">🎓</span>
+                      <span>
+                        <strong>Như đề thật</strong>
+                        <small>Cùng số câu, cùng tỷ trọng từng bài như đề các khóa trước</small>
+                      </span>
+                    </button>
+                  </div>
+
+                  <div class="ep-or-divider"><span>Hoặc ôn lại</span></div>
+
+                  <div class="ep-quick-review-grid">
+                    <button type="button" class="ep-quick-pill is-rose" data-ep-quick="wrong"><span>⊗ Đang sai</span><strong class="mono">0</strong></button>
+                    <button type="button" class="ep-quick-pill is-amber" data-ep-quick="flagged"><span>⚑ Đánh dấu</span><strong class="mono">0</strong></button>
+                    <button type="button" class="ep-quick-pill is-blue" data-ep-quick="notes"><span>💬 Có ghi chú</span><strong class="mono">0</strong></button>
+                    <button type="button" class="ep-quick-pill" data-ep-quick="unseen"><span>🕒 Chưa làm</span><strong class="mono">0</strong></button>
+                  </div>
+                </div>
+
+                <div class="ep-step-block">${step2Html}</div>
+
+                <div class="ep-step-block">
+                  <div class="ep-step-head">
+                    <div class="ep-step-title-wrap">
+                      <span class="ep-step-num">3</span>
+                      <span class="ep-step-title">SỐ CÂU</span>
+                    </div>
+                  </div>
+                  <div class="ep-count-box">
+                    <div class="ep-count-big mono">0 <small>${unitLabel}</small></div>
+                    <div class="ep-count-sub">Chưa có câu phù hợp, hãy đổi phạm vi bên trên</div>
+                    <div class="ep-count-slider-row">
+                      <button type="button" class="ep-count-step-btn" disabled>−</button>
+                      <input type="range" min="0" max="0" value="0" disabled class="ep-count-range" aria-label="Số câu" />
+                      <button type="button" class="ep-count-step-btn" disabled>+</button>
+                    </div>
+                    <button type="button" class="ep-max-pill" disabled>Max</button>
+                  </div>
+                </div>
+
+                <div class="ep-step-block">
+                  <div class="ep-step-head">
+                    <div class="ep-step-title-wrap">
+                      <span class="ep-step-num">4</span>
+                      <span class="ep-step-title">TÙY CHỌN</span>
+                    </div>
+                  </div>
+                  <div class="ep-options-card">
+                    <div class="ep-option-row">
+                      <div>
+                        <strong>Thời gian làm bài</strong>
+                        <small>Để 0 nếu không giới hạn</small>
+                      </div>
+                      <div class="ep-time-input-wrap">
+                        <input type="number" id="ep-opt-time" min="0" max="300" value="${examPrepOptions.timeLimit}" class="input-control mono ep-time-input" aria-label="Thời gian làm bài (phút)" />
+                        <span>phút</span>
+                      </div>
+                    </div>
+                    <label class="ep-option-row ep-option-toggle">
+                      <div>
+                        <strong>Xáo trộn thứ tự câu</strong>
+                        <small>Câu hỏi ra theo thứ tự khác mỗi lần</small>
+                      </div>
+                      <input type="checkbox" id="ep-opt-shuffle-q" class="switch-input" ${examPrepOptions.shuffleQ ? "checked" : ""} />
+                    </label>
+                    <label class="ep-option-row ep-option-toggle">
+                      <div>
+                        <strong>Xáo trộn đáp án</strong>
+                        <small>Trừ câu kiểu "A và B đúng"</small>
+                      </div>
+                      <input type="checkbox" id="ep-opt-shuffle-a" class="switch-input" ${examPrepOptions.shuffleA ? "checked" : ""} />
+                    </label>
+                    <label class="ep-option-row ep-option-toggle">
+                      <div>
+                        <strong>Ưu tiên câu cần ôn</strong>
+                        <small>Câu sai, đánh dấu, chưa làm lên trước</small>
+                      </div>
+                      <input type="checkbox" id="ep-opt-prioritize" class="switch-input" ${examPrepOptions.prioritizeReview ? "checked" : ""} />
+                    </label>
+                  </div>
+                </div>
+
+                <div class="ep-start-bar">
+                  <div class="ep-start-info">
+                    <strong class="mono">0</strong>
+                    <div>
+                      <div class="ep-start-title">câu sẽ được chọn</div>
+                      <div class="ep-start-sub">${examPrepMode === "exam" ? "Thi thử" : "Luyện tập"} · ${examPrepOptions.timeLimit > 0 ? `${examPrepOptions.timeLimit} phút` : "Không giới hạn"}</div>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-primary ep-start-btn" id="btn-ep-start-quiz">Bắt đầu thi →</button>
+                </div>
+                <div class="ep-start-hint">Không có câu nào khớp lựa chọn. Hãy bổ sung dữ liệu đề hoặc câu hỏi để bắt đầu.</div>
+              `
+              }
+            </section>
+          </div>
+
+          <div class="ep-ws-col-right">
+            ${glandsCardHtml}
+            <section class="ep-ws-card">
+              <div class="ep-ws-card-head">
+                <h3 class="ep-ws-card-title">TIẾN ĐỘ THEO BÀI</h3>
+              </div>
+              <div class="ep-lesson-summary-grid">
+                <div class="ep-lesson-sum-box">
+                  <div class="ep-lesson-sum-val mono">0<small>/0</small></div>
+                  <div class="ep-lesson-sum-label">Câu đã làm</div>
+                </div>
+                <div class="ep-lesson-sum-box is-emerald">
+                  <div class="ep-lesson-sum-val mono">0%</div>
+                  <div class="ep-lesson-sum-label">Tỷ lệ đúng</div>
+                </div>
+                <div class="ep-lesson-sum-box">
+                  <div class="ep-lesson-sum-val mono">0<small>/${lessons.length}</small></div>
+                  <div class="ep-lesson-sum-label">Bài đã học</div>
+                </div>
+              </div>
+              <div class="ep-lesson-list">${lessonsProgressHtml}</div>
+              <div class="ep-lesson-legend">
+                <span><i class="dot-ok"></i> Đúng</span>
+                <span><i class="dot-err"></i> Sai</span>
+                <span><i class="dot-idle"></i> Chưa làm</span>
+              </div>
+              <div class="ep-lesson-footnote">% là tỷ lệ đúng trên số câu đã làm, tính theo lần làm gần nhất.</div>
+            </section>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderExamPrep() {
     const root = document.getElementById("exam-prep-root");
     if (!root) return;
 
     const subjects = EXAM_PREP_CATALOG[examPrepYear] || [];
+    if (examPrepActiveSubjectId) {
+      const activeSub = subjects.find((s) => s.id === examPrepActiveSubjectId);
+      if (activeSub) {
+        root.innerHTML = renderExamPrepSubjectDetail(activeSub);
+        return;
+      }
+      examPrepActiveSubjectId = null;
+    }
     const activeSubjects = subjects.filter((s) => !s.completed);
     const completedSubjects = subjects.filter((s) => s.completed);
 
@@ -4824,6 +5321,7 @@
         const yearBtn = e.target.closest("button[data-ep-year]");
         if (yearBtn) {
           examPrepYear = yearBtn.getAttribute("data-ep-year") || "Y3";
+          examPrepActiveSubjectId = null;
           renderExamPrep();
           return;
         }
@@ -4832,15 +5330,126 @@
           renderExamPrep();
           return;
         }
+        if (e.target.closest("#btn-ep-back")) {
+          examPrepActiveSubjectId = null;
+          examPrepSelectedGland = null;
+          examPrepSearch = "";
+          renderExamPrep();
+          window.scrollTo(0, 0);
+          return;
+        }
+        const modeBtn = e.target.closest("[data-ep-mode]");
+        if (modeBtn) {
+          examPrepMode = modeBtn.getAttribute("data-ep-mode") || "exam";
+          renderExamPrep();
+          return;
+        }
+        const srcBtn = e.target.closest("[data-ep-source]");
+        if (srcBtn) {
+          examPrepSource = srcBtn.getAttribute("data-ep-source") || "by_exam";
+          renderExamPrep();
+          return;
+        }
+        const filterBtn = e.target.closest("[data-ep-filter]");
+        if (filterBtn) {
+          examPrepFilter = filterBtn.getAttribute("data-ep-filter") || "all";
+          renderExamPrep();
+          return;
+        }
+        const groupBtn = e.target.closest("[data-ep-group]");
+        if (groupBtn) {
+          const gid = groupBtn.getAttribute("data-ep-group");
+          if (gid) {
+            examPrepOpenGroups[gid] = !examPrepOpenGroups[gid];
+            renderExamPrep();
+          }
+          return;
+        }
+        const glandBtn = e.target.closest("[data-ep-gland]");
+        if (glandBtn) {
+          const glandId = glandBtn.getAttribute("data-ep-gland");
+          const glands = EXAM_PREP_GLANDS[examPrepActiveSubjectId] || [];
+          const found = glands.find((g) => g.id === glandId);
+          if (found) {
+            if (examPrepSelectedGland === glandId) {
+              examPrepSelectedGland = null;
+              examPrepSelectedLessons.clear();
+            } else {
+              examPrepSelectedGland = glandId;
+              examPrepSource = "by_lesson";
+              examPrepSelectedLessons.clear();
+              found.lessons.forEach((n) => examPrepSelectedLessons.add(n));
+            }
+            renderExamPrep();
+          }
+          return;
+        }
+        if (e.target.closest("#btn-ep-collapse-builder")) {
+          examPrepBuilderCollapsed = !examPrepBuilderCollapsed;
+          renderExamPrep();
+          return;
+        }
+        if (e.target.closest("#btn-ep-select-all")) {
+          showToast("Chưa có đề nào để chọn.");
+          return;
+        }
+        if (e.target.closest("[data-ep-quick]")) {
+          showToast("Chưa có câu hỏi nào trong mục này.");
+          return;
+        }
+        if (e.target.closest("#btn-ep-start-quiz")) {
+          showToast("Chưa có câu hỏi nào. Hãy bổ sung bộ đề để bắt đầu làm bài.");
+          return;
+        }
         const openBtn = e.target.closest("button[data-ep-open]");
-        if (openBtn) {
-          const id = openBtn.getAttribute("data-ep-open");
+        const cardEl = e.target.closest(".exam-prep-card");
+        const targetBtn = openBtn || (cardEl ? cardEl.querySelector("button[data-ep-open]") : null);
+        if (targetBtn) {
+          const id = targetBtn.getAttribute("data-ep-open");
           const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === id);
-          showToast(
-            subject
-              ? `Đã chọn môn "${subject.title}" (${examPrepYear}) — sẵn sàng mở rộng phần làm đề khi bạn hướng dẫn tiếp!`
-              : "Sẵn sàng mở rộng phần làm đề!"
-          );
+          if (subject) {
+            examPrepActiveSubjectId = subject.id;
+            examPrepSelectedGland = null;
+            examPrepSelectedLessons.clear();
+            examPrepSearch = "";
+            examPrepBuilderCollapsed = false;
+            renderExamPrep();
+            window.scrollTo(0, 0);
+          }
+        }
+      });
+
+      examPrepRoot.addEventListener("input", (e) => {
+        if (e.target.id === "ep-ws-search") {
+          examPrepSearch = e.target.value || "";
+          const pos = e.target.selectionStart || 0;
+          renderExamPrep();
+          const nextInp = document.getElementById("ep-ws-search");
+          if (nextInp) {
+            nextInp.focus();
+            nextInp.setSelectionRange(pos, pos);
+          }
+        } else if (e.target.id === "ep-opt-time") {
+          examPrepOptions.timeLimit = Math.max(0, Math.min(300, Number(e.target.value) || 0));
+          const sub = examPrepRoot.querySelector(".ep-start-sub");
+          if (sub) {
+            sub.textContent = `${examPrepMode === "exam" ? "Thi thử" : "Luyện tập"} · ${examPrepOptions.timeLimit > 0 ? `${examPrepOptions.timeLimit} phút` : "Không giới hạn"}`;
+          }
+        }
+      });
+
+      examPrepRoot.addEventListener("change", (e) => {
+        if (e.target.matches("[data-ep-lesson-pick]")) {
+          const num = Number(e.target.getAttribute("data-ep-lesson-pick"));
+          if (e.target.checked) examPrepSelectedLessons.add(num);
+          else examPrepSelectedLessons.delete(num);
+          renderExamPrep();
+        } else if (e.target.id === "ep-opt-shuffle-q") {
+          examPrepOptions.shuffleQ = e.target.checked;
+        } else if (e.target.id === "ep-opt-shuffle-a") {
+          examPrepOptions.shuffleA = e.target.checked;
+        } else if (e.target.id === "ep-opt-prioritize") {
+          examPrepOptions.prioritizeReview = e.target.checked;
         }
       });
     }
