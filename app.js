@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.3.261226",
+      date: "26/12/2026",
+      title: "Nhập file .tsv / .zip (Notion-to-Anki) & Trình làm đề + Anki Cloze",
+      items: [
+        { type: "new", title: "Hỗ trợ nhập MCQ - KIET, Cloze card - KIET, giải nén .zip kèm ảnh media, làm bài & học Anki SRS", detail: "Tích hợp bộ đọc .tsv/.zip (kèm ảnh media trong IndexedDB), trình làm đề Luyện tập/Thi thử/Ôn câu sai với phím tắt và trình học thẻ Cloze Anki SRS ngay trong Tab 9." },
+      ],
+    },
+    {
       version: "2.2.261226",
       date: "26/12/2026",
       title: "Làm rõ số môn Y1–Y6 & đóng mặc định mục Đã thi xong (Tab 9)",
@@ -4760,23 +4768,595 @@
     } catch (_e) {}
   }
 
+  /* ==========================================================================
+     ExamPrep Bank (IndexedDB) + Progress/SRS + ZipReader + Anki TSV Parser
+     ========================================================================== */
+
+  const EXAM_PREP_PROGRESS_KEY = "mymedjourn_ep_progress_v1";
+  const epBankCache = new Map(); // subjectId -> { mcqs: [], cards: [], updatedAt }
+  const epMediaCache = new Map(); // `${subjectId}::${filename}` -> dataUrl
+  let epProgress = { qProgress: {}, cProgress: {}, sessions: [] };
+
+  function loadExamPrepProgress() {
+    try {
+      const raw = localStorage.getItem(EXAM_PREP_PROGRESS_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p && typeof p === "object") {
+        epProgress.qProgress = p.qProgress && typeof p.qProgress === "object" ? p.qProgress : {};
+        epProgress.cProgress = p.cProgress && typeof p.cProgress === "object" ? p.cProgress : {};
+        epProgress.sessions = Array.isArray(p.sessions) ? p.sessions : [];
+      }
+    } catch (_e) {}
+  }
+
+  function saveExamPrepProgress() {
+    try {
+      localStorage.setItem(EXAM_PREP_PROGRESS_KEY, JSON.stringify(epProgress));
+    } catch (_e) {}
+  }
+
+  const ExamPrepBank = {
+    dbPromise: null,
+    open() {
+      if (this.dbPromise) return this.dbPromise;
+      if (typeof indexedDB === "undefined") return Promise.resolve(null);
+      this.dbPromise = new Promise((resolve) => {
+        const req = indexedDB.open("MyMedJournBankDB", 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("subjects")) {
+            db.createObjectStore("subjects", { keyPath: "subjectId" });
+          }
+          if (!db.objectStoreNames.contains("media")) {
+            db.createObjectStore("media", { keyPath: "key" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      });
+      return this.dbPromise;
+    },
+    async loadAll() {
+      loadExamPrepProgress();
+      const db = await this.open();
+      if (!db) return;
+      await Promise.all([
+        new Promise((resolve) => {
+          const tx = db.transaction("subjects", "readonly");
+          const req = tx.objectStore("subjects").getAll();
+          req.onsuccess = () => {
+            (req.result || []).forEach((rec) => {
+              if (rec && rec.subjectId) {
+                epBankCache.set(rec.subjectId, {
+                  subjectId: rec.subjectId,
+                  mcqs: Array.isArray(rec.mcqs) ? rec.mcqs : [],
+                  cards: Array.isArray(rec.cards) ? rec.cards : [],
+                  updatedAt: rec.updatedAt || ""
+                });
+              }
+            });
+            resolve();
+          };
+          req.onerror = () => resolve();
+        }),
+        new Promise((resolve) => {
+          const tx = db.transaction("media", "readonly");
+          const req = tx.objectStore("media").getAll();
+          req.onsuccess = () => {
+            (req.result || []).forEach((rec) => {
+              if (rec && rec.key && rec.dataUrl) {
+                epMediaCache.set(rec.key, rec.dataUrl);
+              }
+            });
+            resolve();
+          };
+          req.onerror = () => resolve();
+        })
+      ]);
+      if (typeof renderExamPrep === "function") renderExamPrep();
+    },
+    getSubjectData(subjectId) {
+      return epBankCache.get(subjectId) || { subjectId, mcqs: [], cards: [], updatedAt: "" };
+    },
+    async saveSubjectData(subjectId, data) {
+      const rec = {
+        subjectId,
+        mcqs: Array.isArray(data.mcqs) ? data.mcqs : [],
+        cards: Array.isArray(data.cards) ? data.cards : [],
+        updatedAt: new Date().toISOString()
+      };
+      epBankCache.set(subjectId, rec);
+      const db = await this.open();
+      if (!db) return;
+      return new Promise((resolve) => {
+        const tx = db.transaction("subjects", "readwrite");
+        tx.objectStore("subjects").put(rec);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    },
+    async saveMediaBatch(subjectId, entries) {
+      if (!entries || !entries.length) return;
+      const db = await this.open();
+      entries.forEach(({ filename, dataUrl }) => {
+        const norm = String(filename || "").trim();
+        if (!norm || !dataUrl) return;
+        const key = `${subjectId}::${norm}`;
+        epMediaCache.set(key, dataUrl);
+        epMediaCache.set(`${subjectId}::${norm.toLowerCase()}`, dataUrl);
+      });
+      if (!db) return;
+      return new Promise((resolve) => {
+        const tx = db.transaction("media", "readwrite");
+        const store = tx.objectStore("media");
+        entries.forEach(({ filename, dataUrl }) => {
+          const norm = String(filename || "").trim();
+          if (!norm || !dataUrl) return;
+          store.put({ key: `${subjectId}::${norm}`, subjectId, filename: norm, dataUrl });
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    },
+    getMediaUrl(subjectId, filename) {
+      if (!filename) return "";
+      const clean = String(filename).trim();
+      return (
+        epMediaCache.get(`${subjectId}::${clean}`) ||
+        epMediaCache.get(`${subjectId}::${clean.toLowerCase()}`) ||
+        ""
+      );
+    },
+    async clearSubject(subjectId, kind) {
+      const cur = this.getSubjectData(subjectId);
+      const next = {
+        mcqs: kind === "mcqs" || kind === "all" ? [] : cur.mcqs,
+        cards: kind === "cards" || kind === "all" ? [] : cur.cards
+      };
+      await this.saveSubjectData(subjectId, next);
+    }
+  };
+
+  function bytesToDataUrl(bytes, filename) {
+    const ext = String(filename || "").split(".").pop().toLowerCase();
+    const mimeMap = {
+      png: "image/png",
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      webp: "image/webp",
+      gif: "image/gif",
+      svg: "image/svg+xml"
+    };
+    const mime = mimeMap[ext] || "application/octet-stream";
+    return new Promise((resolve) => {
+      const blob = new Blob([bytes], { type: mime });
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function readZipArchive(arrayBuffer) {
+    const view = new DataView(arrayBuffer);
+    const bytes = new Uint8Array(arrayBuffer);
+    let eocdOffset = -1;
+    const minOffset = Math.max(0, bytes.length - 65557);
+    for (let i = bytes.length - 22; i >= minOffset; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset === -1) throw new Error("File .zip không hợp lệ (không tìm thấy End-of-Central-Directory).");
+
+    const cdCount = view.getUint16(eocdOffset + 10, true);
+    const cdOffset = view.getUint32(eocdOffset + 16, true);
+    const decoder = new TextDecoder("utf-8");
+    const out = [];
+
+    let ptr = cdOffset;
+    for (let i = 0; i < cdCount && ptr + 46 <= bytes.length; i++) {
+      if (view.getUint32(ptr, true) !== 0x02014b50) break;
+      const compression = view.getUint16(ptr + 10, true);
+      const compSize = view.getUint32(ptr + 20, true);
+      const nameLen = view.getUint16(ptr + 28, true);
+      const extraLen = view.getUint16(ptr + 30, true);
+      const commentLen = view.getUint16(ptr + 32, true);
+      const localHeaderOffset = view.getUint32(ptr + 42, true);
+      const name = decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+      ptr += 46 + nameLen + extraLen + commentLen;
+
+      if (name.endsWith("/") || name.startsWith("__MACOSX/")) continue;
+      if (localHeaderOffset + 30 > bytes.length || view.getUint32(localHeaderOffset, true) !== 0x04034b50) continue;
+
+      const lhNameLen = view.getUint16(localHeaderOffset + 26, true);
+      const lhExtraLen = view.getUint16(localHeaderOffset + 28, true);
+      const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
+      const compBytes = bytes.subarray(dataStart, dataStart + compSize);
+
+      let fileBytes = null;
+      if (compression === 0) {
+        fileBytes = compBytes;
+      } else if (compression === 8 && typeof DecompressionStream !== "undefined") {
+        const ds = new DecompressionStream("deflate-raw");
+        const writer = ds.writable.getWriter();
+        writer.write(compBytes);
+        writer.close();
+        const ab = await new Response(ds.readable).arrayBuffer();
+        fileBytes = new Uint8Array(ab);
+      } else {
+        continue;
+      }
+
+      const basename = name.split("/").pop().split("\\").pop();
+      out.push({ name, basename, bytes: fileBytes });
+    }
+    return out;
+  }
+
+  function extractImageFilename(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const m = /<img[^>]+src=["']([^"']+)["']/i.exec(s);
+    const target = m ? m[1] : s;
+    const base = target.split("/").pop().split("\\").pop().split("?")[0];
+    try {
+      return decodeURIComponent(base).trim();
+    } catch (_e) {
+      return base.trim();
+    }
+  }
+
+  function splitTsvRows(rawText) {
+    const text = String(rawText || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') {
+            cell += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          cell += ch;
+        }
+      } else if (ch === '"' && cell.length === 0) {
+        inQuotes = true;
+      } else if (ch === "\t") {
+        row.push(cell);
+        cell = "";
+      } else if (ch === "\n") {
+        row.push(cell);
+        rows.push(row);
+        row = [];
+        cell = "";
+      } else {
+        cell += ch;
+      }
+    }
+    if (cell.length > 0 || row.length > 0) {
+      row.push(cell);
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  function parseAnkiTsv(rawText, filename) {
+    const allRows = splitTsvRows(rawText);
+    const headers = {};
+    const dataRows = [];
+
+    for (const r of allRows) {
+      if (r.length === 1 && !r[0].trim()) continue;
+      if (r[0] && r[0].startsWith("#") && r.length === 1) {
+        const idx = r[0].indexOf(":");
+        if (idx > 0) {
+          headers[r[0].slice(1, idx).trim().toLowerCase()] = r[0].slice(idx + 1).trim();
+        }
+        continue;
+      }
+      dataRows.push(r);
+    }
+
+    if (!dataRows.length) {
+      return { noteType: "unknown", mcqs: [], cards: [], filename };
+    }
+
+    let columns = headers.columns ? headers.columns.split(",").map((c) => c.trim()) : null;
+    if (!columns && dataRows[0]) {
+      const firstLower = dataRows[0].map((c) => c.trim().toLowerCase());
+      if (firstLower.includes("question") && firstLower.includes("correct_answer")) {
+        columns = dataRows.shift().map((c) => c.trim());
+      } else if (firstLower.includes("cau hoi") && firstLower.includes("dap an")) {
+        columns = dataRows.shift().map((c) => c.trim());
+      }
+    }
+
+    const noteHeader = (headers.notetype || "").toLowerCase();
+    const colCount = columns ? columns.length : dataRows[0].length;
+    const isMcq =
+      noteHeader.includes("mcq") ||
+      (columns && columns.some((c) => c.toLowerCase() === "correct_answer")) ||
+      colCount === 12;
+    const isCloze =
+      !isMcq &&
+      (noteHeader.includes("cloze") ||
+        (columns && columns.some((c) => c.toLowerCase() === "cau hoi")) ||
+        colCount === 10);
+
+    const mcqs = [];
+    const cards = [];
+    const defaultColsMcq = ["id", "Question", "A", "B", "C", "D", "E", "Correct_answer", "explanation", "image", "source", "my note"];
+    const defaultColsCloze = ["id", "Cau hoi", "Dap an", "Clinical_Note", "Image", "Source", "Giai thich", "Co che", "note", "my note"];
+
+    if (isMcq) {
+      const cols = columns || defaultColsMcq;
+      const idxMap = Object.fromEntries(cols.map((c, i) => [c.toLowerCase(), i]));
+      const get = (r, key, fallbackIdx) => String(r[idxMap[key] ?? fallbackIdx] || "").trim();
+
+      dataRows.forEach((r, rowIdx) => {
+        const qText = get(r, "question", 1);
+        if (!qText) return;
+        const id = get(r, "id", 0) || `mcq_${Date.now()}_${rowIdx}`;
+        const options = {};
+        ["A", "B", "C", "D", "E"].forEach((k, idx) => {
+          const val = get(r, k.toLowerCase(), 2 + idx);
+          if (val) options[k] = val;
+        });
+        const corrRaw = get(r, "correct_answer", 7).toUpperCase().replace(/[^A-E]/g, "");
+        const source = get(r, "source", 10);
+        const imageRaw = get(r, "image", 9);
+        mcqs.push({
+          id,
+          question: qText,
+          options,
+          correctAnswer: corrRaw || "A",
+          explanation: get(r, "explanation", 8),
+          imageRaw,
+          imageFile: extractImageFilename(imageRaw),
+          source,
+          myNote: get(r, "my note", 11),
+          deckTag: source ? source.split(">")[0].trim() : filename || "Tất cả"
+        });
+      });
+      return { noteType: "MCQ - KIET", mcqs, cards, filename };
+    }
+
+    if (isCloze) {
+      const cols = columns || defaultColsCloze;
+      const idxMap = Object.fromEntries(cols.map((c, i) => [c.toLowerCase(), i]));
+      const get = (r, key, fallbackIdx) => String(r[idxMap[key] ?? fallbackIdx] || "").trim();
+
+      dataRows.forEach((r, rowIdx) => {
+        const qText = get(r, "cau hoi", 1);
+        if (!qText) return;
+        const id = get(r, "id", 0) || `cloze_${Date.now()}_${rowIdx}`;
+        const source = get(r, "source", 5);
+        const imageRaw = get(r, "image", 4);
+        cards.push({
+          id,
+          question: qText,
+          answer: get(r, "dap an", 2),
+          clinicalNote: get(r, "clinical_note", 3),
+          imageRaw,
+          imageFile: extractImageFilename(imageRaw),
+          source,
+          explanation: get(r, "giai thich", 6),
+          mechanism: get(r, "co che", 7),
+          note: get(r, "note", 8),
+          myNote: get(r, "my note", 9),
+          deckTag: source ? source.split(">")[0].trim() : filename || "Tất cả"
+        });
+      });
+      return { noteType: "Cloze card - KIET", mcqs, cards, filename };
+    }
+
+    // Generic fallback: 2+ columns -> Front/Back Cloze-style card
+    dataRows.forEach((r, rowIdx) => {
+      if (!r[0] || !r[0].trim()) return;
+      cards.push({
+        id: `card_${Date.now()}_${rowIdx}`,
+        question: r[0].trim(),
+        answer: (r[1] || "").trim(),
+        clinicalNote: "",
+        imageRaw: "",
+        imageFile: "",
+        source: (r[2] || "").trim(),
+        explanation: "",
+        mechanism: "",
+        note: "",
+        myNote: "",
+        deckTag: filename || "Tất cả"
+      });
+    });
+    return { noteType: "Thẻ cơ bản", mcqs, cards, filename };
+  }
+
+  function getSubjectLiveSummary(subject) {
+    const sid = typeof subject === "string" ? subject : subject.id;
+    const bank = ExamPrepBank.getSubjectData(sid);
+    const mcqs = bank.mcqs || [];
+    const cards = bank.cards || [];
+    const today = getTodayISO();
+
+    let doneMcq = 0;
+    let correctMcq = 0;
+    let wrongMcq = 0;
+    let flaggedMcq = 0;
+    let notedMcq = 0;
+    let dueWrongCount = 0;
+
+    mcqs.forEach((q) => {
+      const p = epProgress.qProgress[q.id];
+      const hasNote = Boolean((p && p.note) || q.myNote);
+      if (hasNote) notedMcq++;
+      if (p) {
+        if (p.attempts > 0) {
+          doneMcq++;
+          if (p.lastCorrect) correctMcq++;
+          else wrongMcq++;
+        }
+        if (p.flagged) flaggedMcq++;
+        if ((!p.lastCorrect && p.attempts > 0) || p.flagged) {
+          if (!p.srs || !p.srs.dueDate || p.srs.dueDate <= today) {
+            dueWrongCount++;
+          }
+        }
+      }
+    });
+
+    const nowMs = Date.now();
+    let dueCardsCount = 0;
+    cards.forEach((c) => {
+      const cp = epProgress.cProgress[c.id];
+      if (!cp || !cp.dueAt || cp.dueAt <= nowMs) dueCardsCount++;
+    });
+
+    const avgAcc = doneMcq > 0 ? Math.round((correctMcq / doneMcq) * 100) : 0;
+    const sourcesSet = new Set(mcqs.map((q) => q.deckTag).filter(Boolean));
+    return {
+      totalMcq: mcqs.length,
+      totalCards: cards.length,
+      totalDecks: sourcesSet.size,
+      doneMcq,
+      correctMcq,
+      wrongMcq,
+      flaggedMcq,
+      notedMcq,
+      dueWrongCount,
+      dueCardsCount,
+      avgAcc
+    };
+  }
+
+  function getFilteredMcqPool(subject) {
+    const bank = ExamPrepBank.getSubjectData(subject.id);
+    let pool = bank.mcqs || [];
+    if (examPrepSource === "by_lesson" && examPrepSelectedLessons.size > 0) {
+      const lessons = EXAM_PREP_LESSONS[subject.id] || [];
+      const selectedTitles = lessons
+        .filter((l) => examPrepSelectedLessons.has(l.num))
+        .map((l) => l.title.toLowerCase());
+      if (selectedTitles.length > 0) {
+        const matched = pool.filter((q) => {
+          const src = `${q.source || ""} ${q.deckTag || ""}`.toLowerCase();
+          return selectedTitles.some((t) => src.includes(t) || t.includes(src));
+        });
+        if (matched.length > 0) pool = matched;
+      }
+    }
+    if (examPrepSearch && examPrepSearch.trim()) {
+      const q = examPrepSearch.trim().toLowerCase();
+      pool = pool.filter((item) => `${item.question} ${item.source} ${item.explanation}`.toLowerCase().includes(q));
+    }
+    return pool;
+  }
+
+  function buildQuizQueue(subject, overridePool) {
+    let pool = overridePool ? [...overridePool] : [...getFilteredMcqPool(subject)];
+    if (!pool.length) return [];
+
+    const classify = (q) => {
+      const p = epProgress.qProgress[q.id];
+      const isFlagged = Boolean(p && p.flagged);
+      const isLatestWrong = Boolean(p && p.attempts > 0 && !p.lastCorrect);
+      const isEverWrong = Boolean(p && p.wrongCount > 0);
+      const isMultiWrong = Boolean(p && p.wrongCount >= 2);
+      const isUnseen = !p || !p.attempts;
+
+      let flagMatch = false;
+      if (examPrepOptions.flaggedRule !== "skip") flagMatch = isFlagged;
+
+      let wrongMatch = false;
+      if (examPrepOptions.wrongRule === "latest_wrong") wrongMatch = isLatestWrong;
+      else if (examPrepOptions.wrongRule === "ever_wrong") wrongMatch = isEverWrong;
+      else if (examPrepOptions.wrongRule === "multi_wrong") wrongMatch = isMultiWrong;
+
+      let unseenMatch = false;
+      if (examPrepOptions.unseenRule === "unseen") unseenMatch = isUnseen;
+
+      return { flagMatch, wrongMatch, unseenMatch };
+    };
+
+    if (examPrepOptions.prioritizeReview && !overridePool) {
+      const tier1 = [];
+      const tier2 = [];
+      const tier3 = [];
+      const rest = [];
+      pool.forEach((q) => {
+        const c = classify(q);
+        if (c.flagMatch) tier1.push(q);
+        else if (c.wrongMatch) tier2.push(q);
+        else if (c.unseenMatch) tier3.push(q);
+        else rest.push(q);
+      });
+      const shuffleArr = (arr) => {
+        if (!examPrepOptions.shuffleQ) return arr;
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      };
+      pool = examPrepOptions.onlyPriority
+        ? [...shuffleArr(tier1), ...shuffleArr(tier2), ...shuffleArr(tier3)]
+        : [...shuffleArr(tier1), ...shuffleArr(tier2), ...shuffleArr(tier3), ...shuffleArr(rest)];
+    } else if (examPrepOptions.shuffleQ) {
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+    }
+    return pool;
+  }
+
   function computeExamPrepSelectionStats(subject) {
-    const lessons = EXAM_PREP_LESSONS[subject.id] || [];
-    const poolTotal =
-      examPrepSource === "by_lesson" && examPrepSelectedLessons.size > 0
-        ? lessons
-            .filter((l) => examPrepSelectedLessons.has(l.num))
-            .reduce((sum, l) => sum + (Number(l.total) || 0), 0)
-        : Number(subject.questions) || 0;
+    const pool = getFilteredMcqPool(subject);
+    const poolTotal = pool.length;
+    if (!poolTotal) {
+      return {
+        poolTotal: 0,
+        flaggedMatch: 0,
+        flaggedTake: 0,
+        wrongMatch: 0,
+        wrongTake: 0,
+        unseenMatch: 0,
+        unseenTake: 0,
+        selectedCount: 0
+      };
+    }
+
+    let flaggedMatch = 0;
+    let wrongMatch = 0;
+    let unseenMatch = 0;
+    pool.forEach((q) => {
+      const p = epProgress.qProgress[q.id];
+      if (examPrepOptions.flaggedRule !== "skip" && p && p.flagged) flaggedMatch++;
+      if (examPrepOptions.wrongRule === "latest_wrong" && p && p.attempts > 0 && !p.lastCorrect) wrongMatch++;
+      else if (examPrepOptions.wrongRule === "ever_wrong" && p && p.wrongCount > 0) wrongMatch++;
+      else if (examPrepOptions.wrongRule === "multi_wrong" && p && p.wrongCount >= 2) wrongMatch++;
+      if (examPrepOptions.unseenRule === "unseen" && (!p || !p.attempts)) unseenMatch++;
+    });
+
+    const queue = buildQuizQueue(subject, null);
     return {
       poolTotal,
-      flaggedMatch: 0,
-      flaggedTake: 0,
-      wrongMatch: 0,
-      wrongTake: 0,
-      unseenMatch: poolTotal,
-      unseenTake: poolTotal,
-      selectedCount: poolTotal
+      flaggedMatch,
+      flaggedTake: flaggedMatch,
+      wrongMatch,
+      wrongTake: wrongMatch,
+      unseenMatch,
+      unseenTake: unseenMatch,
+      selectedCount: queue.length
     };
   }
 
@@ -5147,15 +5727,16 @@
   };
 
   function renderExamPrepCard(item) {
-    const total = item.isOsce ? item.totalCount || item.cases : item.questions || 0;
-    const done = item.doneCount || 0;
+    const live = getSubjectLiveSummary(item);
+    const total = item.isOsce ? item.totalCount || item.cases : live.totalMcq || item.questions || 0;
+    const done = item.isOsce ? item.doneCount || 0 : live.doneMcq;
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
     const circumference = 106.8;
     const offset = circumference - (circumference * Math.min(100, pct)) / 100;
 
     const metaText = item.isOsce
       ? `<strong>${item.cases}</strong> ca &nbsp;<strong>${item.practicedCases}</strong> ca đã luyện<br/><strong>${item.stationTurns}</strong> lượt trạm`
-      : `<strong>${item.questions}</strong> câu hỏi &nbsp;<strong>${item.exams}</strong> đề &nbsp;<strong>${item.slides}</strong> slide`;
+      : `<strong>${live.totalMcq}</strong> câu hỏi &nbsp;<strong>${live.totalDecks || item.exams}</strong> bộ &nbsp;<strong>${live.totalCards}</strong> thẻ Anki`;
 
     const sched = resolveSubjectSchedule(item);
     const cd = !item.completed ? sched.countdown : null;
@@ -5264,13 +5845,814 @@
     `;
   }
 
+  /* ==========================================================================
+     TSV / ZIP Importer Modal + Anki Cloze Player + Quiz Player
+     ========================================================================== */
+
+  let epImportState = {
+    open: false,
+    subjectId: null,
+    mergeMode: "merge", // "merge" | "replace"
+    loading: false,
+    error: "",
+    filesSummary: [],
+    mcqs: [],
+    cards: [],
+    mediaEntries: [] // { filename, dataUrl }
+  };
+
+  function openEpImportModal(subjectId) {
+    epImportState = {
+      open: true,
+      subjectId,
+      mergeMode: "merge",
+      loading: false,
+      error: "",
+      filesSummary: [],
+      mcqs: [],
+      cards: [],
+      mediaEntries: []
+    };
+    renderEpOverlayModal();
+  }
+
+  async function processEpImportFiles(fileList) {
+    if (!fileList || !fileList.length) return;
+    epImportState.loading = true;
+    epImportState.error = "";
+    epImportState.filesSummary = [];
+    epImportState.mcqs = [];
+    epImportState.cards = [];
+    epImportState.mediaEntries = [];
+    renderEpOverlayModal();
+
+    const decoder = new TextDecoder("utf-8");
+    const imgExts = /\.(png|jpe?g|webp|gif|svg)$/i;
+    const tsvExts = /\.(tsv|txt)$/i;
+
+    try {
+      for (const file of Array.from(fileList)) {
+        const lower = file.name.toLowerCase();
+        if (lower.endsWith(".zip")) {
+          const ab = await file.arrayBuffer();
+          const entries = await readZipArchive(ab);
+          let zipTsvCount = 0;
+          let zipImgCount = 0;
+          for (const entry of entries) {
+            if (tsvExts.test(entry.basename)) {
+              const txt = decoder.decode(entry.bytes);
+              const parsed = parseAnkiTsv(txt, entry.basename);
+              epImportState.mcqs.push(...parsed.mcqs);
+              epImportState.cards.push(...parsed.cards);
+              zipTsvCount++;
+            } else if (imgExts.test(entry.basename)) {
+              const dataUrl = await bytesToDataUrl(entry.bytes, entry.basename);
+              if (dataUrl) {
+                epImportState.mediaEntries.push({ filename: entry.basename, dataUrl });
+                zipImgCount++;
+              }
+            }
+          }
+          epImportState.filesSummary.push(`📦 ${file.name} (${zipTsvCount} TSV, ${zipImgCount} ảnh)`);
+        } else if (tsvExts.test(lower)) {
+          const txt = await file.text();
+          const parsed = parseAnkiTsv(txt, file.name);
+          epImportState.mcqs.push(...parsed.mcqs);
+          epImportState.cards.push(...parsed.cards);
+          epImportState.filesSummary.push(`📄 ${file.name} (${parsed.noteType}: ${parsed.mcqs.length} MCQ, ${parsed.cards.length} thẻ)`);
+        } else if (imgExts.test(lower)) {
+          const ab = await file.arrayBuffer();
+          const dataUrl = await bytesToDataUrl(new Uint8Array(ab), file.name);
+          if (dataUrl) {
+            epImportState.mediaEntries.push({ filename: file.name, dataUrl });
+            epImportState.filesSummary.push(`🖼️ ${file.name}`);
+          }
+        }
+      }
+      if (!epImportState.mcqs.length && !epImportState.cards.length && !epImportState.mediaEntries.length) {
+        epImportState.error = "Không tìm thấy dữ liệu .tsv hoặc ảnh hợp lệ trong file đã chọn.";
+      }
+    } catch (err) {
+      epImportState.error = err && err.message ? err.message : "Không thể đọc file vừa chọn.";
+    } finally {
+      epImportState.loading = false;
+      renderEpOverlayModal();
+    }
+  }
+
+  async function commitEpImport() {
+    const sid = epImportState.subjectId;
+    if (!sid) return;
+    const cur = ExamPrepBank.getSubjectData(sid);
+    let nextMcqs = epImportState.mergeMode === "replace" && epImportState.mcqs.length ? [] : [...cur.mcqs];
+    let nextCards = epImportState.mergeMode === "replace" && epImportState.cards.length ? [] : [...cur.cards];
+
+    const mergeById = (base, incoming) => {
+      const map = new Map(base.map((item) => [item.id, item]));
+      incoming.forEach((item) => map.set(item.id, item));
+      return Array.from(map.values());
+    };
+
+    if (epImportState.mcqs.length) nextMcqs = mergeById(nextMcqs, epImportState.mcqs);
+    if (epImportState.cards.length) nextCards = mergeById(nextCards, epImportState.cards);
+
+    await ExamPrepBank.saveMediaBatch(sid, epImportState.mediaEntries);
+    await ExamPrepBank.saveSubjectData(sid, { mcqs: nextMcqs, cards: nextCards });
+
+    const addedMsg = `Đã nạp ${epImportState.mcqs.length} câu MCQ, ${epImportState.cards.length} thẻ Anki, ${epImportState.mediaEntries.length} ảnh.`;
+    epImportState.open = false;
+    renderEpOverlayModal();
+    renderExamPrep();
+    showToast(addedMsg);
+  }
+
+  function renderRichHtmlWithMedia(rawHtml, subjectId, fallbackImgFile) {
+    let html = String(rawHtml || "");
+    // Rewrite <img src="..."> with cached media DataURLs if available
+    html = html.replace(/<img([^>]+)src=["']([^"']+)["']([^>]*)>/gi, (_m, pre, src, post) => {
+      const fname = extractImageFilename(src);
+      const url = ExamPrepBank.getMediaUrl(subjectId, fname) || src;
+      return `<img${pre}src="${escapeHtml(url)}" class="ep-inline-img"${post}>`;
+    });
+    if (fallbackImgFile && !/<img\b/i.test(html)) {
+      const url = ExamPrepBank.getMediaUrl(subjectId, fallbackImgFile);
+      if (url) {
+        html += `<div class="ep-card-media"><img src="${escapeHtml(url)}" alt="Hình minh họa" class="ep-inline-img"/></div>`;
+      }
+    }
+    return html;
+  }
+
+  function formatClozeText(rawHtml, revealed) {
+    const s = String(rawHtml || "");
+    return s.replace(/\{\{c\d+::([\s\S]*?)(?:::([\s\S]*?))?\}\}/gi, (_m, answer, hint) => {
+      if (revealed) {
+        return `<mark class="ep-cloze-reveal">${answer}</mark>`;
+      }
+      const placeholder = hint ? `[${hint}]` : "[ ... ]";
+      return `<span class="ep-cloze-blank">${placeholder}</span>`;
+    });
+  }
+
+  // ---- Anki Cloze Player State ----
+  let epAnkiSession = null; // { subjectId, subjectTitle, queue: [], idx, revealed, noteDraft, doneCount }
+
+  function startAnkiSession(subject, filterTag, mode) {
+    const bank = ExamPrepBank.getSubjectData(subject.id);
+    const nowMs = Date.now();
+    let cards = bank.cards || [];
+    if (filterTag && filterTag !== "__all__") {
+      cards = cards.filter((c) => (c.deckTag || "Tất cả") === filterTag);
+    }
+    if (mode === "due") {
+      const due = cards.filter((c) => {
+        const cp = epProgress.cProgress[c.id];
+        return !cp || !cp.dueAt || cp.dueAt <= nowMs;
+      });
+      if (due.length > 0) cards = due;
+    }
+    if (!cards.length) {
+      showToast("Chưa có thẻ Anki nào trong bộ này.");
+      return;
+    }
+    epAnkiSession = {
+      subjectId: subject.id,
+      subjectTitle: subject.title,
+      queue: [...cards],
+      idx: 0,
+      revealed: false,
+      doneCount: 0
+    };
+    renderEpOverlayModal();
+  }
+
+  function gradeAnkiCard(rating) {
+    if (!epAnkiSession) return;
+    const card = epAnkiSession.queue[epAnkiSession.idx];
+    if (!card) return;
+    const prev = epProgress.cProgress[card.id] || { reps: 0, lapses: 0, intervalDays: 0, ease: 2.5, dueAt: 0, note: "" };
+    let nextInterval = 1;
+    let nextEase = prev.ease || 2.5;
+    let nextReps = (prev.reps || 0) + 1;
+    let nextLapses = prev.lapses || 0;
+    let dueMs = Date.now();
+
+    if (rating === 1) {
+      // Quên (<10p)
+      nextReps = 0;
+      nextLapses += 1;
+      nextInterval = 0;
+      nextEase = Math.max(1.3, nextEase - 0.2);
+      dueMs += 10 * 60 * 1000;
+    } else if (rating === 2) {
+      // Khó
+      nextInterval = prev.intervalDays ? Math.max(1, Math.round(prev.intervalDays * 1.2)) : 1;
+      nextEase = Math.max(1.3, nextEase - 0.15);
+      dueMs += nextInterval * 86400000;
+    } else if (rating === 3) {
+      // Tốt
+      nextInterval = prev.intervalDays === 0 ? 1 : prev.intervalDays === 1 ? 4 : Math.round(prev.intervalDays * nextEase);
+      dueMs += nextInterval * 86400000;
+    } else {
+      // Dễ
+      nextInterval = prev.intervalDays === 0 ? 4 : Math.round((prev.intervalDays || 1) * nextEase * 1.3);
+      nextEase = Math.min(3.0, nextEase + 0.15);
+      dueMs += nextInterval * 86400000;
+    }
+
+    epProgress.cProgress[card.id] = {
+      ...prev,
+      reps: nextReps,
+      lapses: nextLapses,
+      intervalDays: nextInterval,
+      ease: nextEase,
+      dueAt: dueMs,
+      updatedAt: new Date().toISOString()
+    };
+    saveExamPrepProgress();
+
+    epAnkiSession.doneCount++;
+    if (rating === 1 && epAnkiSession.queue.length > 1) {
+      // Re-queue forgotten card later in session
+      epAnkiSession.queue.push(card);
+    }
+    if (epAnkiSession.idx + 1 >= epAnkiSession.queue.length) {
+      const finished = epAnkiSession.doneCount;
+      epAnkiSession = null;
+      renderEpOverlayModal();
+      renderExamPrep();
+      showToast(`Hoàn thành phiên Anki (${finished} lượt thẻ)!`);
+      return;
+    }
+    epAnkiSession.idx++;
+    epAnkiSession.revealed = false;
+    renderEpOverlayModal();
+  }
+
+  function renderExamPrepAnkiView(subject) {
+    const bank = ExamPrepBank.getSubjectData(subject.id);
+    const cards = bank.cards || [];
+    const nowMs = Date.now();
+    let dueCount = 0;
+    let masteredCount = 0;
+    const deckMap = new Map();
+
+    cards.forEach((c) => {
+      const cp = epProgress.cProgress[c.id];
+      const isDue = !cp || !cp.dueAt || cp.dueAt <= nowMs;
+      if (isDue) dueCount++;
+      if (cp && cp.intervalDays >= 7) masteredCount++;
+      const tag = c.deckTag || "Bộ thẻ chung";
+      if (!deckMap.has(tag)) deckMap.set(tag, { tag, total: 0, due: 0 });
+      const d = deckMap.get(tag);
+      d.total++;
+      if (isDue) d.due++;
+    });
+
+    const decksHtml = Array.from(deckMap.values())
+      .map(
+        (d) => `
+      <div class="ep-anki-deck-row">
+        <div class="ep-anki-deck-info">
+          <div class="ep-anki-deck-name">${escapeHtml(d.tag)}</div>
+          <div class="ep-anki-deck-meta mono">${d.total} thẻ · ${d.due} đến hạn</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" data-ep-anki-start="${escapeHtml(d.tag)}">Học bộ này →</button>
+      </div>
+    `
+      )
+      .join("");
+
+    return `
+      <div class="ep-anki-wrap">
+        <div class="ep-ws-card ep-anki-dropzone" id="ep-anki-dropzone">
+          <div class="ep-anki-drop-inner">
+            <div class="ep-anki-drop-icon" aria-hidden="true">📥</div>
+            <div class="ep-anki-drop-copy">
+              <strong>Nhập bộ thẻ từ Notion-to-Anki (.tsv hoặc .zip)</strong>
+              <span>Kéo–thả file <code>.tsv</code> rời hoặc file <code>.zip</code> (chứa <code>.tsv</code> + thư mục <code>media/</code>) vào đây</span>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-ep-open-import">Chọn file .tsv / .zip</button>
+          </div>
+        </div>
+
+        ${
+          cards.length > 0
+            ? `
+          <div class="ep-ws-card">
+            <div class="ep-sr-hero-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
+              <div style="display:flex;gap:1.5rem;flex-wrap:wrap;">
+                <div>
+                  <div class="ep-ws-card-title">TỔNG THẺ</div>
+                  <div class="ep-ws-kpi-val mono">${cards.length}</div>
+                </div>
+                <div>
+                  <div class="ep-ws-card-title">ĐẾN HẠN ÔN</div>
+                  <div class="ep-ws-kpi-val mono" style="color:#fbbf24;">${dueCount}</div>
+                </div>
+                <div>
+                  <div class="ep-ws-card-title">ĐÃ THUỘC (≥7 NGÀY)</div>
+                  <div class="ep-ws-kpi-val mono" style="color:#4ade80;">${masteredCount}</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary ep-start-btn" data-ep-anki-start="__all__" ${dueCount === 0 && cards.length === 0 ? "disabled" : ""}>
+                  ▶ Học ${dueCount > 0 ? `${dueCount} thẻ đến hạn` : `tất cả (${cards.length})`}
+                </button>
+                <button type="button" class="btn btn-sm" id="btn-ep-clear-cards" title="Xóa toàn bộ thẻ Anki của môn này">Xóa thẻ</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ep-ws-card">
+            <div class="ep-ws-card-head">
+              <h3 class="ep-ws-card-title">BỘ THẺ THEO BÀI / NGUỒN (${deckMap.size})</h3>
+            </div>
+            <div class="ep-anki-deck-list">${decksHtml}</div>
+          </div>
+        `
+            : `
+          <div class="ep-ws-card" style="text-align:center;padding:28px 20px;">
+            <div style="font-size:15px;font-weight:700;margin-bottom:6px;">Chưa có thẻ Cloze Anki cho ${escapeHtml(subject.title)}</div>
+            <div style="font-size:13px;color:var(--text-secondary);">Xuất file <code>.tsv</code> (<code>Cloze card - KIET</code>) hoặc nén kèm thư mục <code>media/</code> thành <code>.zip</code> từ repo <strong>notion-to-anki</strong> rồi thả vào khung phía trên.</div>
+          </div>
+        `
+        }
+      </div>
+    `;
+  }
+
+  // ---- Quiz Player State (Practice / Exam / Wrong Review) ----
+  let epQuizSession = null;
+  let epQuizTimerId = null;
+
+  function shouldLockOptionShuffle(optionsMap) {
+    const lockRe = /(cả\s*[a-e]|tất cả đều|[a-e]\s*và\s*[a-e]|không có đáp án|đều đúng|đều sai)/i;
+    return Object.values(optionsMap || {}).some((txt) => lockRe.test(String(txt || "")));
+  }
+
+  function startQuizSession(subject, mode, overridePool) {
+    const queue = buildQuizQueue(subject, overridePool);
+    if (!queue.length) {
+      showToast("Chưa có câu hỏi nào phù hợp. Hãy nhập file .tsv / .zip trước.");
+      return;
+    }
+
+    const items = queue.map((q) => {
+      const origKeys = Object.keys(q.options || {});
+      let displayKeys = [...origKeys];
+      if (examPrepOptions.shuffleA && !shouldLockOptionShuffle(q.options)) {
+        for (let i = displayKeys.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [displayKeys[i], displayKeys[j]] = [displayKeys[j], displayKeys[i]];
+        }
+      }
+      return {
+        q,
+        displayKeys,
+        chosenOrigKey: "",
+        revealed: false,
+        timeSec: 0
+      };
+    });
+
+    const totalSec = mode === "exam" ? Math.max(60, (examPrepOptions.timeLimit || 60) * 60) : 0;
+    epQuizSession = {
+      subjectId: subject.id,
+      subjectTitle: subject.title,
+      mode, // "practice" | "exam" | "wrong"
+      items,
+      idx: 0,
+      submitted: false,
+      startedAtMs: Date.now(),
+      questionEnterMs: Date.now(),
+      remainingSec: totalSec,
+      showNoteBox: false
+    };
+
+    if (epQuizTimerId) clearInterval(epQuizTimerId);
+    if (mode === "exam") {
+      epQuizTimerId = setInterval(() => {
+        if (!epQuizSession || epQuizSession.submitted) {
+          clearInterval(epQuizTimerId);
+          epQuizTimerId = null;
+          return;
+        }
+        epQuizSession.remainingSec = Math.max(0, epQuizSession.remainingSec - 1);
+        const clockEl = document.getElementById("ep-quiz-clock");
+        if (clockEl) {
+          const m = Math.floor(epQuizSession.remainingSec / 60);
+          const s = epQuizSession.remainingSec % 60;
+          clockEl.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+        }
+        if (epQuizSession.remainingSec === 0) {
+          submitQuizSession();
+        }
+      }, 1000);
+    }
+
+    renderEpOverlayModal();
+  }
+
+  function recordQuestionAnswer(q, chosenOrigKey, timeSec) {
+    const isCorrect = chosenOrigKey === q.correctAnswer;
+    const prev = epProgress.qProgress[q.id] || {
+      attempts: 0,
+      correctCount: 0,
+      wrongCount: 0,
+      lastCorrect: false,
+      lastAnswer: "",
+      flagged: false,
+      note: q.myNote || "",
+      lastTimeSec: 0,
+      srs: { intervalDays: 0, ease: 2.5, dueDate: getTodayISO(), reps: 0, lapses: 0 }
+    };
+    const nextSrs = { ...(prev.srs || { intervalDays: 0, ease: 2.5, reps: 0, lapses: 0 }) };
+    if (isCorrect) {
+      nextSrs.reps = (nextSrs.reps || 0) + 1;
+      nextSrs.intervalDays = nextSrs.intervalDays === 0 ? 1 : nextSrs.intervalDays === 1 ? 4 : Math.round(nextSrs.intervalDays * (nextSrs.ease || 2.5));
+    } else {
+      nextSrs.reps = 0;
+      nextSrs.lapses = (nextSrs.lapses || 0) + 1;
+      nextSrs.intervalDays = 0;
+    }
+    const dueDt = new Date();
+    dueDt.setDate(dueDt.getDate() + nextSrs.intervalDays);
+    nextSrs.dueDate = toISO(dueDt);
+
+    epProgress.qProgress[q.id] = {
+      ...prev,
+      attempts: (prev.attempts || 0) + 1,
+      correctCount: (prev.correctCount || 0) + (isCorrect ? 1 : 0),
+      wrongCount: (prev.wrongCount || 0) + (isCorrect ? 0 : 1),
+      lastCorrect: isCorrect,
+      lastAnswer: chosenOrigKey,
+      lastTimeSec: Math.max(1, Math.round(timeSec || 1)),
+      updatedAt: new Date().toISOString(),
+      srs: nextSrs
+    };
+    saveExamPrepProgress();
+    return isCorrect;
+  }
+
+  function selectQuizOption(origKey) {
+    if (!epQuizSession || epQuizSession.submitted) return;
+    const item = epQuizSession.items[epQuizSession.idx];
+    if (!item) return;
+    if (epQuizSession.mode !== "exam" && item.revealed) return;
+
+    const elapsed = Math.max(1, Math.round((Date.now() - epQuizSession.questionEnterMs) / 1000));
+    item.timeSec += elapsed;
+    epQuizSession.questionEnterMs = Date.now();
+    item.chosenOrigKey = origKey;
+
+    if (epQuizSession.mode !== "exam") {
+      item.revealed = true;
+      recordQuestionAnswer(item.q, origKey, item.timeSec);
+    }
+    renderEpOverlayModal();
+  }
+
+  function submitQuizSession() {
+    if (!epQuizSession || epQuizSession.submitted) return;
+    epQuizSession.submitted = true;
+    if (epQuizTimerId) {
+      clearInterval(epQuizTimerId);
+      epQuizTimerId = null;
+    }
+
+    let correct = 0;
+    let answered = 0;
+    const sessItems = [];
+    epQuizSession.items.forEach((it) => {
+      if (it.chosenOrigKey) {
+        answered++;
+        const ok = epQuizSession.mode === "exam"
+          ? recordQuestionAnswer(it.q, it.chosenOrigKey, it.timeSec || 10)
+          : it.chosenOrigKey === it.q.correctAnswer;
+        if (ok) correct++;
+        sessItems.push({ qid: it.q.id, chosen: it.chosenOrigKey, isCorrect: ok, timeSec: it.timeSec || 10 });
+      }
+      it.revealed = true;
+    });
+
+    const total = epQuizSession.items.length;
+    const durationSec = Math.max(1, Math.round((Date.now() - epQuizSession.startedAtMs) / 1000));
+    const score10 = total > 0 ? Number(((correct / total) * 10).toFixed(1)) : 0;
+
+    epProgress.sessions.unshift({
+      id: `sess_${Date.now()}`,
+      subjectId: epQuizSession.subjectId,
+      mode: epQuizSession.mode,
+      dateISO: new Date().toISOString(),
+      durationSec,
+      total,
+      answered,
+      correct,
+      score10,
+      items: sessItems
+    });
+    if (epProgress.sessions.length > 80) epProgress.sessions.length = 80;
+    saveExamPrepProgress();
+    renderEpOverlayModal();
+    renderExamPrep();
+  }
+
+  function closeQuizSession() {
+    if (epQuizTimerId) {
+      clearInterval(epQuizTimerId);
+      epQuizTimerId = null;
+    }
+    if (epQuizSession && !epQuizSession.submitted && epQuizSession.mode !== "exam") {
+      const answeredItems = epQuizSession.items.filter((it) => it.chosenOrigKey);
+      if (answeredItems.length > 0) {
+        const correct = answeredItems.filter((it) => it.chosenOrigKey === it.q.correctAnswer).length;
+        const durationSec = Math.max(1, Math.round((Date.now() - epQuizSession.startedAtMs) / 1000));
+        epProgress.sessions.unshift({
+          id: `sess_${Date.now()}`,
+          subjectId: epQuizSession.subjectId,
+          mode: epQuizSession.mode,
+          dateISO: new Date().toISOString(),
+          durationSec,
+          total: epQuizSession.items.length,
+          answered: answeredItems.length,
+          correct,
+          score10: Number(((correct / epQuizSession.items.length) * 10).toFixed(1)),
+          items: answeredItems.map((it) => ({
+            qid: it.q.id,
+            chosen: it.chosenOrigKey,
+            isCorrect: it.chosenOrigKey === it.q.correctAnswer,
+            timeSec: it.timeSec || 10
+          }))
+        });
+        saveExamPrepProgress();
+      }
+    }
+    epQuizSession = null;
+    renderEpOverlayModal();
+    renderExamPrep();
+  }
+
+  function renderEpOverlayModal() {
+    let root = document.getElementById("ep-overlay-root");
+    if (!root) {
+      root = document.createElement("div");
+      root.id = "ep-overlay-root";
+      document.body.appendChild(root);
+    }
+
+    if (epImportState.open) {
+      const subj = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === epImportState.subjectId) || { title: "Môn học" };
+      const hasData = epImportState.mcqs.length > 0 || epImportState.cards.length > 0;
+      root.innerHTML = `
+        <div class="ep-modal-backdrop" id="ep-import-backdrop" role="dialog" aria-modal="true" aria-label="Nhập file TSV hoặc ZIP">
+          <div class="ep-modal-card">
+            <div class="ep-modal-head">
+              <div>
+                <div class="ep-ws-card-title">NHẬP DỮ LIỆU NOTION-TO-ANKI</div>
+                <h3 style="margin:0.15rem 0 0;font-size:1.08rem;">${escapeHtml(subj.title)}</h3>
+              </div>
+              <button type="button" class="btn btn-icon btn-sm" id="btn-ep-import-close" aria-label="Đóng">✕</button>
+            </div>
+
+            <label class="ep-import-drop" id="ep-modal-dropzone" for="input-ep-import-files">
+              <input type="file" id="input-ep-import-files" accept=".tsv,.txt,.zip,image/*" multiple hidden />
+              <div style="font-size:1.6rem;">📂</div>
+              <div style="font-weight:700;font-size:0.9rem;">Kéo–thả hoặc bấm để chọn file <code>.tsv</code> / <code>.zip</code></div>
+              <div style="font-size:0.78rem;color:var(--text-secondary);">Hỗ trợ cả <code>MCQ - KIET</code> (12 cột), <code>Cloze card - KIET</code> (10 cột) và thư mục <code>media/</code> nén trong <code>.zip</code></div>
+            </label>
+
+            ${epImportState.loading ? `<div class="ep-import-status">⏳ Đang đọc và giải nén file…</div>` : ""}
+            ${epImportState.error ? `<div class="ep-import-error">⚠️ ${escapeHtml(epImportState.error)}</div>` : ""}
+
+            ${
+              epImportState.filesSummary.length
+                ? `
+              <div class="ep-import-preview">
+                <div class="ep-ws-card-title" style="margin-bottom:0.4rem;">XEM TRƯỚC DỮ LIỆU</div>
+                <ul class="ep-import-file-list">
+                  ${epImportState.filesSummary.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}
+                </ul>
+                <div class="ep-import-stats-row">
+                  <span class="pill pill-blue mono">${epImportState.mcqs.length} câu MCQ</span>
+                  <span class="pill pill-amber mono">${epImportState.cards.length} thẻ Anki Cloze</span>
+                  <span class="pill pill-emerald mono">${epImportState.mediaEntries.length} ảnh media</span>
+                </div>
+                <div class="ep-import-mode-row">
+                  <label><input type="radio" name="ep-import-mode" value="merge" ${epImportState.mergeMode === "merge" ? "checked" : ""} /> Gộp thông minh (giữ câu cũ, cập nhật trùng ID)</label>
+                  <label><input type="radio" name="ep-import-mode" value="replace" ${epImportState.mergeMode === "replace" ? "checked" : ""} /> Thay thế bộ cũ của môn này</label>
+                </div>
+              </div>
+            `
+                : ""
+            }
+
+            <div class="ep-modal-foot">
+              <button type="button" class="btn btn-sm" id="btn-ep-import-cancel">Hủy</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-ep-import-commit" ${hasData && !epImportState.loading ? "" : "disabled"}>Xác nhận nhập</button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (epAnkiSession) {
+      const card = epAnkiSession.queue[epAnkiSession.idx];
+      const cp = epProgress.cProgress[card.id] || {};
+      const frontHtml = renderRichHtmlWithMedia(formatClozeText(card.question, epAnkiSession.revealed), epAnkiSession.subjectId, card.imageFile);
+      root.innerHTML = `
+        <div class="ep-modal-backdrop" role="dialog" aria-modal="true" aria-label="Học thẻ Anki">
+          <div class="ep-player-card">
+            <div class="ep-player-head">
+              <div>
+                <div class="ep-ws-card-title">ANKI CLOZE · ${escapeHtml(epAnkiSession.subjectTitle)}</div>
+                <div class="mono" style="font-size:0.82rem;color:var(--text-secondary);">Thẻ ${epAnkiSession.idx + 1} / ${epAnkiSession.queue.length}${card.deckTag ? ` · ${escapeHtml(card.deckTag)}` : ""}</div>
+              </div>
+              <button type="button" class="btn btn-sm" id="btn-ep-anki-exit">✕ Thoát</button>
+            </div>
+
+            <div class="ep-anki-stage">
+              <div class="ep-anki-question">${frontHtml}</div>
+
+              ${
+                epAnkiSession.revealed
+                  ? `
+                <div class="ep-anki-back">
+                  ${card.answer ? `<div class="ep-anki-answer-box"><strong>Đáp án:</strong> ${escapeHtml(card.answer)}</div>` : ""}
+                  ${card.clinicalNote ? `<div class="ep-anki-meta-box is-clinical"><strong>🩺 Clinical Note:</strong><div>${card.clinicalNote}</div></div>` : ""}
+                  ${card.explanation ? `<div class="ep-anki-meta-box"><strong>💡 Giải thích:</strong><div>${card.explanation}</div></div>` : ""}
+                  ${card.mechanism ? `<div class="ep-anki-meta-box"><strong>⚙️ Cơ chế:</strong><div>${card.mechanism}</div></div>` : ""}
+                  ${card.note ? `<div class="ep-anki-meta-box"><strong>📌 Lưu ý:</strong><div>${card.note}</div></div>` : ""}
+                  ${card.source ? `<div class="ep-anki-source">📚 Nguồn: ${escapeHtml(card.source)}</div>` : ""}
+                  <div class="ep-anki-note-edit">
+                    <label class="ep-ws-card-title" for="ep-anki-mynote">GHI CHÚ CÁ NHÂN (MY NOTE)</label>
+                    <textarea id="ep-anki-mynote" class="input-control" rows="2" placeholder="Ghi chú riêng cho thẻ này...">${escapeHtml(cp.note !== undefined ? cp.note : card.myNote || "")}</textarea>
+                  </div>
+                </div>
+              `
+                  : `<div style="text-align:center;margin-top:1.25rem;"><button type="button" class="btn btn-primary" id="btn-ep-anki-reveal">Hiện đáp án (Space)</button></div>`
+              }
+            </div>
+
+            ${
+              epAnkiSession.revealed
+                ? `
+              <div class="ep-anki-grade-bar">
+                <button type="button" class="ep-grade-btn is-again" data-anki-grade="1"><strong>Quên</strong><span>&lt;10 phút</span></button>
+                <button type="button" class="ep-grade-btn is-hard" data-anki-grade="2"><strong>Khó</strong><span>1 ngày</span></button>
+                <button type="button" class="ep-grade-btn is-good" data-anki-grade="3"><strong>Tốt</strong><span>4 ngày</span></button>
+                <button type="button" class="ep-grade-btn is-easy" data-anki-grade="4"><strong>Dễ</strong><span>7+ ngày</span></button>
+              </div>
+            `
+                : ""
+            }
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (epQuizSession) {
+      const it = epQuizSession.items[epQuizSession.idx];
+      const q = it.q;
+      const qp = epProgress.qProgress[q.id] || {};
+      const letters = ["A", "B", "C", "D", "E"];
+      const modeLabel = epQuizSession.mode === "exam" ? "Thi thử" : epQuizSession.mode === "wrong" ? "Ôn câu sai" : "Luyện tập";
+      const clockMm = Math.floor(epQuizSession.remainingSec / 60);
+      const clockSs = epQuizSession.remainingSec % 60;
+      const correctCount = epQuizSession.items.filter((x) => x.chosenOrigKey && x.chosenOrigKey === x.q.correctAnswer).length;
+
+      const optionsHtml = it.displayKeys
+        .map((origKey, dispIdx) => {
+          const dispLetter = letters[dispIdx] || origKey;
+          const isChosen = it.chosenOrigKey === origKey;
+          const isRight = origKey === q.correctAnswer;
+          let cls = "ep-quiz-opt";
+          if (it.revealed) {
+            if (isRight) cls += " is-correct";
+            else if (isChosen) cls += " is-wrong";
+          } else if (isChosen) {
+            cls += " is-selected";
+          }
+          return `
+            <button type="button" class="${cls}" data-quiz-opt="${escapeHtml(origKey)}">
+              <span class="ep-quiz-opt-key">${dispLetter}</span>
+              <span class="ep-quiz-opt-text">${q.options[origKey]}</span>
+            </button>
+          `;
+        })
+        .join("");
+
+      const navDotsHtml = epQuizSession.items
+        .map((x, idx) => {
+          let cls = "ep-quiz-nav-dot";
+          if (idx === epQuizSession.idx) cls += " is-current";
+          if (x.revealed) cls += x.chosenOrigKey === x.q.correctAnswer ? " is-ok" : " is-bad";
+          else if (x.chosenOrigKey) cls += " is-answered";
+          return `<button type="button" class="${cls}" data-quiz-jump="${idx}">${idx + 1}</button>`;
+        })
+        .join("");
+
+      root.innerHTML = `
+        <div class="ep-modal-backdrop" role="dialog" aria-modal="true" aria-label="Làm bài trắc nghiệm">
+          <div class="ep-player-card ep-quiz-card">
+            <div class="ep-player-head">
+              <div>
+                <div class="ep-ws-card-title">${modeLabel.toUpperCase()} · ${escapeHtml(epQuizSession.subjectTitle)}</div>
+                <div class="mono" style="font-size:0.84rem;color:var(--text-secondary);">
+                  Câu ${epQuizSession.idx + 1} / ${epQuizSession.items.length}
+                  ${epQuizSession.submitted ? ` · <strong style="color:#4ade80;">${correctCount}/${epQuizSession.items.length} đúng (${((correctCount / epQuizSession.items.length) * 10).toFixed(1)}đ)</strong>` : ""}
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                ${epQuizSession.mode === "exam" && !epQuizSession.submitted ? `<span class="pill pill-amber mono" id="ep-quiz-clock">${String(clockMm).padStart(2, "0")}:${String(clockSs).padStart(2, "0")}</span>` : ""}
+                <button type="button" class="btn btn-sm ${qp.flagged ? "btn-primary" : ""}" id="btn-ep-quiz-flag" title="Đánh dấu câu này (F)">${qp.flagged ? "★ Đã đánh dấu" : "☆ Đánh dấu"}</button>
+                <button type="button" class="btn btn-sm" id="btn-ep-quiz-note" title="Ghi chú (N)">📝 Ghi chú</button>
+                ${epQuizSession.mode === "exam" && !epQuizSession.submitted ? `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-quiz-submit">Nộp bài</button>` : ""}
+                <button type="button" class="btn btn-sm" id="btn-ep-quiz-exit">✕ Thoát</button>
+              </div>
+            </div>
+
+            <div class="ep-quiz-nav-strip">${navDotsHtml}</div>
+
+            <div class="ep-quiz-body">
+              <div class="ep-quiz-q">${renderRichHtmlWithMedia(q.question, epQuizSession.subjectId, q.imageFile)}</div>
+              <div class="ep-quiz-options">${optionsHtml}</div>
+
+              ${
+                it.revealed && (q.explanation || q.source)
+                  ? `
+                <div class="ep-quiz-explain">
+                  ${q.explanation ? `<div><strong>💡 Giải thích:</strong> ${q.explanation}</div>` : ""}
+                  ${q.source ? `<div class="ep-anki-source" style="margin-top:0.4rem;">📚 Nguồn: ${escapeHtml(q.source)}</div>` : ""}
+                </div>
+              `
+                  : ""
+              }
+
+              ${
+                epQuizSession.showNoteBox || qp.note || q.myNote
+                  ? `
+                <div class="ep-anki-note-edit" style="margin-top:0.85rem;">
+                  <label class="ep-ws-card-title" for="ep-quiz-mynote">GHI CHÚ CÁ NHÂN</label>
+                  <textarea id="ep-quiz-mynote" class="input-control" rows="2" placeholder="Ghi chú riêng cho câu này...">${escapeHtml(qp.note !== undefined ? qp.note : q.myNote || "")}</textarea>
+                </div>
+              `
+                  : ""
+              }
+            </div>
+
+            <div class="ep-modal-foot" style="justify-content:space-between;">
+              <button type="button" class="btn btn-sm" id="btn-ep-quiz-prev" ${epQuizSession.idx === 0 ? "disabled" : ""}>← Câu trước</button>
+              <span style="font-size:0.75rem;color:var(--text-muted);">Phím tắt: 1–5 chọn · ←/→ chuyển câu · F đánh dấu · N ghi chú</span>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-ep-quiz-next" ${epQuizSession.idx + 1 >= epQuizSession.items.length ? "disabled" : ""}>Câu tiếp →</button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    root.innerHTML = "";
+  }
+
   function renderExamPrepWrongReviewView(subject, lessons) {
+    const bank = ExamPrepBank.getSubjectData(subject.id);
+    const mcqs = bank.mcqs || [];
+    const today = getTodayISO();
     const dailyLimit = examPrepOptions.dailyNewLimit || 20;
-    const reviewDue = 0;
-    const newDue = 0;
+
+    let reviewDue = 0;
+    let newDue = 0;
+    let unseenCount = 0;
+    let learningCount = 0;
+    let reviewingCount = 0;
+    let masteredCount = 0;
+
+    mcqs.forEach((q) => {
+      const p = epProgress.qProgress[q.id];
+      if (!p || !p.attempts) {
+        unseenCount++;
+        return;
+      }
+      if (!p.lastCorrect || p.flagged) {
+        const iv = p.srs ? p.srs.intervalDays || 0 : 0;
+        if (iv === 0) newDue++;
+        else if (!p.srs.dueDate || p.srs.dueDate <= today) reviewDue++;
+      }
+      const iv = p.srs ? p.srs.intervalDays || 0 : 0;
+      if (iv === 0) learningCount++;
+      else if (iv < 14) reviewingCount++;
+      else masteredCount++;
+    });
+
+    newDue = Math.min(newDue, dailyLimit);
     const totalDue = reviewDue + newDue;
+    const totalCards = mcqs.length;
+    const doneRatio = totalCards > 0 ? Math.min(1, (totalCards - totalDue) / totalCards) : 0;
     const circumference = 276.46;
-    const offset = circumference;
+    const offset = totalDue === 0 ? circumference : circumference * (1 - doneRatio);
 
     const getShortLessonLabel = (l) => {
       if (/^phụ lục/i.test(l.title)) return "Phụ lục";
@@ -5598,10 +6980,11 @@
       </div>
     `;
 
+    const live = getSubjectLiveSummary(subject);
     const modeTabs = [
       { id: "practice", icon: "◫", label: "Luyện tập" },
-      { id: "anki", icon: "❏", label: "Anki" },
-      { id: "wrong", icon: "↺", label: "Ôn tập câu sai", badge: 0 },
+      { id: "anki", icon: "❏", label: "Anki", badge: live.totalCards > 0 ? live.dueCardsCount : undefined },
+      { id: "wrong", icon: "↺", label: "Ôn tập câu sai", badge: live.dueWrongCount },
       { id: "exam", icon: "⏱", label: "Thi thử" },
       { id: "stats", icon: "📊", label: "Thống kê" }
     ];
@@ -5788,38 +7171,41 @@
               <div class="ep-ws-subtitle">${escapeHtml(subtitleText)}</div>
             </div>
           </div>
-          ${countdownPillHtml}
+          <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="btn-ep-header-import" title="Nhập file .tsv hoặc .zip từ Notion-to-Anki">📥 Nhập .tsv / .zip</button>
+            ${countdownPillHtml}
+          </div>
         </div>
 
         <div class="ep-ws-kpis">
           <div class="ep-ws-kpi">
-            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-val mono">${live.totalMcq}</div>
             <div class="ep-ws-kpi-label">Tổng số ${unitLabel}</div>
           </div>
           <div class="ep-ws-kpi">
-            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-val mono">${live.doneMcq}</div>
             <div class="ep-ws-kpi-label">Đã làm</div>
           </div>
           <div class="ep-ws-kpi is-emerald">
-            <div class="ep-ws-kpi-val mono">0 <small>0%</small></div>
+            <div class="ep-ws-kpi-val mono">${live.correctMcq} <small>${live.avgAcc}%</small></div>
             <div class="ep-ws-kpi-label">Đúng (lần gần nhất)</div>
           </div>
           <div class="ep-ws-kpi is-rose is-actionable" role="button" tabindex="0" data-ep-mode="wrong" aria-label="Ôn tập câu đang sai">
-            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-val mono">${live.wrongMcq}</div>
             <div class="ep-ws-kpi-foot">
               <div class="ep-ws-kpi-label">Đang sai</div>
               <span class="ep-ws-kpi-chev" aria-hidden="true">›</span>
             </div>
           </div>
           <div class="ep-ws-kpi is-amber is-actionable" role="button" tabindex="0" data-ep-quick="flagged" aria-label="Ôn tập câu đã đánh dấu">
-            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-val mono">${live.flaggedMcq}</div>
             <div class="ep-ws-kpi-foot">
               <div class="ep-ws-kpi-label">Đã đánh dấu</div>
               <span class="ep-ws-kpi-chev" aria-hidden="true">›</span>
             </div>
           </div>
           <div class="ep-ws-kpi is-blue">
-            <div class="ep-ws-kpi-val mono">0</div>
+            <div class="ep-ws-kpi-val mono">${live.notedMcq}</div>
             <div class="ep-ws-kpi-label">Có ghi chú</div>
           </div>
         </div>
@@ -5835,10 +7221,7 @@
             : examPrepMode === "stats"
               ? renderExamPrepStatsView(subject, lessons)
               : examPrepMode === "anki"
-                ? `<div class="ep-ws-card" style="text-align:center;padding:36px 20px;">
-                    <div style="font-size:16px;font-weight:700;margin-bottom:6px;">Thẻ ghi nhớ Anki · ${escapeHtml(subject.title)}</div>
-                    <div style="font-size:13px;color:var(--text-secondary);">Chưa có bộ thẻ Anki cho môn này. Hãy bổ sung dữ liệu câu hỏi hoặc thẻ để bắt đầu ôn tập.</div>
-                  </div>`
+                ? renderExamPrepAnkiView(subject)
                 : `
 
         ${
@@ -7330,8 +8713,43 @@
           renderExamPrep();
           return;
         }
+        if (e.target.closest("#btn-ep-header-import") || e.target.closest("#btn-ep-open-import")) {
+          if (examPrepActiveSubjectId) openEpImportModal(examPrepActiveSubjectId);
+          return;
+        }
+        const ankiStartBtn = e.target.closest("[data-ep-anki-start]");
+        if (ankiStartBtn) {
+          const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === examPrepActiveSubjectId);
+          if (subject) startAnkiSession(subject, ankiStartBtn.getAttribute("data-ep-anki-start") || "__all__", "due");
+          return;
+        }
+        if (e.target.closest("#btn-ep-clear-cards")) {
+          if (examPrepActiveSubjectId && confirm("Xóa toàn bộ thẻ Anki của môn này?")) {
+            ExamPrepBank.clearSubject(examPrepActiveSubjectId, "cards").then(() => {
+              renderExamPrep();
+              showToast("Đã xóa thẻ Anki của môn này.");
+            });
+          }
+          return;
+        }
+        if (e.target.closest("#btn-ep-start-sr")) {
+          const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === examPrepActiveSubjectId);
+          if (subject) {
+            const bank = ExamPrepBank.getSubjectData(subject.id);
+            const today = getTodayISO();
+            const duePool = (bank.mcqs || []).filter((q) => {
+              const p = epProgress.qProgress[q.id];
+              return p && ((!p.lastCorrect && p.attempts > 0) || p.flagged) && (!p.srs || !p.srs.dueDate || p.srs.dueDate <= today);
+            });
+            startQuizSession(subject, "wrong", duePool);
+          }
+          return;
+        }
         if (e.target.closest("#btn-ep-start-quiz")) {
-          showToast("Chưa có câu hỏi nào. Hãy bổ sung bộ đề để bắt đầu làm bài.");
+          const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === examPrepActiveSubjectId);
+          if (subject) {
+            startQuizSession(subject, examPrepMode === "exam" ? "exam" : "practice", null);
+          }
           return;
         }
         const openBtn = e.target.closest("button[data-ep-open]");
@@ -9492,6 +10910,204 @@
     initMorphingIndicators();
     initGlassSpotlight();
     ExamCountdownEngine.start();
+    ExamPrepBank.loadAll();
+
+    // Global delegation for TSV/ZIP Importer, Anki Cloze Player & Quiz Player
+    document.addEventListener("click", (e) => {
+      if (e.target.id === "ep-import-backdrop" || e.target.closest("#btn-ep-import-close") || e.target.closest("#btn-ep-import-cancel")) {
+        epImportState.open = false;
+        renderEpOverlayModal();
+        return;
+      }
+      if (e.target.closest("#btn-ep-import-commit")) {
+        commitEpImport();
+        return;
+      }
+      if (e.target.closest("#btn-ep-anki-exit")) {
+        epAnkiSession = null;
+        renderEpOverlayModal();
+        renderExamPrep();
+        return;
+      }
+      if (e.target.closest("#btn-ep-anki-reveal")) {
+        if (epAnkiSession) {
+          epAnkiSession.revealed = true;
+          renderEpOverlayModal();
+        }
+        return;
+      }
+      const gradeBtn = e.target.closest("[data-anki-grade]");
+      if (gradeBtn) {
+        gradeAnkiCard(Number(gradeBtn.getAttribute("data-anki-grade")));
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-exit")) {
+        closeQuizSession();
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-submit")) {
+        submitQuizSession();
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-prev")) {
+        if (epQuizSession && epQuizSession.idx > 0) {
+          epQuizSession.idx--;
+          epQuizSession.questionEnterMs = Date.now();
+          renderEpOverlayModal();
+        }
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-next")) {
+        if (epQuizSession && epQuizSession.idx + 1 < epQuizSession.items.length) {
+          epQuizSession.idx++;
+          epQuizSession.questionEnterMs = Date.now();
+          renderEpOverlayModal();
+        }
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-flag")) {
+        if (epQuizSession) {
+          const q = epQuizSession.items[epQuizSession.idx]?.q;
+          if (q) {
+            const prev = epProgress.qProgress[q.id] || { attempts: 0, correctCount: 0, wrongCount: 0, lastCorrect: false, flagged: false, note: "" };
+            epProgress.qProgress[q.id] = { ...prev, flagged: !prev.flagged, updatedAt: new Date().toISOString() };
+            saveExamPrepProgress();
+            renderEpOverlayModal();
+          }
+        }
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-note")) {
+        if (epQuizSession) {
+          epQuizSession.showNoteBox = !epQuizSession.showNoteBox;
+          renderEpOverlayModal();
+        }
+        return;
+      }
+      const optBtn = e.target.closest("[data-quiz-opt]");
+      if (optBtn) {
+        selectQuizOption(optBtn.getAttribute("data-quiz-opt"));
+        return;
+      }
+      const jumpBtn = e.target.closest("[data-quiz-jump]");
+      if (jumpBtn && epQuizSession) {
+        epQuizSession.idx = Number(jumpBtn.getAttribute("data-quiz-jump")) || 0;
+        epQuizSession.questionEnterMs = Date.now();
+        renderEpOverlayModal();
+      }
+    });
+
+    document.addEventListener("change", (e) => {
+      if (e.target.id === "input-ep-import-files") {
+        processEpImportFiles(e.target.files);
+      } else if (e.target.name === "ep-import-mode") {
+        epImportState.mergeMode = e.target.value === "replace" ? "replace" : "merge";
+      }
+    });
+
+    document.addEventListener("input", (e) => {
+      if (e.target.id === "ep-anki-mynote" && epAnkiSession) {
+        const card = epAnkiSession.queue[epAnkiSession.idx];
+        if (card) {
+          const prev = epProgress.cProgress[card.id] || { reps: 0, lapses: 0, intervalDays: 0, ease: 2.5, dueAt: 0 };
+          epProgress.cProgress[card.id] = { ...prev, note: e.target.value, updatedAt: new Date().toISOString() };
+          saveExamPrepProgress();
+        }
+      } else if (e.target.id === "ep-quiz-mynote" && epQuizSession) {
+        const q = epQuizSession.items[epQuizSession.idx]?.q;
+        if (q) {
+          const prev = epProgress.qProgress[q.id] || { attempts: 0, correctCount: 0, wrongCount: 0, lastCorrect: false, flagged: false };
+          epProgress.qProgress[q.id] = { ...prev, note: e.target.value, updatedAt: new Date().toISOString() };
+          saveExamPrepProgress();
+        }
+      }
+    });
+
+    document.addEventListener("dragover", (e) => {
+      const drop = e.target.closest("#ep-anki-dropzone, #ep-modal-dropzone");
+      if (drop) {
+        e.preventDefault();
+        drop.classList.add("is-dragover");
+      }
+    });
+
+    document.addEventListener("dragleave", (e) => {
+      const drop = e.target.closest("#ep-anki-dropzone, #ep-modal-dropzone");
+      if (drop) drop.classList.remove("is-dragover");
+    });
+
+    document.addEventListener("drop", (e) => {
+      const drop = e.target.closest("#ep-anki-dropzone, #ep-modal-dropzone");
+      if (!drop) return;
+      e.preventDefault();
+      drop.classList.remove("is-dragover");
+      const files = e.dataTransfer ? e.dataTransfer.files : null;
+      if (!files || !files.length) return;
+      if (drop.id === "ep-anki-dropzone" && examPrepActiveSubjectId) {
+        openEpImportModal(examPrepActiveSubjectId);
+      }
+      processEpImportFiles(files);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      const tag = e.target && e.target.tagName;
+      const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable;
+      if (epImportState.open && e.key === "Escape") {
+        epImportState.open = false;
+        renderEpOverlayModal();
+        return;
+      }
+      if (epAnkiSession) {
+        if (e.key === "Escape") {
+          epAnkiSession = null;
+          renderEpOverlayModal();
+          renderExamPrep();
+          return;
+        }
+        if (isTyping) return;
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          if (!epAnkiSession.revealed) {
+            epAnkiSession.revealed = true;
+            renderEpOverlayModal();
+          }
+          return;
+        }
+        if (epAnkiSession.revealed && ["1", "2", "3", "4"].includes(e.key)) {
+          gradeAnkiCard(Number(e.key));
+        }
+        return;
+      }
+      if (epQuizSession) {
+        if (e.key === "Escape") {
+          closeQuizSession();
+          return;
+        }
+        if (isTyping) return;
+        const curItem = epQuizSession.items[epQuizSession.idx];
+        if (["1", "2", "3", "4", "5"].includes(e.key) && curItem) {
+          const origKey = curItem.displayKeys[Number(e.key) - 1];
+          if (origKey) selectQuizOption(origKey);
+        } else if (["a", "b", "c", "d", "e"].includes(e.key.toLowerCase()) && curItem) {
+          const idx = ["a", "b", "c", "d", "e"].indexOf(e.key.toLowerCase());
+          const origKey = curItem.displayKeys[idx];
+          if (origKey) selectQuizOption(origKey);
+        } else if (e.key === "ArrowRight" && epQuizSession.idx + 1 < epQuizSession.items.length) {
+          epQuizSession.idx++;
+          epQuizSession.questionEnterMs = Date.now();
+          renderEpOverlayModal();
+        } else if (e.key === "ArrowLeft" && epQuizSession.idx > 0) {
+          epQuizSession.idx--;
+          epQuizSession.questionEnterMs = Date.now();
+          renderEpOverlayModal();
+        } else if (e.key.toLowerCase() === "f") {
+          document.getElementById("btn-ep-quiz-flag")?.click();
+        } else if (e.key.toLowerCase() === "n") {
+          epQuizSession.showNoteBox = !epQuizSession.showNoteBox;
+          renderEpOverlayModal();
+        }
+      }
+    });
 
     updateSyncUI();
     if (gcalCfg.url) {
