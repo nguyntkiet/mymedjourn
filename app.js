@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.3.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Chuẩn hóa logic đếm ngược kỳ thi GMT+7 đồng bộ giữa thẻ môn và trang chi tiết" },
+      ],
+    },
+    {
       version: "1.2.261226",
       date: "26/12/2026",
       title: "Cập nhật tự động",
@@ -4354,7 +4362,6 @@
         slides: 0,
         doneCount: 0,
         unit: "câu",
-        countdownDays: 24,
         examDate: "CN 17/01/2027 · 07:30",
         examDateTime: "2027-01-17T07:30:00+07:00",
         prepStartDate: "2026-11-15T00:00:00+07:00",
@@ -4371,7 +4378,6 @@
         slides: 0,
         doneCount: 0,
         unit: "câu",
-        countdownDays: 24,
         examDate: "CN 17/01/2027 · 07:30",
         examDateTime: "2027-01-17T07:30:00+07:00",
         prepStartDate: "2026-11-15T00:00:00+07:00",
@@ -4666,68 +4672,114 @@
     return SUBJECT_EMBLEMS[type] || SUBJECT_EMBLEMS.stethoscope;
   }
 
-  function formatLiveCountdown(examDateTime, prepStartDate) {
-    if (!examDateTime) return null;
-    const targetMs = new Date(examDateTime).getTime();
+  function parseExamTimestamp(examDateTime) {
+    if (!examDateTime || typeof examDateTime !== "string") return NaN;
+    const raw = examDateTime.trim();
+    if (!raw) return NaN;
+    let normalized = raw;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      normalized = `${raw}T00:00:00+07:00`;
+    } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(raw)) {
+      normalized = `${raw}+07:00`;
+    }
+    const ms = Date.parse(normalized);
+    return Number.isFinite(ms) ? ms : NaN;
+  }
+
+  function getExamCountdown(examDateTime, prepStartDate) {
+    const targetMs = parseExamTimestamp(examDateTime);
     if (!Number.isFinite(targetMs)) return null;
     const nowMs = Date.now();
     const diffMs = targetMs - nowMs;
 
     let pct = 0;
-    if (prepStartDate) {
-      const startMs = new Date(prepStartDate).getTime();
-      if (Number.isFinite(startMs) && targetMs > startMs) {
-        pct = Math.max(0, Math.min(100, Math.round(((nowMs - startMs) / (targetMs - startMs)) * 100)));
-      }
+    const startMs = parseExamTimestamp(prepStartDate);
+    if (Number.isFinite(startMs) && targetMs > startMs) {
+      pct = Math.max(0, Math.min(100, Math.round(((nowMs - startMs) / (targetMs - startMs)) * 100)));
     }
 
     if (diffMs <= 0) {
-      return { label: "Đã tới giờ thi", tier: "is-due", pct: 100, needsSecondTick: false };
+      return { label: "✓ Đã thi xong", tier: "is-done", isDone: true, pct: 100, needsSecondTick: false };
     }
-    const totalSec = Math.floor(diffMs / 1000);
-    const days = Math.floor(totalSec / 86400);
-    const hours = Math.floor((totalSec % 86400) / 3600);
-    const mins = Math.floor((totalSec % 3600) / 60);
-    const secs = totalSec % 60;
+    const days = Math.floor(diffMs / 86400000);
+    const hours = Math.floor((diffMs % 86400000) / 3600000);
+    const minutes = Math.floor((diffMs % 3600000) / 60000);
+    const seconds = Math.floor((diffMs % 60000) / 1000);
+    const pad2 = (n) => String(n).padStart(2, "0");
 
     if (diffMs < 86400000) {
-      return { label: `${hours}g ${mins}p ${secs}s`, tier: "is-final", pct, needsSecondTick: true };
+      return {
+        label: `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`,
+        tier: "is-final",
+        isDone: false,
+        pct,
+        needsSecondTick: true
+      };
     }
     if (days <= 7) {
-      return { label: `${days} ngày ${hours}g ${mins}p`, tier: "is-urgent", pct, needsSecondTick: false };
+      return {
+        label: `${days} ngày ${hours}g ${minutes}p`,
+        tier: "is-urgent",
+        isDone: false,
+        pct,
+        needsSecondTick: false
+      };
     }
-    return { label: `${days} ngày ${hours} giờ`, tier: "is-normal", pct, needsSecondTick: false };
+    return {
+      label: `${days} ngày ${hours} giờ`,
+      tier: "is-normal",
+      isDone: false,
+      pct,
+      needsSecondTick: false
+    };
   }
+  const formatLiveCountdown = getExamCountdown;
 
   const ExamCountdownEngine = {
     timerId: null,
     currentIntervalMs: 0,
+    stop() {
+      if (this.timerId) {
+        clearInterval(this.timerId);
+        this.timerId = null;
+      }
+      this.currentIntervalMs = 0;
+    },
     tick() {
       const nodes = document.querySelectorAll("[data-ep-countdown]");
-      if (!nodes.length) return;
+      if (!nodes.length) {
+        this.stop();
+        return;
+      }
       let wantSecondTick = false;
+      let hasActive = false;
       nodes.forEach((el) => {
         const dt = el.getAttribute("data-ep-countdown");
         const start = el.getAttribute("data-ep-start") || "";
-        const info = formatLiveCountdown(dt, start);
+        const info = getExamCountdown(dt, start);
         if (!info) return;
+        if (!info.isDone) hasActive = true;
         if (info.needsSecondTick) wantSecondTick = true;
         const textEl = el.querySelector(".ep-cd-text");
         if (textEl && textEl.textContent !== info.label) {
           textEl.textContent = info.label;
         }
-        el.classList.remove("is-normal", "is-urgent", "is-final", "is-due");
+        el.classList.remove("is-normal", "is-urgent", "is-final", "is-done");
         el.classList.add(info.tier);
         const barEl = el.parentElement && el.parentElement.querySelector(".ep-countdown-track > span");
         if (barEl) barEl.style.width = `${info.pct}%`;
       });
-      const desiredMs = wantSecondTick ? 1000 : 15000;
+      if (!hasActive) {
+        this.stop();
+        return;
+      }
+      const desiredMs = wantSecondTick ? 1000 : 60000;
       if (this.currentIntervalMs !== desiredMs) {
         this.start(desiredMs);
       }
     },
     start(intervalMs) {
-      const ms = intervalMs || 15000;
+      const ms = intervalMs || 60000;
       if (this.timerId) clearInterval(this.timerId);
       this.currentIntervalMs = ms;
       this.timerId = setInterval(() => {
@@ -4748,8 +4800,9 @@
       ? `<strong>${item.cases}</strong> ca &nbsp;<strong>${item.practicedCases}</strong> ca đã luyện<br/><strong>${item.stationTurns}</strong> lượt trạm`
       : `<strong>${item.questions}</strong> câu hỏi &nbsp;<strong>${item.exams}</strong> đề &nbsp;<strong>${item.slides}</strong> slide`;
 
-    const cd = !item.completed ? formatLiveCountdown(item.examDateTime, item.prepStartDate) : null;
-    const leftMidHtml = item.completed
+    const cd = !item.completed ? getExamCountdown(item.examDateTime, item.prepStartDate) : null;
+    const isCompleted = Boolean(item.completed || (cd && cd.isDone));
+    const leftMidHtml = isCompleted
       ? `<span class="exam-prep-done-pill">✓ Đã thi xong</span>
          ${item.examDate ? `<div class="exam-prep-exam-date">${escapeHtml(item.examDate)}</div>` : ""}`
       : cd
@@ -4759,9 +4812,9 @@
            </span>
            ${item.prepStartDate ? `<div class="ep-countdown-track" aria-hidden="true"><span style="width:${cd.pct}%"></span></div>` : ""}
            ${item.examDate ? `<div class="exam-prep-exam-date">${escapeHtml(item.examDate)}</div>` : ""}`
-        : "";
+        : `<span class="exam-prep-countdown-pill is-normal" style="opacity:0.72;">Chưa có lịch thi</span>`;
 
-    const isPrimaryCta = !item.completed && pct > 0;
+    const isPrimaryCta = !isCompleted && pct > 0;
 
     return `
       <article class="exam-prep-card" data-theme="${escapeHtml(item.theme || "blue")}">
@@ -5156,11 +5209,13 @@
       ? `${examPrepYear} · 0 ca · 0 trạm`
       : `${examPrepYear} · ${totalQuestions} câu · ${totalExams} đề và bộ câu hỏi`;
 
-    const countdownPillHtml = subject.completed
+    const cdDetail = !subject.completed ? getExamCountdown(subject.examDateTime, subject.prepStartDate) : null;
+    const isDetailDone = Boolean(subject.completed || (cdDetail && cdDetail.isDone));
+    const countdownPillHtml = isDetailDone
       ? `<div class="ep-ws-countdown is-done">✓ Đã thi xong${subject.examDate ? ` · ${escapeHtml(subject.examDate)}` : ""}</div>`
-      : subject.countdownDays
-        ? `<div class="ep-ws-countdown">🕒 Thi sau <strong>${subject.countdownDays} ngày</strong>${subject.examDate ? ` · ${escapeHtml(subject.examDate)}` : ""}</div>`
-        : "";
+      : cdDetail
+        ? `<div class="ep-ws-countdown" data-ep-countdown="${escapeHtml(subject.examDateTime)}">🕒 Thi sau <strong class="ep-cd-text">${escapeHtml(cdDetail.label)}</strong>${subject.examDate ? ` · ${escapeHtml(subject.examDate)}` : ""}</div>`
+        : `<div class="ep-ws-countdown">🕒 Chưa có lịch thi</div>`;
 
     const modeTabs = [
       { id: "practice", icon: "◫", label: "Luyện tập" },
@@ -5412,7 +5467,7 @@
             <section class="ep-ws-card">
               <div class="ep-roadmap-head">
                 <h2 class="ep-ws-card-title">LỘ TRÌNH TỚI NGÀY THI</h2>
-                <span class="ep-roadmap-days-left num-tabular">${subject.countdownDays ? `Còn ${subject.countdownDays} ngày` : subject.completed ? "Đã thi xong" : "Chưa có lịch thi"}</span>
+                <span class="ep-roadmap-days-left num-tabular">${isDetailDone ? "✓ Đã thi xong" : cdDetail ? `Còn ${escapeHtml(cdDetail.label)}` : "Chưa có lịch thi"}</span>
               </div>
               <div class="ep-roadmap-grid">
                 <div class="ep-roadmap-box">
@@ -5715,12 +5770,18 @@
         root.innerHTML = renderExamPrepSubjectDetail(activeSub);
         if (typeof syncModeBarIndicator === "function") syncModeBarIndicator();
         if (typeof syncStatsSubIndicator === "function") syncStatsSubIndicator();
+        ExamCountdownEngine.tick();
         return;
       }
       examPrepActiveSubjectId = null;
     }
-    const activeSubjects = subjects.filter((s) => !s.completed);
-    const completedSubjects = subjects.filter((s) => s.completed);
+    const isSubjectDone = (s) => {
+      if (s.completed) return true;
+      const c = getExamCountdown(s.examDateTime);
+      return Boolean(c && c.isDone);
+    };
+    const activeSubjects = subjects.filter((s) => !isSubjectDone(s));
+    const completedSubjects = subjects.filter((s) => isSubjectDone(s));
 
     const yearPillsHtml = EXAM_PREP_YEARS.map((y) => {
       const count = (EXAM_PREP_CATALOG[y] || []).length;
