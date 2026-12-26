@@ -85,19 +85,30 @@ function bumpAppVersion(rootDir) {
   const effectiveStamp = nextVersion.slice(-6);
   const effectiveLabel = stampToLabel(effectiveStamp);
   const releaseNote =
-    (process.env.RELEASE_NOTE || "Cập nhật trên nhánh pull request")
+    (process.env.RELEASE_NOTE || "Cập nhật tính năng và giao diện")
       .split(/\r?\n/, 1)[0]
       .trim()
-      .slice(0, 160) || "Cập nhật trên nhánh pull request";
+      .slice(0, 180) || "Cập nhật tính năng và giao diện";
+  const releaseTitle =
+    (process.env.RELEASE_TITLE || releaseNote)
+      .split(/\r?\n/, 1)[0]
+      .trim()
+      .slice(0, 80) || releaseNote;
+  const releaseItemTitle =
+    (process.env.RELEASE_ITEM_TITLE || releaseTitle)
+      .split(/\r?\n/, 1)[0]
+      .trim()
+      .slice(0, 100) || releaseTitle;
+  const releaseType = ["new", "improve", "fix"].includes(process.env.RELEASE_TYPE)
+    ? process.env.RELEASE_TYPE
+    : "improve";
   const releaseEntry = [
     "    {",
     `      version: ${JSON.stringify(nextVersion)},`,
     `      date: ${JSON.stringify(effectiveLabel)},`,
-    '      title: "Cập nhật tự động",',
+    `      title: ${JSON.stringify(releaseTitle)},`,
     "      items: [",
-    `        { type: "improve", title: "Thay đổi mới trên GitHub", detail: ${JSON.stringify(
-      `Phiên bản tự động tăng sau cập nhật pull request: ${releaseNote}`
-    )} },`,
+    `        { type: ${JSON.stringify(releaseType)}, title: ${JSON.stringify(releaseItemTitle)}, detail: ${JSON.stringify(releaseNote)} },`,
     "      ],",
     "    },",
     "",

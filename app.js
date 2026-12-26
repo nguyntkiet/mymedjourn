@@ -12,91 +12,99 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.1.261226",
+      date: "26/12/2026",
+      title: "Cập nhật mô tả chi tiết Lịch sử phiên bản",
+      items: [
+        { type: "improve", title: "Hiển thị rõ tên chức năng ở từng bản cập nhật thay cho chữ chung chung", detail: "Viết lại tiêu đề và chi tiết cho các phiên bản ngày 26/12/2026 và nâng cấp scripts/bump-version.js để tự động ghi rõ chức năng thay đổi." },
+      ],
+    },
+    {
       version: "2.0.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Thiết kế lại Tab 5. Lịch (bố cục 2 cột)",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Thiết kế lại Tab 5 Lịch theo Gói B (2 cột: Mini-calendar, Kỳ thi sắp tới, Agenda gom theo ngày)" },
+        { type: "improve", title: "Mini-calendar, Kỳ thi sắp tới & Agenda gom theo ngày", detail: "Gom thanh công cụ còn 2 hàng, thêm cột trái Mini-calendar + đếm ngược kỳ thi, gom sự kiện theo ngày với vạch màu 3px và bỏ nút Ẩn THLS Nội sáng / đếm số sự kiện." },
       ],
     },
     {
       version: "1.9.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Thanh tab thoáng hơn & đồng bộ font số",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Nới rộng thanh tab trên, đồng bộ font/số tab 9 toàn web và đóng mặc định mục Tab 7 & BSNT" },
+        { type: "improve", title: "Nới rộng thanh tab, áp dụng font Tab 9 toàn web & đóng mặc định Tab 7, Tab 8", detail: "Tăng khoảng cách giữa 9 tab trên cùng, bật tabular-nums lining-nums toàn trang và đóng mặc định khối kiến thức Tab 7 cùng mục Sinh lý Tab 8." },
       ],
     },
     {
       version: "1.8.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Dynamic Atmosphere — Không khí & Thời tiết thực",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Dynamic Atmosphere theme switcher với thời tiết & ánh sáng thực" },
+        { type: "new", title: "Thay nút tuyết Noel bằng Dynamic Atmosphere (Live & Thủ công)", detail: "Tự động đổi ánh sáng nền và hiệu ứng hạt (sao đêm, mưa, giông, tuyết, nắng) theo vị trí, giờ địa phương, mùa và thời tiết Open-Meteo hoặc chọn thủ công." },
       ],
     },
     {
       version: "1.7.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Nâng cấp giao diện Tab 1. Tổng quan",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Cải tiến giao diện Tab 1 Tổng quan (mục 1-4)" },
+        { type: "improve", title: "Tinh gọn thẻ KPI và bố cục tổng quan học tập", detail: "Cải tiến phân cấp thị giác, độ tương phản và sắp xếp gọn các khối thống kê trên Tab 1. Tổng quan." },
       ],
     },
     {
       version: "1.6.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Rút gọn tiêu đề tab trình duyệt",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Rút gọn tiêu đề tab trình duyệt chỉ còn MyMedJourn" },
+        { type: "improve", title: "Hiển thị ngắn gọn MyMedJourn trên thanh tab Chrome", detail: "Rút gọn thẻ <title> để tên web gọn gàng trên thanh tab trình duyệt." },
       ],
     },
     {
       version: "1.5.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Cập nhật lịch thi OSCE Nội & chỉnh giờ thi Tab 9",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: OSCE Nội tháng 4/2027 và chỉnh ngày giờ thi độc lập trên header Tab 9" },
+        { type: "new", title: "OSCE Nội tháng 4/2027 & sửa ngày giờ thi trực tiếp trên header Tab 9", detail: "Cho phép bấm vào ngày giờ thi ở thanh đếm ngược Tab 9 để chỉnh độc lập mà không ảnh hưởng tới Tab 5. Lịch." },
       ],
     },
     {
       version: "1.4.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Đồng bộ động lịch thi từ Tab 5 sang Tab 9",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Đồng bộ động ngày giờ thi & đếm ngược từ tab 5. Lịch sang tab 9 không hardcode" },
+        { type: "improve", title: "Tự động ghép lịch thi từ Tab 5. Lịch sang thẻ môn và đếm ngược Tab 9", detail: "Loại bỏ ngày thi hardcode, tự động khớp tên môn với sự kiện thi chính thức trong Tab 5 theo múi giờ GMT+7." },
       ],
     },
     {
       version: "1.3.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Chuẩn hóa bộ đếm ngược kỳ thi GMT+7",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Chuẩn hóa logic đếm ngược kỳ thi GMT+7 đồng bộ giữa thẻ môn và trang chi tiết" },
+        { type: "fix", title: "Đồng bộ thời gian còn lại giữa thẻ môn và trang chi tiết", detail: "Thống nhất một hàm tính đếm ngược GMT+7 cho toàn app, tránh lệch ngày do múi giờ UTC." },
       ],
     },
     {
       version: "1.2.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Biểu tượng Y khoa 3D & Đếm ngược trực tiếp",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Nâng cấp biểu tượng y khoa 3D-lit và bộ đếm ngược kỳ thi trực tiếp cho thẻ môn" },
+        { type: "new", title: "Nâng cấp emblem các môn Y1–Y6 và bộ đếm ngược theo thời gian thực", detail: "Thiết kế icon SVG đa lớp theo từng chuyên khoa (Nội tiết, Dinh dưỡng, OSCE Nội/Ngoại, Dịch tễ, Dân số) và đếm ngược trực tiếp." },
       ],
     },
     {
       version: "1.1.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Thiết kế lại Tab 4. Todolist",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Thiết kế lại tab Todolist với KPI strip, thêm nhanh 1 dòng, Cần làm ngay và xem Theo hạn" },
+        { type: "improve", title: "Thêm KPI strip, thêm nhanh 1 dòng, lọc Cần làm ngay & xem Theo hạn", detail: "Tinh gọn thao tác quản lý đầu việc theo môn học và hạn chót." },
       ],
     },
     {
       version: "1.0.261226",
       date: "26/12/2026",
-      title: "Cập nhật tự động",
+      title: "Tinh gọn Tab 7. Chương trình & Tab 8. BSNT",
       items: [
-        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Tinh gọn giao diện tab Chương trình (accordion) và tab BSNT (header gộp, mở sẵn)" },
+        { type: "improve", title: "Đóng mở theo khối kiến thức (accordion) và gộp header BSNT gọn hơn", detail: "Giảm chiều dài trang ở Tab 7 và Tab 8 giúp theo dõi tiến độ nhanh hơn." },
       ],
     },
     {
