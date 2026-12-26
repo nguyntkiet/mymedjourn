@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.2.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Nâng cấp biểu tượng y khoa 3D-lit và bộ đếm ngược kỳ thi trực tiếp cho thẻ môn" },
+      ],
+    },
+    {
       version: "1.1.261226",
       date: "26/12/2026",
       title: "Cập nhật tự động",
@@ -4347,7 +4355,9 @@
         doneCount: 0,
         unit: "câu",
         countdownDays: 24,
-        examDate: "CN 17/01/2027",
+        examDate: "CN 17/01/2027 · 07:30",
+        examDateTime: "2027-01-17T07:30:00+07:00",
+        prepStartDate: "2026-11-15T00:00:00+07:00",
         cta: "Bắt đầu ôn",
         completed: false
       },
@@ -4362,7 +4372,9 @@
         doneCount: 0,
         unit: "câu",
         countdownDays: 24,
-        examDate: "CN 17/01/2027",
+        examDate: "CN 17/01/2027 · 07:30",
+        examDateTime: "2027-01-17T07:30:00+07:00",
+        prepStartDate: "2026-11-15T00:00:00+07:00",
         cta: "Bắt đầu ôn",
         completed: false
       },
@@ -4392,6 +4404,7 @@
         doneCount: 0,
         unit: "câu",
         examDate: "T6 30/10/2026 · 13:00",
+        examDateTime: "2026-10-30T13:00:00+07:00",
         cta: "Bắt đầu ôn",
         completed: true
       },
@@ -4406,6 +4419,7 @@
         doneCount: 0,
         unit: "câu",
         examDate: "T2 26/10/2026 · 13:30",
+        examDateTime: "2026-10-26T13:30:00+07:00",
         cta: "Bắt đầu ôn",
         completed: true
       },
@@ -4413,7 +4427,7 @@
         id: "y3-osce-ngoai",
         title: "OSCE Ngoại",
         theme: "rose",
-        icon: "stethoscope",
+        icon: "surgery",
         isOsce: true,
         cases: 0,
         practicedCases: 0,
@@ -4422,6 +4436,7 @@
         totalCount: 0,
         unit: "ca",
         examDate: "T4 04/11/2026 · 07:00",
+        examDateTime: "2026-11-04T07:00:00+07:00",
         cta: "Bắt đầu luyện trạm",
         completed: true
       }
@@ -4571,22 +4586,156 @@
     };
   }
 
+  const SUBJECT_EMBLEMS = {
+    thyroid: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="16" cy="5.5" r="2.2" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M16 7.8v19.5" stroke="currentColor" stroke-opacity="0.45" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M14.2 10.5h3.6M14.2 22.5h3.6M14.2 25.5h3.6" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M12.2 11.2c-3.4 0-6.2 3.1-6.2 7.2 0 4.1 2.7 7.1 6.1 7.1 2 0 3.1-1.3 3.9-2.9.8 1.6 1.9 2.9 3.9 2.9 3.4 0 6.1-3 6.1-7.1 0-4.1-2.8-7.2-6.2-7.2-2 0-3.1 1.4-3.8 2.8-.7-1.4-1.8-2.8-3.8-2.8z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="16" cy="5.5" r="4.5" stroke="currentColor" stroke-opacity="0.3" stroke-width="1" stroke-dasharray="2 2"/>
+    </svg>`,
+    nutrition: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M16 9.5c2.2-3.4 5.5-4.3 7.8-4-.2 2.4-1.5 5-5.3 5.2" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M16 11.2c-1.8-1.1-4.3-.9-6.2.6-2.5 2-3.4 6-1.9 9.7 1.3 3.2 4 5.4 6.4 5.4 1.1 0 1.4-.5 1.7-.5s.6.5 1.7.5c2.4 0 5.1-2.2 6.4-5.4 1.5-3.7.6-7.7-1.9-9.7-1.9-1.5-4.4-1.7-6.2-.6z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="16" cy="18.5" r="3.4" stroke="currentColor" stroke-opacity="0.75" stroke-width="1.2"/>
+      <circle cx="16" cy="15.1" r="1.1" fill="currentColor"/>
+      <circle cx="19" cy="20.2" r="1.1" fill="currentColor"/>
+      <circle cx="13" cy="20.2" r="1.1" fill="currentColor"/>
+    </svg>`,
+    heart: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M7.5 6.5v5.8a4.5 4.5 0 0 0 9 0V6.5" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M16 26.8s-8.8-5.3-8.8-11.8a5 5 0 0 1 8.8-3.2A5 5 0 0 1 24.8 15c0 6.5-8.8 11.8-8.8 11.8z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M8.8 16.8h3.4l1.4-3.4 2.1 6.2 1.8-4.1 1.2 1.3h4.5" stroke="#ffffff" stroke-opacity="0.92" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+    epidemiology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="14" cy="16" r="6.2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M14 5.5v4.3M14 22.2v4.3M3.5 16h4.3M20.2 16h4.3M6.7 8.7l3 3M18.3 20.3l3 3M21.3 8.7l-3 3M9.7 20.3l-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="14" cy="5.2" r="1.4" fill="currentColor"/>
+      <circle cx="25.5" cy="9.5" r="2" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="1.2"/>
+      <circle cx="26.5" cy="21" r="1.8" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M19.5 13l4.2-2.5M19.8 18.2l5 2.1" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.2" stroke-dasharray="2 2"/>
+    </svg>`,
+    population: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect x="6" y="21" width="20" height="3.2" rx="1.6" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.1"/>
+      <rect x="8.5" y="16.5" width="15" height="3.2" rx="1.6" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.1"/>
+      <rect x="11.5" y="12" width="9" height="3.2" rx="1.6" fill="currentColor" fill-opacity="0.38" stroke="currentColor" stroke-opacity="0.75" stroke-width="1.1"/>
+      <circle cx="16" cy="7.2" r="2.6" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.4"/>
+      <circle cx="9.2" cy="10.2" r="2" stroke="currentColor" stroke-opacity="0.8" stroke-width="1.3"/>
+      <circle cx="22.8" cy="10.2" r="2" stroke="currentColor" stroke-opacity="0.8" stroke-width="1.3"/>
+    </svg>`,
+    surgery: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M7.5 24.5l11.2-11.2 4.6-6.3c.5-.7 1.5-.6 1.8.2.3.8.1 1.8-.6 2.5l-4.2 4.2-9.6 9.6-3.2 1z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M9.5 9.5l12 12M19 22.5a2.3 2.3 0 1 0 3.3 3.3 2.3 2.3 0 0 0-3.3-3.3z" stroke="currentColor" stroke-opacity="0.85" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M12 20l2.5 2.5M14.5 17.5l2.5 2.5" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.2" stroke-linecap="round"/>
+    </svg>`,
+    cardiology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M16 26.5s-8.5-5.2-8.5-11.5a5 5 0 0 1 8.5-3.2A5 5 0 0 1 24.5 15c0 6.3-8.5 11.5-8.5 11.5z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M9 16.5h3.5l1.5-3.5 2 6 1.8-4 1.2 1.5H23" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+    neurology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M16 7c-4.5 0-8 3.2-8 7.5 0 2.5 1.2 4.7 3 6.1V25h10v-4.4c1.8-1.4 3-3.6 3-6.1C24 10.2 20.5 7 16 7z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M16 7v14M11.5 12.5c1.5 0 2.5 1 2.5 2.5M20.5 12.5c-1.5 0-2.5 1-2.5 2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+    </svg>`,
+    pediatrics: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="16" cy="11" r="4.5" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M9 24.5c0-3.9 3.1-7 7-7s7 3.1 7 7" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>`,
+    obstetrics: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="16" cy="15" r="7.5" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/>
+      <circle cx="16" cy="15" r="3" stroke="#fff" stroke-opacity="0.8" stroke-width="1.4"/>
+    </svg>`,
+    pharmacology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect x="8" y="11" width="16" height="10" rx="5" transform="rotate(-35 16 16)" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M13 12l6 8" stroke="currentColor" stroke-width="1.4"/>
+    </svg>`,
+    anatomy: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M11 7a2.5 2.5 0 1 1 5 0v18a2.5 2.5 0 1 1-5 0V7z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M16 11h6M16 16h6M16 21h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>`,
+    physiology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M5 17h4.5l2.5-7 3.5 12 3-8 2 3H27" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+    stethoscope: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M8 6.5v6.2a5.2 5.2 0 0 0 10.4 0V6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M13.2 17.9V20a5.8 5.8 0 0 0 11.6 0v-4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="24.8" cy="13.5" r="2.4" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1.5"/>
+    </svg>`
+  };
+
   function getExamPrepIconSvg(type) {
-    switch (type) {
-      case "thyroid":
-        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/><path d="M9 6c-2.5 0-4.5 2.5-4.5 6s2 6 4.5 6c1.4 0 2.3-.8 3-2 .7 1.2 1.6 2 3 2 2.5 0 4.5-2.5 4.5-6S17.5 6 15 6c-1.4 0-2.3.8-3 2-.7-1.2-1.6-2-3-2z"/></svg>`;
-      case "nutrition":
-        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg>`;
-      case "heart":
-        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"/><path d="M8.5 12h2l1.2-2.5 1.8 4.5 1.2-2h1.8"/></svg>`;
-      case "epidemiology":
-        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5M4.9 4.9l3.5 3.5M15.6 15.6l3.5 3.5M19.1 4.9l-3.5 3.5M8.4 15.6l-3.5 3.5"/></svg>`;
-      case "population":
-        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
-      default:
-        return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4v5a4.5 4.5 0 0 0 9 0V4"/><path d="M9 13.5v2a5 5 0 0 0 10 0V11"/><circle cx="19" cy="9" r="2"/></svg>`;
-    }
+    return SUBJECT_EMBLEMS[type] || SUBJECT_EMBLEMS.stethoscope;
   }
+
+  function formatLiveCountdown(examDateTime, prepStartDate) {
+    if (!examDateTime) return null;
+    const targetMs = new Date(examDateTime).getTime();
+    if (!Number.isFinite(targetMs)) return null;
+    const nowMs = Date.now();
+    const diffMs = targetMs - nowMs;
+
+    let pct = 0;
+    if (prepStartDate) {
+      const startMs = new Date(prepStartDate).getTime();
+      if (Number.isFinite(startMs) && targetMs > startMs) {
+        pct = Math.max(0, Math.min(100, Math.round(((nowMs - startMs) / (targetMs - startMs)) * 100)));
+      }
+    }
+
+    if (diffMs <= 0) {
+      return { label: "Đã tới giờ thi", tier: "is-due", pct: 100, needsSecondTick: false };
+    }
+    const totalSec = Math.floor(diffMs / 1000);
+    const days = Math.floor(totalSec / 86400);
+    const hours = Math.floor((totalSec % 86400) / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+
+    if (diffMs < 86400000) {
+      return { label: `${hours}g ${mins}p ${secs}s`, tier: "is-final", pct, needsSecondTick: true };
+    }
+    if (days <= 7) {
+      return { label: `${days} ngày ${hours}g ${mins}p`, tier: "is-urgent", pct, needsSecondTick: false };
+    }
+    return { label: `${days} ngày ${hours} giờ`, tier: "is-normal", pct, needsSecondTick: false };
+  }
+
+  const ExamCountdownEngine = {
+    timerId: null,
+    currentIntervalMs: 0,
+    tick() {
+      const nodes = document.querySelectorAll("[data-ep-countdown]");
+      if (!nodes.length) return;
+      let wantSecondTick = false;
+      nodes.forEach((el) => {
+        const dt = el.getAttribute("data-ep-countdown");
+        const start = el.getAttribute("data-ep-start") || "";
+        const info = formatLiveCountdown(dt, start);
+        if (!info) return;
+        if (info.needsSecondTick) wantSecondTick = true;
+        const textEl = el.querySelector(".ep-cd-text");
+        if (textEl && textEl.textContent !== info.label) {
+          textEl.textContent = info.label;
+        }
+        el.classList.remove("is-normal", "is-urgent", "is-final", "is-due");
+        el.classList.add(info.tier);
+        const barEl = el.parentElement && el.parentElement.querySelector(".ep-countdown-track > span");
+        if (barEl) barEl.style.width = `${info.pct}%`;
+      });
+      const desiredMs = wantSecondTick ? 1000 : 15000;
+      if (this.currentIntervalMs !== desiredMs) {
+        this.start(desiredMs);
+      }
+    },
+    start(intervalMs) {
+      const ms = intervalMs || 15000;
+      if (this.timerId) clearInterval(this.timerId);
+      this.currentIntervalMs = ms;
+      this.timerId = setInterval(() => {
+        if (document.hidden) return;
+        this.tick();
+      }, ms);
+    }
+  };
 
   function renderExamPrepCard(item) {
     const total = item.isOsce ? item.totalCount || item.cases : item.questions || 0;
@@ -4599,11 +4748,16 @@
       ? `<strong>${item.cases}</strong> ca &nbsp;<strong>${item.practicedCases}</strong> ca đã luyện<br/><strong>${item.stationTurns}</strong> lượt trạm`
       : `<strong>${item.questions}</strong> câu hỏi &nbsp;<strong>${item.exams}</strong> đề &nbsp;<strong>${item.slides}</strong> slide`;
 
+    const cd = !item.completed ? formatLiveCountdown(item.examDateTime, item.prepStartDate) : null;
     const leftMidHtml = item.completed
       ? `<span class="exam-prep-done-pill">✓ Đã thi xong</span>
          ${item.examDate ? `<div class="exam-prep-exam-date">${escapeHtml(item.examDate)}</div>` : ""}`
-      : item.countdownDays
-        ? `<span class="exam-prep-countdown-pill">${item.countdownDays} ngày</span>
+      : cd
+        ? `<span class="exam-prep-countdown-pill ${cd.tier} mono" data-ep-countdown="${escapeHtml(item.examDateTime)}" data-ep-start="${escapeHtml(item.prepStartDate || "")}">
+             <span class="ep-cd-dot" aria-hidden="true"></span>
+             <span class="ep-cd-text">${escapeHtml(cd.label)}</span>
+           </span>
+           ${item.prepStartDate ? `<div class="ep-countdown-track" aria-hidden="true"><span style="width:${cd.pct}%"></span></div>` : ""}
            ${item.examDate ? `<div class="exam-prep-exam-date">${escapeHtml(item.examDate)}</div>` : ""}`
         : "";
 
@@ -5624,6 +5778,7 @@
       </div>
     `;
     LiquidTabGroup.syncAll(false);
+    ExamCountdownEngine.tick();
   }
 
   /* ==========================================================================
@@ -8291,6 +8446,7 @@
     initChristmasSeason();
     initMorphingIndicators();
     initGlassSpotlight();
+    ExamCountdownEngine.start();
 
     updateSyncUI();
     if (gcalCfg.url) {
