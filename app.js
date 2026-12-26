@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.6.261226",
+      date: "26/12/2026",
+      title: "Gán câu hỏi vào từng bài học (Bài 13) & cập nhật tiến độ theo bài",
+      items: [
+        { type: "new", title: "Thêm thanh gán nhanh câu hỏi chưa phân bài vào Bài 13 và đồng bộ số câu từng bài", detail: "Hiển thị số câu thực tế và tiến độ ở từng ô Bài học, thêm chọn Bài khi nhập .tsv/.zip và thanh gán nhanh câu chưa phân bài (chọn sẵn Bài 13) ngay trong tab Luyện tập." },
+      ],
+    },
+    {
       version: "2.5.261226",
       date: "26/12/2026",
       title: "Đồng bộ subtitle môn & hướng dẫn rõ MCQ vs Cloze ở tab Anki",
@@ -5254,21 +5262,62 @@
     };
   }
 
+  function resolveMcqLessonNum(q, lessons) {
+    if (typeof q.lessonNum === "number" && q.lessonNum > 0) return q.lessonNum;
+    const hay = `${q.source || ""} ${q.deckTag || ""} ${q.id || ""}`.toLowerCase();
+    for (const l of lessons || []) {
+      const m = /bài\s*(\d+)/i.exec(l.title);
+      if (m && new RegExp(`bài\\s*0?${m[1]}\\b`, "i").test(hay)) return l.num;
+      const shortTitle = l.title.replace(/^Bài\s*\d+\.\s*/i, "").trim().toLowerCase();
+      if (shortTitle && shortTitle.length >= 6 && hay.includes(shortTitle)) return l.num;
+    }
+    return 0;
+  }
+
+  function getLessonLiveStats(subject, lesson) {
+    const bank = ExamPrepBank.getSubjectData(subject.id);
+    const lessons = EXAM_PREP_LESSONS[subject.id] || [];
+    const items = (bank.mcqs || []).filter((q) => resolveMcqLessonNum(q, lessons) === lesson.num);
+    let done = 0;
+    let correct = 0;
+    items.forEach((q) => {
+      const p = epProgress.qProgress[q.id];
+      if (p && p.attempts > 0) {
+        done++;
+        if (p.lastCorrect) correct++;
+      }
+    });
+    const total = items.length;
+    const pct = total > 0 ? Math.round((correct / total) * 100) : 0;
+    return { total, done, correct, pct };
+  }
+
+  async function assignUnassignedMcqsToLesson(subjectId, lessonNum, onlyUnassigned) {
+    const bank = ExamPrepBank.getSubjectData(subjectId);
+    const lessons = EXAM_PREP_LESSONS[subjectId] || [];
+    const targetNum = Number(lessonNum);
+    if (!targetNum) return 0;
+    let changed = 0;
+    const nextMcqs = (bank.mcqs || []).map((q) => {
+      const cur = resolveMcqLessonNum(q, lessons);
+      if (!onlyUnassigned || cur === 0) {
+        changed++;
+        return { ...q, lessonNum: targetNum };
+      }
+      return q;
+    });
+    if (changed > 0) {
+      await ExamPrepBank.saveSubjectData(subjectId, { mcqs: nextMcqs, cards: bank.cards || [] });
+    }
+    return changed;
+  }
+
   function getFilteredMcqPool(subject) {
     const bank = ExamPrepBank.getSubjectData(subject.id);
+    const lessons = EXAM_PREP_LESSONS[subject.id] || [];
     let pool = bank.mcqs || [];
     if (examPrepSource === "by_lesson" && examPrepSelectedLessons.size > 0) {
-      const lessons = EXAM_PREP_LESSONS[subject.id] || [];
-      const selectedTitles = lessons
-        .filter((l) => examPrepSelectedLessons.has(l.num))
-        .map((l) => l.title.toLowerCase());
-      if (selectedTitles.length > 0) {
-        const matched = pool.filter((q) => {
-          const src = `${q.source || ""} ${q.deckTag || ""}`.toLowerCase();
-          return selectedTitles.some((t) => src.includes(t) || t.includes(src));
-        });
-        if (matched.length > 0) pool = matched;
-      }
+      pool = pool.filter((q) => examPrepSelectedLessons.has(resolveMcqLessonNum(q, lessons)));
     }
     if (examPrepSearch && examPrepSearch.trim()) {
       const q = examPrepSearch.trim().toLowerCase();
@@ -5969,7 +6018,13 @@
       return Array.from(map.values());
     };
 
-    if (epImportState.mcqs.length) nextMcqs = mergeById(nextMcqs, epImportState.mcqs);
+    if (epImportState.mcqs.length) {
+      const targetLesson = Number(epImportState.targetLessonNum || 0);
+      const taggedMcqs = targetLesson > 0
+        ? epImportState.mcqs.map((q) => ({ ...q, lessonNum: targetLesson }))
+        : epImportState.mcqs;
+      nextMcqs = mergeById(nextMcqs, taggedMcqs);
+    }
     if (epImportState.cards.length) nextCards = mergeById(nextCards, epImportState.cards);
 
     await ExamPrepBank.saveMediaBatch(sid, epImportState.mediaEntries);
@@ -6460,6 +6515,19 @@
                   <span class="pill pill-amber mono">${epImportState.cards.length} thẻ Anki Cloze</span>
                   <span class="pill pill-emerald mono">${epImportState.mediaEntries.length} ảnh media</span>
                 </div>
+                ${
+                  (EXAM_PREP_LESSONS[epImportState.subjectId] || []).length > 0 && epImportState.mcqs.length > 0
+                    ? `<div style="margin-bottom:0.7rem;">
+                         <label class="ep-ws-card-title" for="select-ep-import-lesson" style="display:block;margin-bottom:0.3rem;">GÁN VÀO BÀI HỌC</label>
+                         <select id="select-ep-import-lesson" class="select-control" style="width:100%;">
+                           <option value="0">Tự động nhận diện theo cột Source</option>
+                           ${(EXAM_PREP_LESSONS[epImportState.subjectId] || [])
+                             .map((l) => `<option value="${l.num}" ${Number(epImportState.targetLessonNum || 0) === l.num ? "selected" : ""}>${escapeHtml(l.title)}</option>`)
+                             .join("")}
+                         </select>
+                       </div>`
+                    : ""
+                }
                 <div class="ep-import-mode-row">
                   <label><input type="radio" name="ep-import-mode" value="merge" ${epImportState.mergeMode === "merge" ? "checked" : ""} /> Gộp thông minh (giữ câu cũ, cập nhật trùng ID)</label>
                   <label><input type="radio" name="ep-import-mode" value="replace" ${epImportState.mergeMode === "replace" ? "checked" : ""} /> Thay thế bộ cũ của môn này</label>
@@ -7041,6 +7109,26 @@
       return m ? m[1] : l.title;
     };
 
+    const bankMcqs = ExamPrepBank.getSubjectData(subject.id).mcqs || [];
+    const unassignedCount = bankMcqs.filter((q) => resolveMcqLessonNum(q, lessons) === 0).length;
+    const lessonStatsMap = new Map(lessons.map((l) => [l.num, getLessonLiveStats(subject, l)]));
+    const selectedLessonsTotal = lessons
+      .filter((l) => examPrepSelectedLessons.has(l.num))
+      .reduce((sum, l) => sum + ((lessonStatsMap.get(l.num) || {}).total || 0), 0);
+
+    const assignBarHtml =
+      unassignedCount > 0 && lessons.length > 0
+        ? `
+        <div class="ep-assign-bar">
+          <span class="ep-assign-label">Có <strong class="mono">${unassignedCount}</strong> câu chưa gán bài → Gán vào:</span>
+          <select id="ep-assign-lesson-select" class="select-control" aria-label="Chọn bài để gán câu hỏi">
+            ${lessons.map((l) => `<option value="${l.num}" ${l.num === 13 ? "selected" : ""}>${escapeHtml(l.title)}</option>`).join("")}
+          </select>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-ep-assign-lesson">Gán ngay</button>
+        </div>
+      `
+        : "";
+
     const step2Html =
       examPrepSource === "by_lesson"
         ? `
@@ -7050,16 +7138,18 @@
             <span class="ep-step-title">BÀI</span>
           </div>
           <div style="display:inline-flex;align-items:center;gap:0.65rem;">
-            <span class="ep-selection-info num-tabular">${examPrepSelectedLessons.size}/${lessons.length} bài · 0 câu</span>
+            <span class="ep-selection-info num-tabular">${examPrepSelectedLessons.size}/${lessons.length} bài · ${selectedLessonsTotal} câu</span>
             ${lessons.length > 0 ? `<button type="button" class="ep-select-all-link" id="btn-ep-select-all-lessons">${examPrepSelectedLessons.size === lessons.length ? "Bỏ chọn" : "Chọn tất cả"}</button>` : ""}
           </div>
         </div>
+        ${assignBarHtml}
         ${
           filteredLessons.length > 0
             ? `<div class="ep-lesson-tiles">
                 ${filteredLessons
                   .map((l) => {
                     const checked = examPrepSelectedLessons.has(l.num);
+                    const lStats = lessonStatsMap.get(l.num) || { total: 0, done: 0, pct: 0 };
                     return `
                     <label class="ep-lesson-tile ${checked ? "selected" : ""}" title="${escapeHtml(l.title)}">
                       <input type="checkbox" data-ep-lesson-pick="${l.num}" ${checked ? "checked" : ""} />
@@ -7067,7 +7157,7 @@
                         <span class="ep-lesson-tile-name">${escapeHtml(getShortLessonLabel(l))}</span>
                         <span class="ep-lesson-tile-dot" aria-hidden="true"></span>
                       </div>
-                      <div class="ep-lesson-tile-count num-tabular">${l.total} câu</div>
+                      <div class="ep-lesson-tile-count num-tabular">${lStats.total} câu</div>
                     </label>
                   `;
                   })
@@ -7167,16 +7257,18 @@
     const lessonsProgressHtml =
       lessons.length > 0
         ? lessons
-            .map(
-              (l) => `
+            .map((l) => {
+              const lStats = lessonStatsMap.get(l.num) || { total: 0, done: 0, pct: 0 };
+              const barPct = lStats.total > 0 ? Math.round((lStats.done / lStats.total) * 100) : 0;
+              return `
           <div class="ep-lesson-row">
             <div class="ep-lesson-row-title">${escapeHtml(l.title)}</div>
-            <div class="ep-lesson-row-bar"><span style="width: 0%"></span></div>
-            <div class="ep-lesson-row-num mono"><strong>0</strong>/0</div>
-            <div class="ep-lesson-row-pct mono">0%</div>
+            <div class="ep-lesson-row-bar"><span style="width: ${barPct}%"></span></div>
+            <div class="ep-lesson-row-num mono"><strong>${lStats.done}</strong>/${lStats.total}</div>
+            <div class="ep-lesson-row-pct mono">${lStats.pct}%</div>
           </div>
-        `
-            )
+        `;
+            })
             .join("")
         : `<div class="ep-empty-box" style="margin-top: 0.75rem;">Chưa có danh sách bài học cho môn này.</div>`;
 
@@ -8733,6 +8825,18 @@
         if (histFilterBtn) {
           examPrepHistoryFilter = histFilterBtn.getAttribute("data-ep-hist-filter") || "all";
           renderExamPrep();
+          return;
+        }
+        if (e.target.closest("#btn-ep-assign-lesson")) {
+          const sel = document.getElementById("ep-assign-lesson-select");
+          const lessonNum = sel ? Number(sel.value) : 0;
+          if (examPrepActiveSubjectId && lessonNum > 0) {
+            assignUnassignedMcqsToLesson(examPrepActiveSubjectId, lessonNum, true).then((count) => {
+              examPrepSelectedLessons.add(lessonNum);
+              renderExamPrep();
+              showToast(`Đã đưa ${count} câu vào Bài ${lessonNum}!`);
+            });
+          }
           return;
         }
         if (e.target.closest("#btn-ep-header-import") || e.target.closest("#btn-ep-open-import")) {
@@ -11024,6 +11128,8 @@
         processEpImportFiles(e.target.files);
       } else if (e.target.name === "ep-import-mode") {
         epImportState.mergeMode = e.target.value === "replace" ? "replace" : "merge";
+      } else if (e.target.id === "select-ep-import-lesson") {
+        epImportState.targetLessonNum = Number(e.target.value) || 0;
       }
     });
 
