@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.4.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Đồng bộ động ngày giờ thi & đếm ngược từ tab 5. Lịch sang tab 9 không hardcode" },
+      ],
+    },
+    {
       version: "1.3.261226",
       date: "26/12/2026",
       title: "Cập nhật tự động",
@@ -3520,6 +3528,9 @@
         renderScheduleMonth(byDate);
       }
     }
+    if (!isRenderingAll && typeof renderExamPrep === "function") {
+      renderExamPrep();
+    }
   }
 
   /* ==========================================================================
@@ -4362,9 +4373,6 @@
         slides: 0,
         doneCount: 0,
         unit: "câu",
-        examDate: "CN 17/01/2027 · 07:30",
-        examDateTime: "2027-01-17T07:30:00+07:00",
-        prepStartDate: "2026-11-15T00:00:00+07:00",
         cta: "Bắt đầu ôn",
         completed: false
       },
@@ -4378,9 +4386,6 @@
         slides: 0,
         doneCount: 0,
         unit: "câu",
-        examDate: "CN 17/01/2027 · 07:30",
-        examDateTime: "2027-01-17T07:30:00+07:00",
-        prepStartDate: "2026-11-15T00:00:00+07:00",
         cta: "Bắt đầu ôn",
         completed: false
       },
@@ -4409,8 +4414,6 @@
         slides: 0,
         doneCount: 0,
         unit: "câu",
-        examDate: "T6 30/10/2026 · 13:00",
-        examDateTime: "2026-10-30T13:00:00+07:00",
         cta: "Bắt đầu ôn",
         completed: true
       },
@@ -4424,8 +4427,6 @@
         slides: 0,
         doneCount: 0,
         unit: "câu",
-        examDate: "T2 26/10/2026 · 13:30",
-        examDateTime: "2026-10-26T13:30:00+07:00",
         cta: "Bắt đầu ôn",
         completed: true
       },
@@ -4441,8 +4442,6 @@
         doneCount: 0,
         totalCount: 0,
         unit: "ca",
-        examDate: "T4 04/11/2026 · 07:00",
-        examDateTime: "2026-11-04T07:00:00+07:00",
         cta: "Bắt đầu luyện trạm",
         completed: true
       }
@@ -4672,6 +4671,129 @@
     return SUBJECT_EMBLEMS[type] || SUBJECT_EMBLEMS.stethoscope;
   }
 
+  function normalizeExamMatchText(str) {
+    return String(str || "")
+      .toLowerCase()
+      .replace(/[đĐ]/g, "d")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function stripExamAffixes(normStr) {
+    return String(normStr || "")
+      .replace(/\b(thi\s+cuoi\s+ky|thi\s+giua\s+ky|thi\s+ket\s+thuc|thi\s+chinh\s+thuc|thi\s+hoc\s+phan|thi|pretest)\b/g, " ")
+      .replace(/\b(lt|th|ls|osce|he)\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function isExamScheduleEvent(ev) {
+    if (!ev || !ev.date) return false;
+    if (ev.type === "exam" || ev.type === "pretest") return true;
+    const normTitle = normalizeExamMatchText(ev.title);
+    return /\b(thi\s+chinh\s+thuc|thi\s+cuoi\s+ky|thi\s+giua\s+ky|thi\s+ket\s+thuc|pretest)\b/.test(normTitle);
+  }
+
+  function buildEventTimestampISO(ev) {
+    if (!ev || !ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) return "";
+    const timeStr = ev.start && /^\d{2}:\d{2}/.test(ev.start) ? ev.start.slice(0, 5) : "00:00";
+    return `${ev.date}T${timeStr}:00+07:00`;
+  }
+
+  function findExamEventForSubject(subject, events) {
+    if (!subject || !Array.isArray(events) || !events.length) return null;
+    const candidates = events.filter(isExamScheduleEvent);
+    if (!candidates.length) return null;
+
+    // Priority 1: Explicit ID link
+    const idMatches = candidates.filter(
+      (ev) => (ev.subjectId && ev.subjectId === subject.id) || (ev.courseId && ev.courseId === subject.id)
+    );
+
+    let ranked = [];
+    if (idMatches.length > 0) {
+      ranked = idMatches.map((ev) => ({ ev, score: 200 }));
+    } else {
+      const names = [subject.title, ...(Array.isArray(subject.aliases) ? subject.aliases : [])]
+        .map((n) => stripExamAffixes(normalizeExamMatchText(n)) || normalizeExamMatchText(n))
+        .filter((n) => n.length >= 2);
+      if (!names.length) return null;
+
+      candidates.forEach((ev) => {
+        const rawNorm = normalizeExamMatchText(ev.title);
+        const stripped = stripExamAffixes(rawNorm);
+        let bestScore = 0;
+
+        names.forEach((name) => {
+          const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const boundaryRe = new RegExp(`(^|\\s)${esc}(\\s|$)`);
+          if (stripped === name) {
+            bestScore = Math.max(bestScore, 100);
+          } else if (boundaryRe.test(stripped)) {
+            let s = 60;
+            if (/\b(thcsn|thuc hanh|giai phau|atcs)\b/.test(rawNorm) && !/\b(thcsn|thuc hanh|giai phau|atcs)\b/.test(name)) {
+              s -= 30;
+            }
+            bestScore = Math.max(bestScore, s);
+          } else if (boundaryRe.test(rawNorm)) {
+            bestScore = Math.max(bestScore, 40);
+          }
+        });
+
+        if (bestScore > 0) {
+          if (ev.type === "exam") bestScore += 15;
+          ranked.push({ ev, score: bestScore });
+        }
+      });
+    }
+
+    if (!ranked.length) return null;
+    const maxScore = Math.max(...ranked.map((r) => r.score));
+    const topMatches = ranked.filter((r) => r.score === maxScore).map((r) => r.ev);
+
+    const nowMs = Date.now();
+    const withTime = topMatches
+      .map((ev) => {
+        const iso = buildEventTimestampISO(ev);
+        const ms = parseExamTimestamp(iso);
+        return Number.isFinite(ms) ? { ev, iso, ms } : null;
+      })
+      .filter(Boolean);
+    if (!withTime.length) return null;
+
+    const upcoming = withTime.filter((x) => x.ms > nowMs).sort((a, b) => a.ms - b.ms);
+    if (upcoming.length > 0) return upcoming[0];
+
+    const past = withTime.filter((x) => x.ms <= nowMs).sort((a, b) => b.ms - a.ms);
+    return past[0] || null;
+  }
+
+  function resolveSubjectSchedule(subject) {
+    const matched = findExamEventForSubject(subject, state.events || []);
+    if (!matched) {
+      return {
+        matched: null,
+        examDateTime: "",
+        examDateLabel: "",
+        countdown: null,
+        isCompleted: Boolean(subject && subject.completed)
+      };
+    }
+    const { ev, iso } = matched;
+    const examDateLabel = `${formatDateVN(ev.date)}${ev.start ? ` · ${ev.start}` : ""}`;
+    const countdown = getExamCountdown(iso);
+    return {
+      matched: ev,
+      examDateTime: iso,
+      examDateLabel,
+      countdown,
+      isCompleted: Boolean((subject && subject.completed) || (countdown && countdown.isDone))
+    };
+  }
+
   function parseExamTimestamp(examDateTime) {
     if (!examDateTime || typeof examDateTime !== "string") return NaN;
     const raw = examDateTime.trim();
@@ -4800,18 +4922,18 @@
       ? `<strong>${item.cases}</strong> ca &nbsp;<strong>${item.practicedCases}</strong> ca đã luyện<br/><strong>${item.stationTurns}</strong> lượt trạm`
       : `<strong>${item.questions}</strong> câu hỏi &nbsp;<strong>${item.exams}</strong> đề &nbsp;<strong>${item.slides}</strong> slide`;
 
-    const cd = !item.completed ? getExamCountdown(item.examDateTime, item.prepStartDate) : null;
-    const isCompleted = Boolean(item.completed || (cd && cd.isDone));
+    const sched = resolveSubjectSchedule(item);
+    const cd = !item.completed ? sched.countdown : null;
+    const isCompleted = sched.isCompleted;
     const leftMidHtml = isCompleted
       ? `<span class="exam-prep-done-pill">✓ Đã thi xong</span>
-         ${item.examDate ? `<div class="exam-prep-exam-date">${escapeHtml(item.examDate)}</div>` : ""}`
+         ${sched.examDateLabel ? `<div class="exam-prep-exam-date">${escapeHtml(sched.examDateLabel)}</div>` : ""}`
       : cd
-        ? `<span class="exam-prep-countdown-pill ${cd.tier} mono" data-ep-countdown="${escapeHtml(item.examDateTime)}" data-ep-start="${escapeHtml(item.prepStartDate || "")}">
+        ? `<span class="exam-prep-countdown-pill ${cd.tier} mono" data-ep-countdown="${escapeHtml(sched.examDateTime)}">
              <span class="ep-cd-dot" aria-hidden="true"></span>
              <span class="ep-cd-text">${escapeHtml(cd.label)}</span>
            </span>
-           ${item.prepStartDate ? `<div class="ep-countdown-track" aria-hidden="true"><span style="width:${cd.pct}%"></span></div>` : ""}
-           ${item.examDate ? `<div class="exam-prep-exam-date">${escapeHtml(item.examDate)}</div>` : ""}`
+           ${sched.examDateLabel ? `<div class="exam-prep-exam-date">${escapeHtml(sched.examDateLabel)}</div>` : ""}`
         : `<span class="exam-prep-countdown-pill is-normal" style="opacity:0.72;">Chưa có lịch thi</span>`;
 
     const isPrimaryCta = !isCompleted && pct > 0;
@@ -5209,12 +5331,13 @@
       ? `${examPrepYear} · 0 ca · 0 trạm`
       : `${examPrepYear} · ${totalQuestions} câu · ${totalExams} đề và bộ câu hỏi`;
 
-    const cdDetail = !subject.completed ? getExamCountdown(subject.examDateTime, subject.prepStartDate) : null;
-    const isDetailDone = Boolean(subject.completed || (cdDetail && cdDetail.isDone));
+    const schedDetail = resolveSubjectSchedule(subject);
+    const cdDetail = !subject.completed ? schedDetail.countdown : null;
+    const isDetailDone = schedDetail.isCompleted;
     const countdownPillHtml = isDetailDone
-      ? `<div class="ep-ws-countdown is-done">✓ Đã thi xong${subject.examDate ? ` · ${escapeHtml(subject.examDate)}` : ""}</div>`
+      ? `<div class="ep-ws-countdown is-done">✓ Đã thi xong${schedDetail.examDateLabel ? ` · ${escapeHtml(schedDetail.examDateLabel)}` : ""}</div>`
       : cdDetail
-        ? `<div class="ep-ws-countdown" data-ep-countdown="${escapeHtml(subject.examDateTime)}">🕒 Thi sau <strong class="ep-cd-text">${escapeHtml(cdDetail.label)}</strong>${subject.examDate ? ` · ${escapeHtml(subject.examDate)}` : ""}</div>`
+        ? `<div class="ep-ws-countdown" data-ep-countdown="${escapeHtml(schedDetail.examDateTime)}">🕒 Thi sau <strong class="ep-cd-text">${escapeHtml(cdDetail.label)}</strong>${schedDetail.examDateLabel ? ` · ${escapeHtml(schedDetail.examDateLabel)}` : ""}</div>`
         : `<div class="ep-ws-countdown">🕒 Chưa có lịch thi</div>`;
 
     const modeTabs = [
@@ -5775,11 +5898,7 @@
       }
       examPrepActiveSubjectId = null;
     }
-    const isSubjectDone = (s) => {
-      if (s.completed) return true;
-      const c = getExamCountdown(s.examDateTime);
-      return Boolean(c && c.isDone);
-    };
+    const isSubjectDone = (s) => resolveSubjectSchedule(s).isCompleted;
     const activeSubjects = subjects.filter((s) => !isSubjectDone(s));
     const completedSubjects = subjects.filter((s) => isSubjectDone(s));
 
@@ -5957,18 +6076,25 @@
     }
   }
 
+  let isRenderingAll = false;
+
   function renderAll() {
-    const metrics = computeMetrics();
-    renderOverview(metrics);
-    renderHk2(metrics);
-    renderHk1(metrics);
-    renderTasks();
-    renderSchedule();
-    renderDrl();
-    renderCurriculum();
-    renderBsnt();
-    renderExamPrep();
-    renderFooterSubpageMeta();
+    isRenderingAll = true;
+    try {
+      const metrics = computeMetrics();
+      renderOverview(metrics);
+      renderHk2(metrics);
+      renderHk1(metrics);
+      renderTasks();
+      renderSchedule();
+      renderDrl();
+      renderCurriculum();
+      renderBsnt();
+      renderExamPrep();
+      renderFooterSubpageMeta();
+    } finally {
+      isRenderingAll = false;
+    }
   }
 
   const REDUCED_MOTION_MQ = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
