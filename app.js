@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.7.261226",
+      date: "26/12/2026",
+      title: "Sửa hiển thị số bộ đề trên thẻ môn Tab 9",
+      items: [
+        { type: "fix", title: "Hiển thị đúng số bộ đề thi thay cho số bộ câu hỏi nhập vào", detail: "Đổi nhãn và số đếm trên thẻ môn và header chi tiết Tab 9 về đúng số bộ đề (item.exams) thay vì đếm deckTag từ file .tsv nhập vào." },
+      ],
+    },
+    {
       version: "2.6.261226",
       date: "26/12/2026",
       title: "Gán câu hỏi vào từng bài học (Bài 13) & cập nhật tiến độ theo bài",
@@ -5801,7 +5809,7 @@
 
     const metaText = item.isOsce
       ? `<strong>${item.cases}</strong> ca &nbsp;<strong>${item.practicedCases}</strong> ca đã luyện<br/><strong>${item.stationTurns}</strong> lượt trạm`
-      : `<strong>${live.totalMcq}</strong> câu hỏi &nbsp;<strong>${live.totalDecks || item.exams}</strong> bộ &nbsp;<strong>${live.totalCards}</strong> thẻ Anki`;
+      : `<strong>${live.totalMcq}</strong> câu hỏi &nbsp;<strong>${item.exams || 0}</strong> đề &nbsp;<strong>${live.totalCards}</strong> thẻ Anki`;
 
     const sched = resolveSubjectSchedule(item);
     const cd = !item.completed ? sched.countdown : null;
@@ -7032,12 +7040,12 @@
     const glands = EXAM_PREP_GLANDS[subject.id] || [];
     const live = getSubjectLiveSummary(subject);
     const totalQuestions = subject.isOsce ? subject.cases || 0 : live.totalMcq || subject.questions || 0;
-    const totalExams = live.totalDecks || subject.exams || 0;
+    const totalExams = subject.exams || 0;
     const unitLabel = subject.isOsce ? "ca" : "câu";
 
     const subtitleText = subject.isOsce
       ? `${examPrepYear} · 0 ca · 0 trạm`
-      : `${examPrepYear} · ${totalQuestions} câu · ${totalExams} bộ · ${live.totalCards} thẻ Anki`;
+      : `${examPrepYear} · ${totalQuestions} câu · ${totalExams} đề · ${live.totalCards} thẻ Anki`;
 
     const schedDetail = resolveSubjectSchedule(subject);
     const cdDetail = !subject.completed ? schedDetail.countdown : null;
