@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.6.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Rút gọn tiêu đề tab trình duyệt chỉ còn MyMedJourn" },
+      ],
+    },
+    {
       version: "1.5.261226",
       date: "26/12/2026",
       title: "Cập nhật tự động",
