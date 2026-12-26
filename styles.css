@@ -149,7 +149,7 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=1.4.261226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=1.5.261226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -5985,6 +5985,70 @@ body.is-morphing-page .exam-prep-shell {
 
 .tasks-done-details[open] summary {
   margin-bottom: 0.45rem;
+}
+
+.ep-ws-countdown-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.ep-ws-cd-sep {
+  margin: 0 0.25rem;
+  opacity: 0.55;
+}
+
+.ep-ws-date-edit-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0.12rem 0.42rem;
+  margin: -0.12rem -0.25rem -0.12rem 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.ep-ws-date-edit-btn:hover,
+.ep-ws-date-edit-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  outline: none;
+}
+
+.ep-ws-date-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 50;
+  min-width: 268px;
+  padding: 0.75rem;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 42px -10px rgba(2, 6, 23, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.ep-ws-date-popover-row {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 0.45rem;
+}
+
+.ep-ws-date-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
 }
 
 @media (max-width: 900px) {

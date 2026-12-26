@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.5.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: OSCE Nội tháng 4/2027 và chỉnh ngày giờ thi độc lập trên header Tab 9" },
+      ],
+    },
+    {
       version: "1.4.261226",
       date: "26/12/2026",
       title: "Cập nhật tự động",
@@ -4401,6 +4409,7 @@
         doneCount: 0,
         totalCount: 0,
         unit: "ca",
+        defaultSchedule: { date: "2027-04-01", time: "07:30" },
         cta: "Bắt đầu luyện trạm",
         completed: false
       },
@@ -4548,7 +4557,18 @@
     dailyNewLimit: 20
   };
 
+  const EXAM_PREP_CUSTOM_DATES_KEY = "mymedjourn_ep_exam_dates_v1";
+  let examPrepCustomDates = {};
+  let examPrepEditingDateSubjectId = null;
+
   function loadExamPrepPrefs() {
+    try {
+      const rawDates = localStorage.getItem(EXAM_PREP_CUSTOM_DATES_KEY);
+      if (rawDates) {
+        const parsed = JSON.parse(rawDates);
+        if (parsed && typeof parsed === "object") examPrepCustomDates = parsed;
+      }
+    } catch (_e) {}
     try {
       const raw = localStorage.getItem(EXAM_PREP_PREFS_KEY);
       if (!raw) return;
@@ -4568,6 +4588,12 @@
   function saveExamPrepPrefs() {
     try {
       localStorage.setItem(EXAM_PREP_PREFS_KEY, JSON.stringify(examPrepOptions));
+    } catch (_e) {}
+  }
+
+  function saveExamPrepCustomDates() {
+    try {
+      localStorage.setItem(EXAM_PREP_CUSTOM_DATES_KEY, JSON.stringify(examPrepCustomDates));
     } catch (_e) {}
   }
 
@@ -4718,7 +4744,10 @@
       ranked = idMatches.map((ev) => ({ ev, score: 200 }));
     } else {
       const names = [subject.title, ...(Array.isArray(subject.aliases) ? subject.aliases : [])]
-        .map((n) => stripExamAffixes(normalizeExamMatchText(n)) || normalizeExamMatchText(n))
+        .map((n) => {
+          const norm = normalizeExamMatchText(n);
+          return subject.isOsce ? norm : stripExamAffixes(norm) || norm;
+        })
         .filter((n) => n.length >= 2);
       if (!names.length) return null;
 
@@ -4772,25 +4801,68 @@
   }
 
   function resolveSubjectSchedule(subject) {
-    const matched = findExamEventForSubject(subject, state.events || []);
-    if (!matched) {
+    if (!subject) {
+      return { matched: null, date: "", time: "", examDateTime: "", examDateLabel: "", countdown: null, isCompleted: false, isCustom: false };
+    }
+    const custom = examPrepCustomDates[subject.id];
+    if (custom && custom.date && /^\d{4}-\d{2}-\d{2}$/.test(custom.date)) {
+      const timeStr = custom.time && /^\d{2}:\d{2}$/.test(custom.time) ? custom.time : "00:00";
+      const iso = `${custom.date}T${timeStr}:00+07:00`;
+      const countdown = getExamCountdown(iso);
       return {
         matched: null,
-        examDateTime: "",
-        examDateLabel: "",
-        countdown: null,
-        isCompleted: Boolean(subject && subject.completed)
+        date: custom.date,
+        time: custom.time || "",
+        examDateTime: iso,
+        examDateLabel: `${formatDateVN(custom.date)}${custom.time ? ` · ${custom.time}` : ""}`,
+        countdown,
+        isCompleted: Boolean(countdown && countdown.isDone),
+        isCustom: true
       };
     }
-    const { ev, iso } = matched;
-    const examDateLabel = `${formatDateVN(ev.date)}${ev.start ? ` · ${ev.start}` : ""}`;
-    const countdown = getExamCountdown(iso);
+
+    const matched = findExamEventForSubject(subject, state.events || []);
+    if (matched) {
+      const { ev, iso } = matched;
+      const countdown = getExamCountdown(iso);
+      return {
+        matched: ev,
+        date: ev.date,
+        time: ev.start || "",
+        examDateTime: iso,
+        examDateLabel: `${formatDateVN(ev.date)}${ev.start ? ` · ${ev.start}` : ""}`,
+        countdown,
+        isCompleted: Boolean(subject.completed || (countdown && countdown.isDone)),
+        isCustom: false
+      };
+    }
+
+    if (subject.defaultSchedule && subject.defaultSchedule.date) {
+      const d = subject.defaultSchedule;
+      const timeStr = d.time && /^\d{2}:\d{2}$/.test(d.time) ? d.time : "00:00";
+      const iso = `${d.date}T${timeStr}:00+07:00`;
+      const countdown = getExamCountdown(iso);
+      return {
+        matched: null,
+        date: d.date,
+        time: d.time || "",
+        examDateTime: iso,
+        examDateLabel: `${formatDateVN(d.date)}${d.time ? ` · ${d.time}` : ""}`,
+        countdown,
+        isCompleted: Boolean(subject.completed || (countdown && countdown.isDone)),
+        isCustom: false
+      };
+    }
+
     return {
-      matched: ev,
-      examDateTime: iso,
-      examDateLabel,
-      countdown,
-      isCompleted: Boolean((subject && subject.completed) || (countdown && countdown.isDone))
+      matched: null,
+      date: "",
+      time: "",
+      examDateTime: "",
+      examDateLabel: "",
+      countdown: null,
+      isCompleted: Boolean(subject.completed),
+      isCustom: false
     };
   }
 
@@ -5334,11 +5406,34 @@
     const schedDetail = resolveSubjectSchedule(subject);
     const cdDetail = !subject.completed ? schedDetail.countdown : null;
     const isDetailDone = schedDetail.isCompleted;
-    const countdownPillHtml = isDetailDone
-      ? `<div class="ep-ws-countdown is-done">✓ Đã thi xong${schedDetail.examDateLabel ? ` · ${escapeHtml(schedDetail.examDateLabel)}` : ""}</div>`
-      : cdDetail
-        ? `<div class="ep-ws-countdown" data-ep-countdown="${escapeHtml(schedDetail.examDateTime)}">🕒 Thi sau <strong class="ep-cd-text">${escapeHtml(cdDetail.label)}</strong>${schedDetail.examDateLabel ? ` · ${escapeHtml(schedDetail.examDateLabel)}` : ""}</div>`
-        : `<div class="ep-ws-countdown">🕒 Chưa có lịch thi</div>`;
+    const dateBtnLabel = schedDetail.examDateLabel || "Chưa có lịch · Đặt ngày";
+    const dateBtnHtml = `<button type="button" class="ep-ws-date-edit-btn" data-ep-edit-date="${escapeHtml(subject.id)}" title="Bấm để sửa ngày giờ thi riêng cho Tab 9">${escapeHtml(dateBtnLabel)}</button>`;
+    const datePopoverHtml =
+      examPrepEditingDateSubjectId === subject.id
+        ? `<div class="ep-ws-date-popover" role="dialog" aria-label="Chỉnh ngày giờ thi">
+             <div class="ep-ws-date-popover-row">
+               <input type="date" id="ep-custom-date-input" class="input-control mono" value="${escapeHtml(schedDetail.date || "")}" aria-label="Ngày thi" />
+               <input type="time" id="ep-custom-time-input" class="input-control mono" value="${escapeHtml(schedDetail.time || "07:30")}" aria-label="Giờ thi" />
+             </div>
+             <div class="ep-ws-date-popover-actions">
+               ${schedDetail.isCustom ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-ep-reset-date">Theo Lịch</button>` : ""}
+               <button type="button" class="btn btn-ghost btn-sm" id="btn-ep-cancel-date">Hủy</button>
+               <button type="button" class="btn btn-primary btn-sm" id="btn-ep-save-date">Lưu</button>
+             </div>
+           </div>`
+        : "";
+    const countdownPillHtml = `
+      <div class="ep-ws-countdown-wrap">
+        ${
+          isDetailDone
+            ? `<div class="ep-ws-countdown is-done"><span>✓ Đã thi xong</span><span class="ep-ws-cd-sep">·</span>${dateBtnHtml}</div>`
+            : cdDetail
+              ? `<div class="ep-ws-countdown" data-ep-countdown="${escapeHtml(schedDetail.examDateTime)}"><span>🕒 Thi sau <strong class="ep-cd-text">${escapeHtml(cdDetail.label)}</strong></span><span class="ep-ws-cd-sep">·</span>${dateBtnHtml}</div>`
+              : `<div class="ep-ws-countdown"><span>🕒</span>${dateBtnHtml}</div>`
+        }
+        ${datePopoverHtml}
+      </div>
+    `;
 
     const modeTabs = [
       { id: "practice", icon: "◫", label: "Luyện tập" },
@@ -6907,6 +7002,44 @@
             renderExamPrep();
             window.scrollTo(0, 0);
           });
+          return;
+        }
+        const editDateBtn = e.target.closest("[data-ep-edit-date]");
+        if (editDateBtn) {
+          const sid = editDateBtn.getAttribute("data-ep-edit-date");
+          examPrepEditingDateSubjectId = examPrepEditingDateSubjectId === sid ? null : sid;
+          renderExamPrep();
+          return;
+        }
+        if (e.target.closest("#btn-ep-cancel-date")) {
+          examPrepEditingDateSubjectId = null;
+          renderExamPrep();
+          return;
+        }
+        if (e.target.closest("#btn-ep-reset-date")) {
+          if (examPrepActiveSubjectId && examPrepCustomDates[examPrepActiveSubjectId]) {
+            delete examPrepCustomDates[examPrepActiveSubjectId];
+            saveExamPrepCustomDates();
+          }
+          examPrepEditingDateSubjectId = null;
+          renderExamPrep();
+          showToast("Đã khôi phục ngày thi theo Tab 5. Lịch.");
+          return;
+        }
+        if (e.target.closest("#btn-ep-save-date")) {
+          const dVal = document.getElementById("ep-custom-date-input")?.value || "";
+          const tVal = document.getElementById("ep-custom-time-input")?.value || "";
+          if (!dVal || !/^\d{4}-\d{2}-\d{2}$/.test(dVal)) {
+            showToast("Vui lòng chọn ngày thi hợp lệ.");
+            return;
+          }
+          if (examPrepActiveSubjectId) {
+            examPrepCustomDates[examPrepActiveSubjectId] = { date: dVal, time: tVal || "07:30" };
+            saveExamPrepCustomDates();
+          }
+          examPrepEditingDateSubjectId = null;
+          renderExamPrep();
+          showToast("Đã cập nhật ngày giờ thi riêng cho Tab 9.");
           return;
         }
         const modeBtn = e.target.closest("[data-ep-mode]");
