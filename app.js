@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.9.261226",
+      date: "26/12/2026",
+      title: "Nâng cấp chuyển cảnh vào bài làm & bố cục đọc rộng Tab 9",
+      items: [
+        { type: "improve", title: "View Transitions vào phiên làm bài, bố cục đọc rộng 1120px & nút loại trừ đáp án trong thẻ", detail: "Thêm chuyển cảnh View Transitions/GPU khi vào và thoát phiên làm bài, đẩy bảng câu hỏi 260px sát mép phải, tăng cỡ chữ đọc câu hỏi/đáp án và đưa nút gạch bỏ đáp án nhiễu (EyeOff/Ey" },
+      ],
+    },
+    {
       version: "2.8.261226",
       date: "26/12/2026",
       title: "Thiết kế lại giao diện Làm đề & Thi thử toàn màn hình (Focus Mode)",
@@ -6367,6 +6375,42 @@
     return Object.values(optionsMap || {}).some((txt) => lockRe.test(String(txt || "")));
   }
 
+  function runSessionTransition(isEnter, applyDomFn) {
+    if (prefersReducedMotion()) {
+      applyDomFn();
+      return;
+    }
+    const dir = isEnter ? "enter" : "exit";
+    if (typeof document.startViewTransition === "function") {
+      document.documentElement.dataset.epSessionVt = dir;
+      const vt = document.startViewTransition(() => {
+        applyDomFn();
+      });
+      vt.finished.finally(() => {
+        delete document.documentElement.dataset.epSessionVt;
+      });
+      return;
+    }
+    applyDomFn();
+    const shell = document.querySelector(".ep-session-shell");
+    if (isEnter && shell && typeof shell.animate === "function") {
+      shell.style.willChange = "transform, opacity";
+      const anim = shell.animate(
+        [
+          { opacity: 0, transform: "translate3d(0, 14px, 0) scale(0.985)" },
+          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" }
+        ],
+        { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      );
+      anim.onfinish = () => {
+        shell.style.willChange = "auto";
+      };
+      anim.oncancel = () => {
+        shell.style.willChange = "auto";
+      };
+    }
+  }
+
   function startQuizSession(subject, mode, overridePool) {
     const queue = buildQuizQueue(subject, overridePool);
     if (!queue.length) {
@@ -6419,7 +6463,9 @@
     epZoomedImageSrc = "";
     saveQuizDraft();
     startQuizTimerInterval();
-    renderEpOverlayModal();
+    runSessionTransition(true, () => {
+      renderEpOverlayModal();
+    });
   }
 
   function recordQuestionAnswer(q, chosenOrigKey, timeSec) {
@@ -6469,14 +6515,17 @@
     const item = epQuizSession.items[epQuizSession.idx];
     if (!item) return;
     if (epQuizSession.mode !== "exam" && item.revealed) return;
+    if (item.eliminated && item.eliminated[origKey]) {
+      delete item.eliminated[origKey];
+      saveQuizDraft();
+      renderEpOverlayModal();
+      return;
+    }
 
     const elapsed = Math.max(1, Math.round((Date.now() - epQuizSession.questionEnterMs) / 1000));
     item.timeSec += elapsed;
     epQuizSession.questionEnterMs = Date.now();
     item.chosenOrigKey = origKey;
-    if (item.eliminated && item.eliminated[origKey]) {
-      delete item.eliminated[origKey];
-    }
 
     if (epQuizSession.mode !== "exam") {
       item.revealed = true;
@@ -6562,8 +6611,10 @@
       epQuizSession = null;
       epZoomedImageSrc = "";
       examPrepMode = "stats";
-      renderEpOverlayModal();
-      renderExamPrep();
+      runSessionTransition(false, () => {
+        renderEpOverlayModal();
+        renderExamPrep();
+      });
       return;
     }
     renderEpOverlayModal();
@@ -6609,8 +6660,10 @@
     clearQuizDraft();
     epQuizSession = null;
     epZoomedImageSrc = "";
-    renderEpOverlayModal();
-    renderExamPrep();
+    runSessionTransition(false, () => {
+      renderEpOverlayModal();
+      renderExamPrep();
+    });
   }
 
   function renderEpOverlayModal() {
@@ -6780,6 +6833,9 @@
         seg.replace(/\b(KHÔNG|NGOẠI TRỪ|CHỌN CÂU SAI|TRỪ|SAI|ĐÚNG NHẤT)\b/g, '<strong class="ep-stem-kw">$1</strong>')
       );
 
+      const eyeOffSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+      const eyeSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+
       const optionsHtml = it.displayKeys
         .map((origKey, dispIdx) => {
           const dispLetter = letters[dispIdx] || origKey;
@@ -6795,17 +6851,15 @@
             if (isElim) cls += " is-eliminated";
           }
           return `
-            <div class="ep-quiz-opt-row">
-              <button type="button" class="${cls}" data-quiz-opt="${escapeHtml(origKey)}">
-                <span class="ep-quiz-opt-key">${dispLetter}</span>
-                <span class="ep-quiz-opt-text">${q.options[origKey]}</span>
-              </button>
+            <button type="button" class="${cls}" data-quiz-opt="${escapeHtml(origKey)}">
+              <span class="ep-quiz-opt-key">${dispLetter}</span>
+              <span class="ep-quiz-opt-text">${q.options[origKey]}</span>
               ${
                 !it.revealed
-                  ? `<button type="button" class="ep-opt-elim-btn ${isElim ? "is-active" : ""}" data-quiz-elim="${escapeHtml(origKey)}" title="${isElim ? "Bỏ gạch đáp án" : "Gạch bỏ đáp án nhiễu (Chuột phải)"}" aria-label="Loại trừ đáp án ${dispLetter}">×</button>`
+                  ? `<span class="ep-opt-elim-icon ${isElim ? "is-active" : ""}" role="button" tabindex="-1" data-quiz-elim="${escapeHtml(origKey)}" title="${isElim ? "Khôi phục đáp án" : "Loại trừ đáp án (Chuột phải)"}" aria-label="${isElim ? "Khôi phục đáp án" : "Loại trừ đáp án"} ${dispLetter}">${isElim ? eyeSvg : eyeOffSvg}</span>`
                   : ""
               }
-            </div>
+            </button>
           `;
         })
         .join("");
