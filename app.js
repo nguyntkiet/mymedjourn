@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.5.261226",
+      date: "26/12/2026",
+      title: "Đồng bộ subtitle môn & hướng dẫn rõ MCQ vs Cloze ở tab Anki",
+      items: [
+        { type: "fix", title: "Hiển thị đúng số câu/bộ/thẻ trên header môn và nút chuyển sang Luyện tập khi nhập MCQ", detail: "Cập nhật subtitle dưới tên môn theo dữ liệu thực tế và hiển thị thông báo kèm nút Mở Luyện tập ngay trong tab Anki khi file vừa nhập là bộ câu hỏi trắc nghiệm MCQ - KIET." },
+      ],
+    },
+    {
       version: "2.4.261226",
       date: "26/12/2026",
       title: "Sửa lỗi khoảng trống thanh tab Tab 9 & ẩn nút nhập khi không chọn Anki",
@@ -6181,8 +6189,14 @@
         `
             : `
           <div class="ep-ws-card" style="text-align:center;padding:28px 20px;">
-            <div style="font-size:15px;font-weight:700;margin-bottom:6px;">Chưa có thẻ Cloze Anki cho ${escapeHtml(subject.title)}</div>
-            <div style="font-size:13px;color:var(--text-secondary);">Xuất file <code>.tsv</code> (<code>Cloze card - KIET</code>) hoặc nén kèm thư mục <code>media/</code> thành <code>.zip</code> từ repo <strong>notion-to-anki</strong> rồi thả vào khung phía trên.</div>
+            ${
+              (bank.mcqs || []).length > 0
+                ? `<div style="font-size:15px;font-weight:700;margin-bottom:6px;">Đã nạp ${(bank.mcqs || []).length} câu trắc nghiệm (MCQ - KIET)</div>
+                   <div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px;">File bạn vừa nhập là bộ câu hỏi trắc nghiệm nên nằm ở mục <strong>Luyện tập</strong> và <strong>Thi thử</strong>. Mục <strong>Anki</strong> dùng cho thẻ điền khuyết (<code>Cloze card - KIET</code>).</div>
+                   <button type="button" class="btn btn-primary btn-sm" data-ep-mode="practice">Mở Luyện tập (${(bank.mcqs || []).length} câu) →</button>`
+                : `<div style="font-size:15px;font-weight:700;margin-bottom:6px;">Chưa có thẻ Cloze Anki cho ${escapeHtml(subject.title)}</div>
+                   <div style="font-size:13px;color:var(--text-secondary);">Xuất file <code>.tsv</code> (<code>Cloze card - KIET</code>) hoặc nén kèm thư mục <code>media/</code> thành <code>.zip</code> từ repo <strong>notion-to-anki</strong> rồi thả vào khung phía trên.</div>`
+            }
           </div>
         `
         }
@@ -6948,13 +6962,14 @@
   function renderExamPrepSubjectDetail(subject) {
     const lessons = EXAM_PREP_LESSONS[subject.id] || [];
     const glands = EXAM_PREP_GLANDS[subject.id] || [];
-    const totalQuestions = subject.isOsce ? subject.cases || 0 : subject.questions || 0;
-    const totalExams = subject.exams || 0;
+    const live = getSubjectLiveSummary(subject);
+    const totalQuestions = subject.isOsce ? subject.cases || 0 : live.totalMcq || subject.questions || 0;
+    const totalExams = live.totalDecks || subject.exams || 0;
     const unitLabel = subject.isOsce ? "ca" : "câu";
 
     const subtitleText = subject.isOsce
       ? `${examPrepYear} · 0 ca · 0 trạm`
-      : `${examPrepYear} · ${totalQuestions} câu · ${totalExams} đề và bộ câu hỏi`;
+      : `${examPrepYear} · ${totalQuestions} câu · ${totalExams} bộ · ${live.totalCards} thẻ Anki`;
 
     const schedDetail = resolveSubjectSchedule(subject);
     const cdDetail = !subject.completed ? schedDetail.countdown : null;
@@ -6988,7 +7003,6 @@
       </div>
     `;
 
-    const live = getSubjectLiveSummary(subject);
     const modeTabs = [
       { id: "practice", icon: "◫", label: "Luyện tập" },
       { id: "anki", icon: "❏", label: "Anki", badge: live.totalCards > 0 ? live.dueCardsCount : undefined },
