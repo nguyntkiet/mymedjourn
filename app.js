@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.0.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Thiết kế lại Tab 5 Lịch theo Gói B (2 cột: Mini-calendar, Kỳ thi sắp tới, Agenda gom theo ngày)" },
+      ],
+    },
+    {
       version: "1.9.261226",
       date: "26/12/2026",
       title: "Cập nhật tự động",
@@ -3181,9 +3189,6 @@
 
     return state.events
       .filter((ev) => {
-        if (state.hideMorningClinical && /^THLS Nội\s*[12]$/i.test(ev.title.trim())) {
-          return false;
-        }
         if (!ignoreUpcomingAndMonth && state.scheduleUpcomingOnly && ev.date < today) return false;
         if (state.scheduleFilter === "exam_pretest" && ev.type !== "exam" && ev.type !== "pretest") return false;
         if (state.scheduleFilter === "exam_only" && ev.type !== "exam") return false;
@@ -3217,12 +3222,14 @@
         <div class="event-time mono">${escapeHtml(ev.start)} – ${escapeHtml(ev.end)}</div>
         <div class="event-main">
           <div class="event-title">${escapeHtml(ev.title)}</div>
-          ${ev.location ? `<div class="event-loc">📍 Phòng / Địa điểm: <strong>${escapeHtml(ev.location)}</strong></div>` : ""}
+          ${ev.location ? `<div class="event-loc">📍 ${escapeHtml(ev.location)}</div>` : ""}
         </div>
         <div class="event-badges">
           ${typeBadge}
-          <button type="button" class="btn btn-ghost btn-sm" data-action="edit-event" data-id="${escapeHtml(ev.id)}" title="Chỉnh sửa ngày giờ / thông tin" aria-label="Sửa ${escapeHtml(ev.title)}">✎</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-action="delete-event" data-id="${escapeHtml(ev.id)}" title="Xóa sự kiện này" aria-label="Xóa ${escapeHtml(ev.title)}">✕</button>
+          <span class="event-row-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="edit-event" data-id="${escapeHtml(ev.id)}" title="Chỉnh sửa ngày giờ / thông tin" aria-label="Sửa ${escapeHtml(ev.title)}">✎</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="delete-event" data-id="${escapeHtml(ev.id)}" title="Xóa sự kiện này" aria-label="Xóa ${escapeHtml(ev.title)}">✕</button>
+          </span>
         </div>
       </div>
     `;
@@ -3481,6 +3488,99 @@
     renderSelectedDayPanel(state.scheduleSelectedDate, eventsByDate);
   }
 
+  function renderScheduleSidebar() {
+    const miniEl = document.getElementById("schedule-mini-cal");
+    const upEl = document.getElementById("schedule-upcoming-exams");
+    const today = getTodayISO();
+
+    if (miniEl) {
+      const cursor = parseISO(state.scheduleCursorDate || today);
+      const year = cursor.getFullYear();
+      const month = cursor.getMonth();
+      const firstDay = new Date(year, month, 1);
+      const startDow = (firstDay.getDay() + 6) % 7; // Monday = 0
+      const gridStart = new Date(year, month, 1 - startDow);
+
+      const typesByDate = new Map();
+      state.events.forEach((ev) => {
+        if (!typesByDate.has(ev.date)) typesByDate.set(ev.date, new Set());
+        typesByDate.get(ev.date).add(ev.type || "class");
+      });
+
+      let cellsHtml = "";
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+        const iso = toISO(d);
+        const isOut = d.getMonth() !== month;
+        const isToday = iso === today;
+        const isSelected = iso === state.scheduleSelectedDate;
+        const types = typesByDate.get(iso);
+        let dotsHtml = "";
+        if (types && types.size > 0) {
+          const ordered = ["exam", "pretest", "class", "event"].filter((t) => types.has(t)).slice(0, 3);
+          dotsHtml = `<span class="sched-mini-dots">${ordered.map((t) => `<span class="sched-mini-dot ${t}"></span>`).join("")}</span>`;
+        } else {
+          dotsHtml = `<span class="sched-mini-dots"></span>`;
+        }
+        cellsHtml += `
+          <button type="button" class="sched-mini-day ${isOut ? "is-out" : ""} ${isToday ? "is-today" : ""} ${isSelected ? "is-selected" : ""}" data-mini-date="${iso}" title="${formatDateVN(iso)}">
+            <span>${d.getDate()}</span>
+            ${dotsHtml}
+          </button>
+        `;
+      }
+
+      miniEl.innerHTML = `
+        <div class="sched-mini-head">
+          <span class="sched-mini-title">Tháng ${String(month + 1).padStart(2, "0")} / ${year}</span>
+          <div class="sched-mini-nav">
+            <button type="button" class="sched-mini-btn" data-mini-nav="-1" aria-label="Tháng trước">‹</button>
+            <button type="button" class="sched-mini-btn" data-mini-nav="0">Hôm nay</button>
+            <button type="button" class="sched-mini-btn" data-mini-nav="1" aria-label="Tháng sau">›</button>
+          </div>
+        </div>
+        <div class="sched-mini-weekdays">
+          <span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span>
+        </div>
+        <div class="sched-mini-grid">${cellsHtml}</div>
+      `;
+    }
+
+    if (upEl) {
+      const exams = state.events
+        .filter((ev) => (ev.type === "exam" || ev.type === "pretest") && ev.date >= today)
+        .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
+        .slice(0, 4);
+
+      const listHtml = exams.length
+        ? exams
+            .map((ev) => {
+              const diff = daysBetween(today, ev.date);
+              const badgeCls = ev.type === "exam" ? "pill-rose" : "pill-amber";
+              const diffLabel = diff === 0 ? "Hôm nay" : diff === 1 ? "Ngày mai" : `Còn ${diff} ngày`;
+              const [, mm, dd] = ev.date.split("-");
+              return `
+                <button type="button" class="sched-upcoming-item" data-jump-date="${escapeHtml(ev.date)}">
+                  <div class="sched-upcoming-info">
+                    <div class="sched-upcoming-name">${escapeHtml(ev.title)}</div>
+                    <div class="sched-upcoming-sub mono">${dd}/${mm} · ${escapeHtml(ev.start)}</div>
+                  </div>
+                  <span class="pill ${badgeCls} mono" style="flex-shrink:0;">${diffLabel}</span>
+                </button>
+              `;
+            })
+            .join("")
+        : `<div class="empty-state" style="padding: 0.65rem 0.25rem; font-size: 0.78rem;">Chưa có lịch thi / pretest sắp tới.</div>`;
+
+      upEl.innerHTML = `
+        <div class="sched-upcoming-head">
+          <span class="sched-upcoming-eyebrow">Kỳ thi sắp tới</span>
+        </div>
+        <div class="sched-upcoming-list">${listHtml}</div>
+      `;
+    }
+  }
+
   function renderSchedule() {
     // View switcher active state
     document.querySelectorAll("[data-sched-view]").forEach((btn) => {
@@ -3501,9 +3601,6 @@
       btn.classList.toggle("active", btn.getAttribute("data-sched-filter") === state.scheduleFilter);
     });
 
-    const hideToggle = document.getElementById("toggle-hide-thls");
-    if (hideToggle) hideToggle.checked = state.hideMorningClinical;
-
     const today = getTodayISO();
     const totalBtn = document.getElementById("sched-filter-all-btn");
     if (totalBtn) {
@@ -3518,7 +3615,6 @@
     const calBar = document.getElementById("schedule-calendar-bar");
     const calEl = document.getElementById("schedule-calendar-container");
     const selDayEl = document.getElementById("schedule-selected-day-panel");
-    const countEl = document.getElementById("schedule-result-count");
 
     if (state.scheduleView === "list") {
       calBar.style.display = "none";
@@ -3527,45 +3623,43 @@
       listEl.style.display = "block";
 
       const filtered = getFilteredScheduleEvents(false);
-      if (countEl) countEl.textContent = `Hiển thị ${filtered.length} sự kiện`;
 
       if (filtered.length === 0) {
         listEl.innerHTML = `<div class="surface-card empty-state">Không có lịch học hoặc lịch thi nào khớp với bộ lọc đang chọn.</div>`;
-        return;
-      }
+      } else {
+        const byDate = new Map();
+        filtered.forEach((ev) => {
+          if (!byDate.has(ev.date)) byDate.set(ev.date, []);
+          byDate.get(ev.date).push(ev);
+        });
 
-      const byDate = new Map();
-      filtered.forEach((ev) => {
-        if (!byDate.has(ev.date)) byDate.set(ev.date, []);
-        byDate.get(ev.date).push(ev);
-      });
+        let html = "";
+        byDate.forEach((dayEvents, dateISO) => {
+          const diff = daysBetween(today, dateISO);
+          let countdownHtml = "";
+          if (diff === 0) {
+            countdownHtml = `<span class="pill pill-brand mono">Hôm nay</span>`;
+          } else if (diff === 1) {
+            countdownHtml = `<span class="pill pill-amber mono">Ngày mai</span>`;
+          } else if (diff > 1) {
+            countdownHtml = `<span class="pill pill-neutral mono">Còn ${diff} ngày</span>`;
+          } else {
+            countdownHtml = `<span class="pill pill-neutral mono" style="opacity: 0.7">Đã qua (${Math.abs(diff)} ngày)</span>`;
+          }
 
-      let html = "";
-      byDate.forEach((dayEvents, dateISO) => {
-        const diff = daysBetween(today, dateISO);
-        let countdownHtml = "";
-        if (diff === 0) {
-          countdownHtml = `<span class="pill pill-brand mono">Hôm nay</span>`;
-        } else if (diff === 1) {
-          countdownHtml = `<span class="pill pill-amber mono">Ngày mai</span>`;
-        } else if (diff > 1) {
-          countdownHtml = `<span class="pill pill-neutral mono">Còn ${diff} ngày</span>`;
-        } else {
-          countdownHtml = `<span class="pill pill-neutral mono" style="opacity: 0.7">Đã qua (${Math.abs(diff)} ngày)</span>`;
-        }
-
-        html += `
-          <div class="day-group">
-            <div class="day-header">
-              <span class="day-title">${formatDateVN(dateISO)}</span>
-              ${countdownHtml}
+          html += `
+            <div class="day-group" data-sched-date="${escapeHtml(dateISO)}">
+              <div class="day-header">
+                <span class="day-title">${formatDateVN(dateISO)}</span>
+                ${countdownHtml}
+              </div>
+              <div class="event-list">${dayEvents.map(renderEventRowHtml).join("")}</div>
             </div>
-            <div class="event-list">${dayEvents.map(renderEventRowHtml).join("")}</div>
-          </div>
-        `;
-      });
+          `;
+        });
 
-      listEl.innerHTML = html;
+        listEl.innerHTML = html;
+      }
     } else {
       // Week or Month Calendar Grid
       listEl.style.display = "none";
@@ -3573,7 +3667,6 @@
       calEl.style.display = "block";
 
       const gridEvents = getFilteredScheduleEvents(true);
-      if (countEl) countEl.textContent = `${gridEvents.length} sự kiện khớp bộ lọc`;
 
       const byDate = new Map();
       gridEvents.forEach((ev) => {
@@ -3587,6 +3680,9 @@
         renderScheduleMonth(byDate);
       }
     }
+
+    renderScheduleSidebar();
+
     if (!isRenderingAll && typeof renderExamPrep === "function") {
       renderExamPrep();
     }
@@ -7980,10 +8076,55 @@
       renderSchedule();
     });
 
-    document.getElementById("toggle-hide-thls").addEventListener("change", (e) => {
-      state.hideMorningClinical = e.target.checked;
-      saveState();
-      renderSchedule();
+    function jumpToScheduleDate(dateISO) {
+      if (!dateISO) return;
+      state.scheduleSelectedDate = dateISO;
+      state.scheduleCursorDate = dateISO;
+      if (state.scheduleView === "list") {
+        const today = getTodayISO();
+        if (dateISO < today && state.scheduleUpcomingOnly) {
+          state.scheduleUpcomingOnly = false;
+        }
+        renderSchedule();
+        const target = document.querySelector(`#schedule-days-container .day-group[data-sched-date="${dateISO}"]`);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.add("is-flash");
+          setTimeout(() => target.classList.remove("is-flash"), 1100);
+        }
+      } else {
+        renderSchedule();
+      }
+    }
+
+    document.getElementById("schedule-mini-cal")?.addEventListener("click", (e) => {
+      const navBtn = e.target.closest("[data-mini-nav]");
+      if (navBtn) {
+        const step = Number(navBtn.getAttribute("data-mini-nav"));
+        if (step === 0) {
+          const today = getTodayISO();
+          state.scheduleCursorDate = today;
+          state.scheduleSelectedDate = today;
+        } else {
+          const dt = parseISO(state.scheduleCursorDate || getTodayISO());
+          dt.setDate(1);
+          dt.setMonth(dt.getMonth() + step);
+          state.scheduleCursorDate = toISO(dt);
+        }
+        renderSchedule();
+        return;
+      }
+      const dayBtn = e.target.closest("[data-mini-date]");
+      if (dayBtn) {
+        jumpToScheduleDate(dayBtn.getAttribute("data-mini-date"));
+      }
+    });
+
+    document.getElementById("schedule-upcoming-exams")?.addEventListener("click", (e) => {
+      const item = e.target.closest("[data-jump-date]");
+      if (item) {
+        jumpToScheduleDate(item.getAttribute("data-jump-date"));
+      }
     });
 
     // Tab 8: BSNT school switcher, subject filter, search, unstudied toggle & topic checklist

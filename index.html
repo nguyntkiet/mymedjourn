@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=1.9.261226.1" />
+  <link rel="stylesheet" href="./styles.css?v=2.0.261226.1" />
 </head>
 <body>
   <div class="app-bg-photo" aria-hidden="true"></div>
@@ -533,82 +533,80 @@
 
     <!-- TAB 6: LỊCH HỌC & LỊCH THI -->
     <section id="panel-schedule" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-schedule">
-      <div class="surface-card" style="margin-bottom: 1.15rem;">
-        <div class="toolbar" style="margin-bottom: 0.75rem;">
+      <div class="surface-card sched-toolbar-card">
+        <div class="sched-toolbar-row">
           <div class="view-switcher" role="group" aria-label="Chế độ xem lịch">
             <button type="button" class="view-switch-btn active" data-sched-view="list">☰ Danh sách</button>
             <button type="button" class="view-switch-btn" data-sched-view="week">▦ Tuần</button>
             <button type="button" class="view-switch-btn" data-sched-view="month">📅 Tháng</button>
           </div>
 
+          <input
+            type="search"
+            id="input-sched-search"
+            class="input-control sched-search-input"
+            placeholder="Tìm tên bài giảng, môn thi, phòng học..."
+            aria-label="Tìm lịch học hoặc phòng thi"
+          />
+
+          <div class="sched-toolbar-actions">
+            <button type="button" class="btn btn-sm" id="btn-open-gcal-sync" title="Liên kết &amp; kéo lịch từ Google Calendar">📅 GG Calendar</button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-open-add-event">+ Thêm lịch mới</button>
+          </div>
+        </div>
+
+        <div class="sched-toolbar-subrow">
+          <button type="button" class="filter-pill filter-pill-toggle active" id="sched-toggle-upcoming-btn" aria-pressed="true" title="Chỉ áp dụng cho chế độ Danh sách: hiển thị từ hôm nay trở đi">
+            <span aria-hidden="true">✓</span> Sắp tới
+          </button>
+          <select id="select-sched-month" class="select-control sched-month-select" aria-label="Lọc theo tháng">
+            <option value="all">Tất cả các tháng (11/2026 – 04/2027)</option>
+            <option value="2026-11">Tháng 11 / 2026</option>
+            <option value="2026-12">Tháng 12 / 2026</option>
+            <option value="2027-01">Tháng 01 / 2027</option>
+            <option value="2027-02">Tháng 02 / 2027</option>
+            <option value="2027-03">Tháng 03 / 2027</option>
+            <option value="2027-04">Tháng 04 / 2027</option>
+          </select>
+          <span class="filter-divider" aria-hidden="true"></span>
           <div class="filter-pills" role="group" aria-label="Bộ lọc loại lịch học và lịch thi">
-            <button type="button" class="filter-pill filter-pill-toggle active" id="sched-toggle-upcoming-btn" aria-pressed="true" title="Chỉ áp dụng cho chế độ Danh sách: hiển thị từ hôm nay trở đi">
-              <span aria-hidden="true">✓</span> Sắp tới
-            </button>
-            <span class="filter-divider" aria-hidden="true"></span>
             <button type="button" class="filter-pill active" id="sched-filter-all-btn" data-sched-filter="all">Tất cả (191)</button>
             <button type="button" class="filter-pill" id="sched-filter-exam-pretest-btn" data-sched-filter="exam_pretest">Thi &amp; Pretest</button>
             <button type="button" class="filter-pill" id="sched-filter-exam-only-btn" data-sched-filter="exam_only">Thi chính thức</button>
             <button type="button" class="filter-pill" id="sched-filter-class-only-btn" data-sched-filter="class_only">Lịch học</button>
             <button type="button" class="filter-pill" id="sched-filter-event-only-btn" data-sched-filter="event_only">Event</button>
           </div>
-
-          <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
-            <button type="button" class="btn" id="btn-open-gcal-sync" title="Liên kết &amp; kéo lịch từ Google Calendar">📅 Google Calendar</button>
-            <button type="button" class="btn btn-primary" id="btn-open-add-event">+ Thêm lịch mới</button>
-          </div>
-        </div>
-
-        <div class="toolbar" style="margin-bottom: 0;">
-          <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; flex: 1;">
-            <select id="select-sched-month" class="select-control" aria-label="Lọc theo tháng">
-              <option value="all">Tất cả các tháng (11/2026 – 04/2027)</option>
-              <option value="2026-11">Tháng 11 / 2026</option>
-              <option value="2026-12">Tháng 12 / 2026</option>
-              <option value="2027-01">Tháng 01 / 2027</option>
-              <option value="2027-02">Tháng 02 / 2027</option>
-              <option value="2027-03">Tháng 03 / 2027</option>
-              <option value="2027-04">Tháng 04 / 2027</option>
-            </select>
-
-            <input
-              type="search"
-              id="input-sched-search"
-              class="input-control"
-              placeholder="Tìm tên bài giảng, môn thi, phòng học..."
-              style="min-width: 220px; flex: 1; max-width: 340px;"
-              aria-label="Tìm lịch học hoặc phòng thi"
-            />
-
-            <label class="switch-label" for="toggle-hide-thls">
-              <input type="checkbox" id="toggle-hide-thls" class="switch-input" />
-              <span>Ẩn THLS Nội sáng</span>
-            </label>
-          </div>
-
-          <span class="pill pill-neutral mono" id="schedule-result-count">Hiển thị 0 sự kiện</span>
         </div>
       </div>
 
-      <!-- Calendar Navigation Bar (visible in Week / Month view) -->
-      <div id="schedule-calendar-bar" class="surface-card cal-nav-bar" style="display: none; margin-bottom: 1rem;">
-        <div class="cal-nav-left">
-          <button type="button" class="btn btn-sm" id="btn-cal-prev" aria-label="Tuần hoặc tháng trước">← Trước</button>
-          <button type="button" class="btn btn-sm" id="btn-cal-today">Hôm nay</button>
-          <button type="button" class="btn btn-sm" id="btn-cal-next" aria-label="Tuần hoặc tháng sau">Sau →</button>
-          <h3 class="cal-period-title" id="cal-period-title">Tháng 12 / 2026</h3>
-        </div>
-        <div class="cal-legend" id="cal-density-summary">
-          <span class="cal-legend-item"><span class="dot dot-exam"></span>Thi</span>
-          <span class="cal-legend-item"><span class="dot dot-pretest"></span>Pretest</span>
-          <span class="cal-legend-item"><span class="dot dot-class"></span>Lịch học</span>
+      <div class="sched-layout">
+        <aside class="sched-sidebar" aria-label="Lịch thu gọn và kỳ thi sắp tới">
+          <div class="surface-card sched-mini-cal-card" id="schedule-mini-cal"></div>
+          <div class="surface-card sched-upcoming-card" id="schedule-upcoming-exams"></div>
+        </aside>
+
+        <div class="sched-main">
+          <!-- Calendar Navigation Bar (visible in Week / Month view) -->
+          <div id="schedule-calendar-bar" class="surface-card cal-nav-bar" style="display: none; margin-bottom: 0.9rem;">
+            <div class="cal-nav-left">
+              <button type="button" class="btn btn-sm" id="btn-cal-prev" aria-label="Tuần hoặc tháng trước">← Trước</button>
+              <button type="button" class="btn btn-sm" id="btn-cal-today">Hôm nay</button>
+              <button type="button" class="btn btn-sm" id="btn-cal-next" aria-label="Tuần hoặc tháng sau">Sau →</button>
+              <h3 class="cal-period-title" id="cal-period-title">Tháng 12 / 2026</h3>
+            </div>
+            <div class="cal-legend" id="cal-density-summary">
+              <span class="cal-legend-item"><span class="dot dot-exam"></span>Thi</span>
+              <span class="cal-legend-item"><span class="dot dot-pretest"></span>Pretest</span>
+              <span class="cal-legend-item"><span class="dot dot-class"></span>Lịch học</span>
+            </div>
+          </div>
+
+          <!-- Schedule Views Container -->
+          <div id="schedule-days-container"></div>
+          <div id="schedule-calendar-container" style="display: none;"></div>
+          <div id="schedule-selected-day-panel" style="display: none; margin-top: 1rem;"></div>
         </div>
       </div>
-
-      <!-- Schedule Views Container -->
-      <div id="schedule-days-container"></div>
-      <div id="schedule-calendar-container" style="display: none;"></div>
-      <div id="schedule-selected-day-panel" style="display: none; margin-top: 1rem;"></div>
     </section>
 
     <!-- TAB 6: ĐIỂM RÈN LUYỆN (ĐRL) -->
@@ -951,7 +949,7 @@
             <p class="section-desc">Theo dõi phiên bản web, trạng thái Online/Offline và lần online gần nhất giữa Laptop, iPad và iPhone qua GitHub Gist.</p>
           </div>
           <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-            <span class="pill pill-brand mono" id="overview-app-version">1.9.261226</span>
+            <span class="pill pill-brand mono" id="overview-app-version">2.0.261226</span>
             <button type="button" class="btn btn-sm" id="btn-sync-device-now">↻ Đồng bộ thiết bị</button>
           </div>
         </div>
@@ -972,7 +970,7 @@
             <h2 class="section-title">ℹ️ Thông tin phiên bản MyMedJourn</h2>
             <p class="section-desc">Chi tiết bản dựng hiện tại và trạng thái kết nối các dịch vụ đồng bộ.</p>
           </div>
-          <span class="pill pill-brand mono" id="subpage-version-badge">1.9.261226</span>
+          <span class="pill pill-brand mono" id="subpage-version-badge">2.0.261226</span>
         </div>
 
         <div class="subpage-info-grid">
@@ -1012,7 +1010,7 @@
 
       <div class="cl-hero">
         <div>
-          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 1.9.261226</h2>
+          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 2.0.261226</h2>
           <p class="cl-hero-sub" id="changelog-subtitle">Cập nhật ngày 25/12/2026. Bấm vào từng dòng để xem chi tiết.</p>
         </div>
         <div class="cl-stats">
@@ -1087,7 +1085,7 @@
         <div>
           <h3 class="app-footer-heading">THÔNG TIN</h3>
           <div class="app-footer-list">
-            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 1.9.261226</button>
+            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 2.0.261226</button>
             <button type="button" class="app-footer-link" id="btn-open-changelog" data-footer-page="sub-changelog">Lịch sử cập nhật</button>
           </div>
         </div>
@@ -1101,7 +1099,7 @@
       </div>
 
       <div class="app-footer-bottom">
-        <div id="footer-bottom-version">MyMedJourn · phiên bản 1.9.261226</div>
+        <div id="footer-bottom-version">MyMedJourn · phiên bản 2.0.261226</div>
         <div>© 2026 nguyntkiet · Bảo lưu mọi quyền. Không sửa hay đăng lại trang khi chưa được chủ sở hữu đồng ý.</div>
       </div>
     </div>
@@ -1433,7 +1431,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js" defer></script>
-  <script src="./bsnt-data.js?v=1.9.261226.1" defer></script>
-  <script src="./app.js?v=1.9.261226.1" defer></script>
+  <script src="./bsnt-data.js?v=2.0.261226.1" defer></script>
+  <script src="./app.js?v=2.0.261226.1" defer></script>
 </body>
 </html>
