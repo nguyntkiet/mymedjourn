@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "3.3.261226",
+      date: "26/12/2026",
+      title: "Tối ưu hiệu năng đồng bộ Gist, nén ảnh & nén Gzip Tab 9",
+      items: [
+        { type: "improve", title: "Tách file tiến độ/kho đề trên Gist, tự nén ảnh khi nhập .zip & nén Gzip JSON", detail: "Tách mymedjourn-ep-progress.json (tiến độ nhẹ) và mymedjourn-ep-bank.json (câu hỏi/ảnh) khi đồng bộ Gist, tự động resize/nén ảnh sang WebP/JPEG khi nhập .zip và nén Gzip cho đồng b" },
+      ],
+    },
+    {
       version: "3.2.261226",
       date: "26/12/2026",
       title: "Sửa lỗi activeTab khi đồng bộ Gist Tab 9 & thêm Copy/Dán mã JSON",
@@ -370,6 +378,8 @@
   const KPI_PIN = "988290";
   const GIST_FILENAME = "mymedjourn-sync.json";
   const EP_GIST_FILENAME = "mymedjourn-ep-sync.json";
+  const EP_GIST_PROGRESS_FILENAME = "mymedjourn-ep-progress.json";
+  const EP_GIST_BANK_FILENAME = "mymedjourn-ep-bank.json";
   const EP_SYNC_META_KEY = "mymedjourn_ep_sync_meta_v1";
   const TARGET_GPA = 3.2;
   const TOTAL_PROGRAM_CREDITS = 203;
@@ -4857,7 +4867,14 @@
   const epBankCache = new Map(); // subjectId -> { mcqs: [], cards: [], updatedAt }
   const epMediaCache = new Map(); // `${subjectId}::${filename}` -> dataUrl
   let epProgress = { qProgress: {}, cProgress: {}, sessions: [], updatedAt: "" };
-  let epSyncMeta = { lastSyncedAt: "", pendingPush: false, lastBackupAt: "", sessionsSinceBackup: 0 };
+  let epSyncMeta = {
+    lastSyncedAt: "",
+    pendingPush: false,
+    pendingProgressPush: false,
+    pendingBankPush: false,
+    lastBackupAt: "",
+    sessionsSinceBackup: 0
+  };
   let epSyncState = { status: "idle", message: "" };
   let epSyncDebounceTimer = null;
   let epPendingJsonPreview = null; // { raw, stats, filename }
@@ -4870,7 +4887,9 @@
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object") {
         epSyncMeta.lastSyncedAt = parsed.lastSyncedAt || "";
-        epSyncMeta.pendingPush = Boolean(parsed.pendingPush);
+        epSyncMeta.pendingProgressPush = Boolean(parsed.pendingProgressPush || parsed.pendingPush);
+        epSyncMeta.pendingBankPush = Boolean(parsed.pendingBankPush || parsed.pendingPush);
+        epSyncMeta.pendingPush = epSyncMeta.pendingProgressPush || epSyncMeta.pendingBankPush;
         epSyncMeta.lastBackupAt = parsed.lastBackupAt || "";
         epSyncMeta.sessionsSinceBackup = Number(parsed.sessionsSinceBackup) || 0;
       }
@@ -4878,6 +4897,7 @@
   }
 
   function saveEpSyncMeta() {
+    epSyncMeta.pendingPush = Boolean(epSyncMeta.pendingProgressPush || epSyncMeta.pendingBankPush);
     try {
       localStorage.setItem(EP_SYNC_META_KEY, JSON.stringify(epSyncMeta));
     } catch (_e) {}
@@ -4915,7 +4935,7 @@
       saveEpSyncMeta();
     }
     if (!options || !options.skipAutoPush) {
-      scheduleEpAutoPush();
+      scheduleEpAutoPush((options && options.syncScope) || "progress");
     }
   }
 
@@ -5011,8 +5031,7 @@
         });
       }
       if (!options || !options.skipAutoPush) {
-        epProgress.updatedAt = new Date().toISOString();
-        saveExamPrepProgress({ preserveTimestamp: true });
+        scheduleEpAutoPush("bank");
       }
     },
     async saveMediaBatch(subjectId, entries) {
@@ -5360,35 +5379,164 @@
     return true;
   }
 
-  async function pushEpToGist(silent) {
+  function uint8ToBase64(bytes) {
+    let bin = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(bin);
+  }
+
+  function base64ToUint8(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function compressEpJsonString(jsonStr) {
+    if (typeof CompressionStream === "undefined" || !jsonStr || jsonStr.length < 512) return jsonStr;
+    try {
+      const stream = new Blob([jsonStr]).stream().pipeThrough(new CompressionStream("gzip"));
+      const buf = await new Response(stream).arrayBuffer();
+      const wrapped = JSON.stringify({ __epGzip: 1, data: uint8ToBase64(new Uint8Array(buf)) });
+      return wrapped.length < jsonStr.length ? wrapped : jsonStr;
+    } catch (_e) {
+      return jsonStr;
+    }
+  }
+
+  async function parseEpJsonFlexible(rawStr) {
+    if (!rawStr) return null;
+    const parsed = JSON.parse(rawStr);
+    if (parsed && typeof parsed === "object" && parsed.__epGzip && typeof parsed.data === "string") {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("Trình duyệt không hỗ trợ giải nén Gzip (DecompressionStream).");
+      }
+      const bytes = base64ToUint8(parsed.data);
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      const txt = await new Response(stream).text();
+      return JSON.parse(txt);
+    }
+    return parsed;
+  }
+
+  function getEpOnlyBankTimestamp() {
+    let latest = 0;
+    epBankCache.forEach((b) => {
+      if (b && b.updatedAt) {
+        const t = Date.parse(b.updatedAt) || 0;
+        if (t > latest) latest = t;
+      }
+    });
+    return latest;
+  }
+
+  function buildEpProgressPayload() {
+    const devInfo = typeof detectDeviceInfo === "function" ? detectDeviceInfo() : { name: "Thiết bị" };
+    return {
+      app: "MyMedJourn-Tab9-Progress",
+      version: 1,
+      appVersion: APP_VERSION,
+      deviceName: devInfo.name || "Thiết bị",
+      updatedAt: epProgress.updatedAt || new Date().toISOString(),
+      epProgress,
+      examPrepCustomDates,
+      examPrepOptions
+    };
+  }
+
+  function buildEpBankPayload() {
+    const banks = {};
+    const media = {};
+    epBankCache.forEach((b, sid) => {
+      if (!b) return;
+      const mcqs = Array.isArray(b.mcqs) ? b.mcqs : [];
+      const cards = Array.isArray(b.cards) ? b.cards : [];
+      if (mcqs.length || cards.length) {
+        banks[sid] = { mcqs, cards, updatedAt: b.updatedAt || "" };
+      }
+    });
+    const seenMediaKeys = new Set();
+    epMediaCache.forEach((dataUrl, key) => {
+      const sep = key.indexOf("::");
+      if (sep <= 0) return;
+      const lowerKey = key.toLowerCase();
+      if (seenMediaKeys.has(lowerKey)) return;
+      seenMediaKeys.add(lowerKey);
+      media[key] = dataUrl;
+    });
+    const bankMs = getEpOnlyBankTimestamp();
+    return {
+      app: "MyMedJourn-Tab9-Bank",
+      version: 1,
+      appVersion: APP_VERSION,
+      updatedAt: bankMs ? new Date(bankMs).toISOString() : "",
+      banks,
+      media
+    };
+  }
+
+  async function readGistFileJson(fileObj) {
+    if (!fileObj) return null;
+    let rawContent = fileObj.content || "";
+    if (fileObj.truncated && fileObj.raw_url) {
+      const res = await fetch(fileObj.raw_url);
+      if (res.ok) rawContent = await res.text();
+    }
+    if (!rawContent) return null;
+    return parseEpJsonFlexible(rawContent);
+  }
+
+  async function pushEpToGist(silent, scope) {
+    const targetScope = scope || "all";
     if (!syncCfg.token || !syncCfg.gistId) {
       if (!silent) showToast("Chưa cấu hình GitHub Token / Gist ID ở mục Đồng bộ Cloud.");
       return false;
     }
     if (!navigator.onLine) {
-      epSyncMeta.pendingPush = true;
+      if (targetScope === "progress" || targetScope === "all") epSyncMeta.pendingProgressPush = true;
+      if (targetScope === "bank" || targetScope === "all") epSyncMeta.pendingBankPush = true;
       saveEpSyncMeta();
       epSyncState = { status: "pending", message: "Đang offline — Tab 9 sẽ tự đồng bộ khi có mạng" };
       return false;
     }
-    epSyncState = { status: "syncing", message: "Đang đẩy dữ liệu Tab 9 lên Gist..." };
+    epSyncState = { status: "syncing", message: "Đang nén & đẩy dữ liệu Tab 9 lên Gist..." };
     try {
       await ExamPrepBank.loadAll();
-      const content = JSON.stringify(buildEpSyncPayload());
-      await gistRequest(
-        `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
-        "PATCH",
-        { files: { [EP_GIST_FILENAME]: { content } } }
-      );
+      const files = {};
+      const pushProgress = targetScope === "progress" || targetScope === "all" || epSyncMeta.pendingProgressPush;
+      const pushBank = targetScope === "bank" || targetScope === "all" || epSyncMeta.pendingBankPush;
+
+      if (pushProgress) {
+        const pContent = await compressEpJsonString(JSON.stringify(buildEpProgressPayload()));
+        files[EP_GIST_PROGRESS_FILENAME] = { content: pContent };
+      }
+      if (pushBank) {
+        const bContent = await compressEpJsonString(JSON.stringify(buildEpBankPayload()));
+        files[EP_GIST_BANK_FILENAME] = { content: bContent };
+      }
+
+      if (Object.keys(files).length > 0) {
+        await gistRequest(
+          `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
+          "PATCH",
+          { files }
+        );
+      }
+
+      if (pushProgress) epSyncMeta.pendingProgressPush = false;
+      if (pushBank) epSyncMeta.pendingBankPush = false;
       epSyncMeta.lastSyncedAt = new Date().toISOString();
-      epSyncMeta.pendingPush = false;
       saveEpSyncMeta();
       epSyncState = { status: "synced", message: "Đã đồng bộ Tab 9 lên Gist" };
-      if (!silent) showToast("Đã đẩy dữ liệu Tab 9 (câu hỏi & tiến độ) lên Cloud!");
+      if (!silent) showToast("Đã nén & đẩy dữ liệu Tab 9 lên Cloud!");
       if (state.activeTab === "exam_prep") renderExamPrep();
       return true;
     } catch (err) {
-      epSyncMeta.pendingPush = true;
+      if (targetScope === "progress" || targetScope === "all") epSyncMeta.pendingProgressPush = true;
+      if (targetScope === "bank" || targetScope === "all") epSyncMeta.pendingBankPush = true;
       saveEpSyncMeta();
       epSyncState = { status: "error", message: `Lỗi đẩy Tab 9: ${err.message}` };
       if (!silent) showToast(`Lỗi đồng bộ Tab 9: ${err.message}`);
@@ -5396,15 +5544,22 @@
     }
   }
 
-  function scheduleEpAutoPush() {
+  function scheduleEpAutoPush(scope) {
+    const sc = scope || "progress";
     clearTimeout(epSyncDebounceTimer);
     if (!syncCfg.token || !syncCfg.gistId || !syncCfg.autoSync) return;
-    epSyncMeta.pendingPush = true;
+    if (sc === "bank") epSyncMeta.pendingBankPush = true;
+    else epSyncMeta.pendingProgressPush = true;
     saveEpSyncMeta();
     if (!navigator.onLine) return;
     epSyncDebounceTimer = setTimeout(() => {
-      pushEpToGist(true);
-    }, 900);
+      const target = epSyncMeta.pendingBankPush && epSyncMeta.pendingProgressPush
+        ? "all"
+        : epSyncMeta.pendingBankPush
+        ? "bank"
+        : "progress";
+      pushEpToGist(true, target);
+    }, sc === "bank" ? 900 : 1800);
   }
 
   async function pullEpFromGist(gistObj, silent) {
@@ -5412,40 +5567,83 @@
     try {
       await ExamPrepBank.loadAll();
       const gist = gistObj || (await gistRequest(`https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`, "GET"));
-      const fileObj = gist && gist.files && gist.files[EP_GIST_FILENAME];
-      if (!fileObj) {
-        // Remote doesn't have Tab 9 file yet; if local has data, push it up
+      const files = (gist && gist.files) || {};
+      const progFile = files[EP_GIST_PROGRESS_FILENAME];
+      const bankFile = files[EP_GIST_BANK_FILENAME];
+      const legacyFile = files[EP_GIST_FILENAME];
+
+      if (!progFile && !bankFile && !legacyFile) {
         if (getEpLatestBankTimestamp() > 0 || epBankCache.size > 0) {
-          return await pushEpToGist(true);
+          return await pushEpToGist(true, "all");
         }
         return false;
       }
-      let rawContent = fileObj.content || "";
-      if (fileObj.truncated && fileObj.raw_url) {
-        const res = await fetch(fileObj.raw_url);
-        if (res.ok) rawContent = await res.text();
-      }
-      if (!rawContent) return false;
-      const remoteEp = JSON.parse(rawContent);
-      const remoteTime = remoteEp.updatedAt ? Date.parse(remoteEp.updatedAt) || 0 : 0;
-      const localTime = getEpLatestBankTimestamp();
-      const remoteBankCount = remoteEp.banks ? Object.keys(remoteEp.banks).length : 0;
 
-      if (remoteTime > localTime || (epBankCache.size === 0 && remoteBankCount > 0)) {
-        await applyEpPayload(remoteEp, "merge", { skipAutoPush: true, preserveTimestamp: true });
-        epSyncMeta.lastSyncedAt = new Date().toISOString();
-        epSyncMeta.pendingPush = false;
-        saveEpSyncMeta();
-        epSyncState = { status: "synced", message: "Đã tải dữ liệu Tab 9 mới nhất từ Gist" };
-        if (!silent) showToast("Đã tải bộ câu hỏi & tiến độ Tab 9 từ Cloud!");
-        return true;
-      } else if (epSyncMeta.pendingPush || localTime > remoteTime) {
-        return await pushEpToGist(silent);
+      let pulledAny = false;
+      let needPushProgress = epSyncMeta.pendingProgressPush;
+      let needPushBank = epSyncMeta.pendingBankPush;
+
+      if (progFile || bankFile) {
+        if (bankFile) {
+          const remoteBank = await readGistFileJson(bankFile);
+          if (remoteBank) {
+            const rBankTime = remoteBank.updatedAt ? Date.parse(remoteBank.updatedAt) || 0 : 0;
+            const lBankTime = getEpOnlyBankTimestamp();
+            const rBankCount = remoteBank.banks ? Object.keys(remoteBank.banks).length : 0;
+            if (rBankTime > lBankTime || (epBankCache.size === 0 && rBankCount > 0)) {
+              await applyEpPayload({ banks: remoteBank.banks, media: remoteBank.media, updatedAt: remoteBank.updatedAt }, "merge", { skipAutoPush: true, preserveTimestamp: true });
+              pulledAny = true;
+            } else if (lBankTime > rBankTime) {
+              needPushBank = true;
+            }
+          }
+        } else if (epBankCache.size > 0) {
+          needPushBank = true;
+        }
+
+        if (progFile) {
+          const remoteProg = await readGistFileJson(progFile);
+          if (remoteProg) {
+            const rProgTime = remoteProg.updatedAt ? Date.parse(remoteProg.updatedAt) || 0 : 0;
+            const lProgTime = epProgress.updatedAt ? Date.parse(epProgress.updatedAt) || 0 : 0;
+            if (rProgTime > lProgTime) {
+              await applyEpPayload({ epProgress: remoteProg.epProgress, examPrepCustomDates: remoteProg.examPrepCustomDates, examPrepOptions: remoteProg.examPrepOptions, updatedAt: remoteProg.updatedAt }, "merge", { skipAutoPush: true, preserveTimestamp: true });
+              pulledAny = true;
+            } else if (lProgTime > rProgTime) {
+              needPushProgress = true;
+            }
+          }
+        } else if (epProgress.updatedAt) {
+          needPushProgress = true;
+        }
+      } else if (legacyFile) {
+        const remoteEp = await readGistFileJson(legacyFile);
+        if (remoteEp) {
+          const remoteTime = remoteEp.updatedAt ? Date.parse(remoteEp.updatedAt) || 0 : 0;
+          const localTime = getEpLatestBankTimestamp();
+          const remoteBankCount = remoteEp.banks ? Object.keys(remoteEp.banks).length : 0;
+          if (remoteTime > localTime || (epBankCache.size === 0 && remoteBankCount > 0)) {
+            await applyEpPayload(remoteEp, "merge", { skipAutoPush: true, preserveTimestamp: true });
+            pulledAny = true;
+          } else if (localTime > remoteTime) {
+            needPushProgress = true;
+            needPushBank = true;
+          }
+        }
       }
+
+      if (needPushProgress || needPushBank) {
+        const scope = needPushProgress && needPushBank ? "all" : needPushBank ? "bank" : "progress";
+        await pushEpToGist(silent, scope);
+        return true;
+      }
+
       epSyncMeta.lastSyncedAt = new Date().toISOString();
       saveEpSyncMeta();
-      epSyncState = { status: "synced", message: "Tab 9 đã khớp với Cloud" };
-      if (!silent) showToast("Dữ liệu Tab 9 trên máy đã là bản mới nhất.");
+      epSyncState = { status: "synced", message: pulledAny ? "Đã tải dữ liệu Tab 9 mới nhất từ Gist" : "Tab 9 đã khớp với Cloud" };
+      if (!silent) {
+        showToast(pulledAny ? "Đã tải bộ câu hỏi & tiến độ Tab 9 từ Cloud!" : "Dữ liệu Tab 9 trên máy đã là bản mới nhất.");
+      }
       return true;
     } catch (err) {
       epSyncState = { status: "error", message: `Lỗi tải Tab 9: ${err.message}` };
@@ -5454,7 +5652,7 @@
     }
   }
 
-  function bytesToDataUrl(bytes, filename) {
+  async function bytesToDataUrl(bytes, filename) {
     const ext = String(filename || "").split(".").pop().toLowerCase();
     const mimeMap = {
       png: "image/png",
@@ -5465,13 +5663,47 @@
       svg: "image/svg+xml"
     };
     const mime = mimeMap[ext] || "application/octet-stream";
-    return new Promise((resolve) => {
-      const blob = new Blob([bytes], { type: mime });
+    const blob = new Blob([bytes], { type: mime });
+    const origDataUrl = await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ""));
       reader.onerror = () => resolve("");
       reader.readAsDataURL(blob);
     });
+    if (!origDataUrl || !["png", "jpg", "jpeg", "webp"].includes(ext) || typeof document === "undefined") {
+      return origDataUrl;
+    }
+    // Auto-resize >1280px and compress to WebP/JPEG if smaller
+    try {
+      let bmp = null;
+      if (typeof createImageBitmap === "function") {
+        bmp = await createImageBitmap(blob);
+      }
+      const w = bmp ? bmp.width : 0;
+      const h = bmp ? bmp.height : 0;
+      if (w > 0 && h > 0) {
+        const maxDim = 1280;
+        const scale = Math.max(w, h) > maxDim ? maxDim / Math.max(w, h) : 1;
+        const tw = Math.max(1, Math.round(w * scale));
+        const th = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = tw;
+        canvas.height = th;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(bmp, 0, 0, tw, th);
+          if (typeof bmp.close === "function") bmp.close();
+          const webpUrl = canvas.toDataURL("image/webp", 0.82);
+          const candidate = webpUrl.startsWith("data:image/webp") ? webpUrl : canvas.toDataURL("image/jpeg", 0.84);
+          if (candidate && candidate.length > 0 && candidate.length < origDataUrl.length) {
+            return candidate;
+          }
+        } else if (typeof bmp.close === "function") {
+          bmp.close();
+        }
+      }
+    } catch (_e) {}
+    return origDataUrl;
   }
 
   async function readZipArchive(arrayBuffer) {
@@ -9844,7 +10076,7 @@
         const openBtn = e.target.closest("button[data-ep-open]");
         const cardEl = e.target.closest(".exam-prep-card");
         if (e.target.closest("#btn-ep-gist-push")) {
-          pushEpToGist(false);
+          pushEpToGist(false, "all");
           return;
         }
         if (e.target.closest("#btn-ep-gist-pull")) {
@@ -9854,9 +10086,11 @@
         if (e.target.closest("#btn-ep-export-all-json") || e.target.closest("#btn-ep-export-subj-json")) {
           const isSubj = Boolean(e.target.closest("#btn-ep-export-subj-json"));
           const sid = isSubj ? examPrepActiveSubjectId : null;
-          ExamPrepBank.loadAll().then(() => {
+          ExamPrepBank.loadAll().then(async () => {
             const payload = buildEpSyncPayload(sid);
-            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+            const rawJson = JSON.stringify(payload);
+            const finalStr = await compressEpJsonString(rawJson);
+            const blob = new Blob([finalStr], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             const dStr = new Date().toISOString().slice(0, 10);
@@ -9870,20 +10104,20 @@
             epSyncMeta.sessionsSinceBackup = 0;
             saveEpSyncMeta();
             renderExamPrep();
-            showToast(isSubj ? "Đã xuất file JSON riêng cho môn này!" : "Đã xuất file sao lưu toàn bộ Tab 9 (.json)!");
+            showToast(isSubj ? "Đã xuất file JSON (nén gọn) cho môn này!" : "Đã xuất file sao lưu Tab 9 (.json nén gọn)!");
           });
           return;
         }
         if (e.target.closest("#btn-ep-copy-all-json")) {
           ExamPrepBank.loadAll().then(async () => {
-            const text = JSON.stringify(buildEpSyncPayload(null));
+            const text = await compressEpJsonString(JSON.stringify(buildEpSyncPayload(null)));
             try {
               await navigator.clipboard.writeText(text);
               epSyncMeta.lastBackupAt = new Date().toISOString();
               epSyncMeta.sessionsSinceBackup = 0;
               saveEpSyncMeta();
               renderExamPrep();
-              showToast("Đã copy toàn bộ mã JSON Tab 9 vào bộ nhớ tạm!");
+              showToast("Đã copy mã JSON (đã nén Gzip) vào bộ nhớ tạm!");
             } catch (_err) {
               showToast("Trình duyệt không cho phép copy tự động, hãy dùng nút Xuất file .json.");
             }
@@ -9897,18 +10131,19 @@
             showToast("Hãy dán mã JSON vào ô trước khi xem trước.");
             return;
           }
-          try {
-            const parsed = JSON.parse(rawText);
-            const stats = summarizeEpBackup(parsed);
-            if (!stats) {
-              showToast("Mã JSON không hợp lệ hoặc không phải bản sao lưu Tab 9.");
-              return;
-            }
-            epPendingJsonPreview = { raw: parsed, stats, filename: "Mã JSON dán trực tiếp" };
-            renderExamPrep();
-          } catch (_err) {
-            showToast("Mã JSON sai cú pháp, vui lòng kiểm tra lại.");
-          }
+          parseEpJsonFlexible(rawText)
+            .then((parsed) => {
+              const stats = summarizeEpBackup(parsed);
+              if (!stats) {
+                showToast("Mã JSON không hợp lệ hoặc không phải bản sao lưu Tab 9.");
+                return;
+              }
+              epPendingJsonPreview = { raw: parsed, stats, filename: "Mã JSON dán trực tiếp" };
+              renderExamPrep();
+            })
+            .catch(() => {
+              showToast("Mã JSON sai cú pháp hoặc không giải nén được.");
+            });
           return;
         }
         if (e.target.closest("#btn-ep-json-cancel")) {
@@ -9966,18 +10201,19 @@
         if (!file) return;
         const reader = new FileReader();
         reader.onload = () => {
-          try {
-            const parsed = JSON.parse(String(reader.result || ""));
-            const stats = summarizeEpBackup(parsed);
-            if (!stats) {
-              showToast("File JSON không hợp lệ hoặc không phải bản sao lưu Tab 9.");
-              return;
-            }
-            epPendingJsonPreview = { raw: parsed, stats, filename: file.name };
-            renderExamPrep();
-          } catch (_err) {
-            showToast("Không thể đọc file JSON (sai định dạng).");
-          }
+          parseEpJsonFlexible(String(reader.result || ""))
+            .then((parsed) => {
+              const stats = summarizeEpBackup(parsed);
+              if (!stats) {
+                showToast("File JSON không hợp lệ hoặc không phải bản sao lưu Tab 9.");
+                return;
+              }
+              epPendingJsonPreview = { raw: parsed, stats, filename: file.name };
+              renderExamPrep();
+            })
+            .catch(() => {
+              showToast("Không thể đọc file JSON (sai định dạng hoặc lỗi giải nén).");
+            });
         };
         reader.readAsText(file, "utf-8");
       };
