@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.8.261226",
+      date: "26/12/2026",
+      title: "Thiết kế lại giao diện Làm đề & Thi thử toàn màn hình (Focus Mode)",
+      items: [
+        { type: "improve", title: "Không gian làm bài 2 cột, gạch bỏ đáp án nhiễu, gắn thẻ lỗi sai, bảng câu hỏi & phím tắt", detail: "Ẩn thanh điều hướng chính khi vào làm bài, thêm topbar đếm giờ/tiến độ, gạch bỏ đáp án nhiễu (chuột phải/×), thẻ nguyên nhân sai, bảng câu hỏi bên phải (drawer trên iPad) và tự độn" },
+      ],
+    },
+    {
       version: "2.7.261226",
       date: "26/12/2026",
       title: "Sửa hiển thị số bộ đề trên thẻ môn Tab 9",
@@ -6268,8 +6276,91 @@
   }
 
   // ---- Quiz Player State (Practice / Exam / Wrong Review) ----
+  const EXAM_PREP_DRAFT_KEY = "mymedjourn_ep_draft_v1";
+  const EP_ERROR_TAGS = [
+    "Quên kiến thức",
+    "Đọc nhầm đề",
+    "Phân vân 2 đáp án",
+    "Hiểu sai cơ chế"
+  ];
   let epQuizSession = null;
   let epQuizTimerId = null;
+  let epZoomedImageSrc = "";
+
+  function saveQuizDraft() {
+    if (!epQuizSession || epQuizSession.submitted) return;
+    try {
+      const payload = {
+        subjectId: epQuizSession.subjectId,
+        subjectTitle: epQuizSession.subjectTitle,
+        mode: epQuizSession.mode,
+        idx: epQuizSession.idx,
+        startedAtMs: epQuizSession.startedAtMs,
+        elapsedSec: epQuizSession.elapsedSec || 0,
+        remainingSec: epQuizSession.remainingSec || 0,
+        focusMode: Boolean(epQuizSession.focusMode),
+        navFilter: epQuizSession.navFilter || "all",
+        items: epQuizSession.items.map((it) => ({
+          qid: it.q.id,
+          displayKeys: it.displayKeys,
+          chosenOrigKey: it.chosenOrigKey,
+          revealed: it.revealed,
+          timeSec: it.timeSec,
+          eliminated: it.eliminated || {},
+          prevAttempt: it.prevAttempt || null
+        }))
+      };
+      localStorage.setItem(EXAM_PREP_DRAFT_KEY, JSON.stringify(payload));
+    } catch (_e) {}
+  }
+
+  function clearQuizDraft() {
+    try {
+      localStorage.removeItem(EXAM_PREP_DRAFT_KEY);
+    } catch (_e) {}
+  }
+
+  function formatMmSs(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const mm = Math.floor(s / 60);
+    const ss = s % 60;
+    return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+  }
+
+  function syncQuizClockDom() {
+    if (!epQuizSession) return;
+    const clockEl = document.getElementById("ep-quiz-clock");
+    if (!clockEl) return;
+    if (epQuizSession.mode === "exam") {
+      const rem = epQuizSession.remainingSec;
+      clockEl.textContent = formatMmSs(rem);
+      clockEl.classList.toggle("is-warn", rem > 60 && rem <= 300);
+      clockEl.classList.toggle("is-critical", rem <= 60);
+    } else {
+      clockEl.textContent = formatMmSs(epQuizSession.elapsedSec);
+    }
+  }
+
+  function startQuizTimerInterval() {
+    if (epQuizTimerId) clearInterval(epQuizTimerId);
+    epQuizTimerId = setInterval(() => {
+      if (!epQuizSession || epQuizSession.submitted) {
+        clearInterval(epQuizTimerId);
+        epQuizTimerId = null;
+        return;
+      }
+      if (epQuizSession.mode === "exam") {
+        epQuizSession.remainingSec = Math.max(0, epQuizSession.remainingSec - 1);
+        syncQuizClockDom();
+        if (epQuizSession.remainingSec === 0) {
+          submitQuizSession();
+        }
+      } else {
+        epQuizSession.elapsedSec = (epQuizSession.elapsedSec || 0) + 1;
+        syncQuizClockDom();
+      }
+    }, 1000);
+  }
 
   function shouldLockOptionShuffle(optionsMap) {
     const lockRe = /(cả\s*[a-e]|tất cả đều|[a-e]\s*và\s*[a-e]|không có đáp án|đều đúng|đều sai)/i;
@@ -6292,12 +6383,18 @@
           [displayKeys[i], displayKeys[j]] = [displayKeys[j], displayKeys[i]];
         }
       }
+      const prev = epProgress.qProgress[q.id];
+      const prevAttempt = prev && prev.attempts > 0
+        ? { lastAnswer: prev.lastAnswer || "", lastCorrect: Boolean(prev.lastCorrect) }
+        : null;
       return {
         q,
         displayKeys,
         chosenOrigKey: "",
         revealed: false,
-        timeSec: 0
+        timeSec: 0,
+        eliminated: {},
+        prevAttempt
       };
     });
 
@@ -6311,31 +6408,17 @@
       submitted: false,
       startedAtMs: Date.now(),
       questionEnterMs: Date.now(),
+      elapsedSec: 0,
       remainingSec: totalSec,
-      showNoteBox: false
+      showNoteBox: false,
+      focusMode: false,
+      navDrawerOpen: false,
+      navFilter: "all", // "all" | "unanswered" | "flagged"
+      lastAnimDir: 0
     };
-
-    if (epQuizTimerId) clearInterval(epQuizTimerId);
-    if (mode === "exam") {
-      epQuizTimerId = setInterval(() => {
-        if (!epQuizSession || epQuizSession.submitted) {
-          clearInterval(epQuizTimerId);
-          epQuizTimerId = null;
-          return;
-        }
-        epQuizSession.remainingSec = Math.max(0, epQuizSession.remainingSec - 1);
-        const clockEl = document.getElementById("ep-quiz-clock");
-        if (clockEl) {
-          const m = Math.floor(epQuizSession.remainingSec / 60);
-          const s = epQuizSession.remainingSec % 60;
-          clockEl.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-        }
-        if (epQuizSession.remainingSec === 0) {
-          submitQuizSession();
-        }
-      }, 1000);
-    }
-
+    epZoomedImageSrc = "";
+    saveQuizDraft();
+    startQuizTimerInterval();
     renderEpOverlayModal();
   }
 
@@ -6349,6 +6432,7 @@
       lastAnswer: "",
       flagged: false,
       note: q.myNote || "",
+      errorTag: "",
       lastTimeSec: 0,
       srs: { intervalDays: 0, ease: 2.5, dueDate: getTodayISO(), reps: 0, lapses: 0 }
     };
@@ -6390,90 +6474,141 @@
     item.timeSec += elapsed;
     epQuizSession.questionEnterMs = Date.now();
     item.chosenOrigKey = origKey;
+    if (item.eliminated && item.eliminated[origKey]) {
+      delete item.eliminated[origKey];
+    }
 
     if (epQuizSession.mode !== "exam") {
       item.revealed = true;
       recordQuestionAnswer(item.q, origKey, item.timeSec);
     }
+    saveQuizDraft();
     renderEpOverlayModal();
   }
 
-  function submitQuizSession() {
+  function toggleQuizOptionEliminate(origKey) {
     if (!epQuizSession || epQuizSession.submitted) return;
-    epQuizSession.submitted = true;
-    if (epQuizTimerId) {
-      clearInterval(epQuizTimerId);
-      epQuizTimerId = null;
+    const item = epQuizSession.items[epQuizSession.idx];
+    if (!item || (epQuizSession.mode !== "exam" && item.revealed)) return;
+    if (!item.eliminated) item.eliminated = {};
+    item.eliminated[origKey] = !item.eliminated[origKey];
+    if (item.eliminated[origKey] && item.chosenOrigKey === origKey) {
+      item.chosenOrigKey = "";
     }
-
-    let correct = 0;
-    let answered = 0;
-    const sessItems = [];
-    epQuizSession.items.forEach((it) => {
-      if (it.chosenOrigKey) {
-        answered++;
-        const ok = epQuizSession.mode === "exam"
-          ? recordQuestionAnswer(it.q, it.chosenOrigKey, it.timeSec || 10)
-          : it.chosenOrigKey === it.q.correctAnswer;
-        if (ok) correct++;
-        sessItems.push({ qid: it.q.id, chosen: it.chosenOrigKey, isCorrect: ok, timeSec: it.timeSec || 10 });
-      }
-      it.revealed = true;
-    });
-
-    const total = epQuizSession.items.length;
-    const durationSec = Math.max(1, Math.round((Date.now() - epQuizSession.startedAtMs) / 1000));
-    const score10 = total > 0 ? Number(((correct / total) * 10).toFixed(1)) : 0;
-
-    epProgress.sessions.unshift({
-      id: `sess_${Date.now()}`,
-      subjectId: epQuizSession.subjectId,
-      mode: epQuizSession.mode,
-      dateISO: new Date().toISOString(),
-      durationSec,
-      total,
-      answered,
-      correct,
-      score10,
-      items: sessItems
-    });
-    if (epProgress.sessions.length > 80) epProgress.sessions.length = 80;
-    saveExamPrepProgress();
+    saveQuizDraft();
     renderEpOverlayModal();
-    renderExamPrep();
   }
 
-  function closeQuizSession() {
-    if (epQuizTimerId) {
-      clearInterval(epQuizTimerId);
-      epQuizTimerId = null;
-    }
-    if (epQuizSession && !epQuizSession.submitted && epQuizSession.mode !== "exam") {
-      const answeredItems = epQuizSession.items.filter((it) => it.chosenOrigKey);
-      if (answeredItems.length > 0) {
-        const correct = answeredItems.filter((it) => it.chosenOrigKey === it.q.correctAnswer).length;
-        const durationSec = Math.max(1, Math.round((Date.now() - epQuizSession.startedAtMs) / 1000));
+  function navigateQuizTo(nextIdx) {
+    if (!epQuizSession) return;
+    const clamped = Math.max(0, Math.min(epQuizSession.items.length - 1, Number(nextIdx) || 0));
+    if (clamped === epQuizSession.idx) return;
+    epQuizSession.lastAnimDir = clamped > epQuizSession.idx ? 1 : -1;
+    epQuizSession.idx = clamped;
+    epQuizSession.questionEnterMs = Date.now();
+    epQuizSession.navDrawerOpen = false;
+    saveQuizDraft();
+    renderEpOverlayModal();
+  }
+
+  function submitQuizSession(closeAfterSave) {
+    if (!epQuizSession) return;
+    if (!epQuizSession.submitted) {
+      epQuizSession.submitted = true;
+      if (epQuizTimerId) {
+        clearInterval(epQuizTimerId);
+        epQuizTimerId = null;
+      }
+
+      let correct = 0;
+      let answered = 0;
+      const sessItems = [];
+      epQuizSession.items.forEach((it) => {
+        if (it.chosenOrigKey) {
+          answered++;
+          const ok = epQuizSession.mode === "exam"
+            ? recordQuestionAnswer(it.q, it.chosenOrigKey, it.timeSec || 10)
+            : it.chosenOrigKey === it.q.correctAnswer;
+          if (ok) correct++;
+          sessItems.push({ qid: it.q.id, chosen: it.chosenOrigKey, isCorrect: ok, timeSec: it.timeSec || 10 });
+        }
+        it.revealed = true;
+      });
+
+      const total = epQuizSession.items.length;
+      const durationSec = Math.max(1, Math.round((Date.now() - epQuizSession.startedAtMs) / 1000));
+      const score10 = total > 0 ? Number(((correct / total) * 10).toFixed(1)) : 0;
+
+      if (answered > 0 || epQuizSession.mode === "exam") {
         epProgress.sessions.unshift({
           id: `sess_${Date.now()}`,
           subjectId: epQuizSession.subjectId,
           mode: epQuizSession.mode,
           dateISO: new Date().toISOString(),
           durationSec,
-          total: epQuizSession.items.length,
-          answered: answeredItems.length,
+          total,
+          answered,
           correct,
-          score10: Number(((correct / epQuizSession.items.length) * 10).toFixed(1)),
-          items: answeredItems.map((it) => ({
-            qid: it.q.id,
-            chosen: it.chosenOrigKey,
-            isCorrect: it.chosenOrigKey === it.q.correctAnswer,
-            timeSec: it.timeSec || 10
-          }))
+          score10,
+          items: sessItems
         });
+        if (epProgress.sessions.length > 80) epProgress.sessions.length = 80;
         saveExamPrepProgress();
       }
+      clearQuizDraft();
     }
+
+    if (closeAfterSave) {
+      epQuizSession = null;
+      epZoomedImageSrc = "";
+      examPrepMode = "stats";
+      renderEpOverlayModal();
+      renderExamPrep();
+      return;
+    }
+    renderEpOverlayModal();
+    renderExamPrep();
+  }
+
+  function closeQuizSession(skipConfirm) {
+    if (!epQuizSession) return;
+    const answeredCount = epQuizSession.items.filter((it) => it.chosenOrigKey).length;
+    if (!skipConfirm && !epQuizSession.submitted && answeredCount > 0 && answeredCount < epQuizSession.items.length) {
+      const ok = confirm(`Bạn đã làm ${answeredCount}/${epQuizSession.items.length} câu. Thoát và lưu tiến độ hiện tại?`);
+      if (!ok) return;
+    }
+    if (epQuizTimerId) {
+      clearInterval(epQuizTimerId);
+      epQuizTimerId = null;
+    }
+    if (!epQuizSession.submitted && answeredCount > 0) {
+      const answeredItems = epQuizSession.items.filter((it) => it.chosenOrigKey);
+      const correct = answeredItems.filter((it) => it.chosenOrigKey === it.q.correctAnswer).length;
+      const durationSec = Math.max(1, Math.round((Date.now() - epQuizSession.startedAtMs) / 1000));
+      epProgress.sessions.unshift({
+        id: `sess_${Date.now()}`,
+        subjectId: epQuizSession.subjectId,
+        mode: epQuizSession.mode,
+        dateISO: new Date().toISOString(),
+        durationSec,
+        total: epQuizSession.items.length,
+        answered: answeredItems.length,
+        correct,
+        incomplete: true,
+        score10: Number(((correct / epQuizSession.items.length) * 10).toFixed(1)),
+        items: answeredItems.map((it) => ({
+          qid: it.q.id,
+          chosen: it.chosenOrigKey,
+          isCorrect: it.chosenOrigKey === it.q.correctAnswer,
+          timeSec: it.timeSec || 10
+        }))
+      });
+      if (epProgress.sessions.length > 80) epProgress.sessions.length = 80;
+      saveExamPrepProgress();
+    }
+    clearQuizDraft();
     epQuizSession = null;
+    epZoomedImageSrc = "";
     renderEpOverlayModal();
     renderExamPrep();
   }
@@ -6611,104 +6746,232 @@
       return;
     }
 
+    document.body.classList.toggle("ep-session-active", Boolean(epQuizSession));
+    document.body.classList.toggle("ep-session-focus", Boolean(epQuizSession && epQuizSession.focusMode));
+
     if (epQuizSession) {
       const it = epQuizSession.items[epQuizSession.idx];
       const q = it.q;
       const qp = epProgress.qProgress[q.id] || {};
       const letters = ["A", "B", "C", "D", "E"];
       const modeLabel = epQuizSession.mode === "exam" ? "Thi thử" : epQuizSession.mode === "wrong" ? "Ôn câu sai" : "Luyện tập";
-      const clockMm = Math.floor(epQuizSession.remainingSec / 60);
-      const clockSs = epQuizSession.remainingSec % 60;
+      const totalQ = epQuizSession.items.length;
+      const answeredCount = epQuizSession.items.filter((x) => Boolean(x.chosenOrigKey)).length;
       const correctCount = epQuizSession.items.filter((x) => x.chosenOrigKey && x.chosenOrigKey === x.q.correctAnswer).length;
+      const progressRatio = totalQ > 0 ? Math.min(1, (epQuizSession.idx + 1) / totalQ) : 0;
+
+      const isExam = epQuizSession.mode === "exam";
+      const timerSec = isExam ? epQuizSession.remainingSec : epQuizSession.elapsedSec;
+      const timerCls = isExam && !epQuizSession.submitted
+        ? timerSec <= 60 ? "is-critical" : timerSec <= 300 ? "is-warn" : ""
+        : "";
+
+      const lessons = EXAM_PREP_LESSONS[epQuizSession.subjectId] || [];
+      const lNum = resolveMcqLessonNum(q, lessons);
+      const matchedLesson = lNum > 0 ? lessons.find((l) => l.num === lNum) : null;
+      const topicLabel = matchedLesson ? matchedLesson.title : (q.source || q.deckTag || "Ngân hàng câu hỏi");
+
+      const prevChipHtml = it.prevAttempt
+        ? `<span class="ep-session-prev-chip ${it.prevAttempt.lastCorrect ? "is-ok" : "is-bad"}">Lần trước chọn ${escapeHtml(it.prevAttempt.lastAnswer || "?")} (${it.prevAttempt.lastCorrect ? "đúng" : "sai"})</span>`
+        : "";
+
+      const stemRawHtml = renderRichHtmlWithMedia(q.question, epQuizSession.subjectId, q.imageFile);
+      const stemHtml = stemRawHtml.replace(/(>[^<]*<|^[^<]*|[^>]*$)/g, (seg) =>
+        seg.replace(/\b(KHÔNG|NGOẠI TRỪ|CHỌN CÂU SAI|TRỪ|SAI|ĐÚNG NHẤT)\b/g, '<strong class="ep-stem-kw">$1</strong>')
+      );
 
       const optionsHtml = it.displayKeys
         .map((origKey, dispIdx) => {
           const dispLetter = letters[dispIdx] || origKey;
           const isChosen = it.chosenOrigKey === origKey;
           const isRight = origKey === q.correctAnswer;
+          const isElim = Boolean(it.eliminated && it.eliminated[origKey]);
           let cls = "ep-quiz-opt";
           if (it.revealed) {
             if (isRight) cls += " is-correct";
             else if (isChosen) cls += " is-wrong";
-          } else if (isChosen) {
-            cls += " is-selected";
+          } else {
+            if (isChosen) cls += " is-selected";
+            if (isElim) cls += " is-eliminated";
           }
           return `
-            <button type="button" class="${cls}" data-quiz-opt="${escapeHtml(origKey)}">
-              <span class="ep-quiz-opt-key">${dispLetter}</span>
-              <span class="ep-quiz-opt-text">${q.options[origKey]}</span>
-            </button>
+            <div class="ep-quiz-opt-row">
+              <button type="button" class="${cls}" data-quiz-opt="${escapeHtml(origKey)}">
+                <span class="ep-quiz-opt-key">${dispLetter}</span>
+                <span class="ep-quiz-opt-text">${q.options[origKey]}</span>
+              </button>
+              ${
+                !it.revealed
+                  ? `<button type="button" class="ep-opt-elim-btn ${isElim ? "is-active" : ""}" data-quiz-elim="${escapeHtml(origKey)}" title="${isElim ? "Bỏ gạch đáp án" : "Gạch bỏ đáp án nhiễu (Chuột phải)"}" aria-label="Loại trừ đáp án ${dispLetter}">×</button>`
+                  : ""
+              }
+            </div>
           `;
         })
         .join("");
 
+      const isWrongRevealed = it.revealed && it.chosenOrigKey && it.chosenOrigKey !== q.correctAnswer;
+      const errorTagsHtml = isWrongRevealed
+        ? `
+          <div class="ep-error-tags-row">
+            <span class="ep-error-tags-label">Nguyên nhân sai:</span>
+            ${EP_ERROR_TAGS.map((tag) => `<button type="button" class="ep-error-tag-chip ${qp.errorTag === tag ? "active" : ""}" data-quiz-errtag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`).join("")}
+          </div>
+        `
+        : "";
+
+      const navFilter = epQuizSession.navFilter || "all";
       const navDotsHtml = epQuizSession.items
         .map((x, idx) => {
+          const xQp = epProgress.qProgress[x.q.id] || {};
+          if (navFilter === "unanswered" && x.chosenOrigKey) return "";
+          if (navFilter === "flagged" && !xQp.flagged) return "";
           let cls = "ep-quiz-nav-dot";
           if (idx === epQuizSession.idx) cls += " is-current";
-          if (x.revealed) cls += x.chosenOrigKey === x.q.correctAnswer ? " is-ok" : " is-bad";
+          if (x.revealed) cls += x.chosenOrigKey === x.q.correctAnswer ? " is-ok" : x.chosenOrigKey ? " is-bad" : "";
           else if (x.chosenOrigKey) cls += " is-answered";
-          return `<button type="button" class="${cls}" data-quiz-jump="${idx}">${idx + 1}</button>`;
+          if (xQp.flagged) cls += " has-flag";
+          return `<button type="button" class="${cls}" data-quiz-jump="${idx}" aria-label="Câu ${idx + 1}">${idx + 1}</button>`;
         })
-        .join("");
+        .join("") || `<div class="ep-nav-empty">Không có câu nào khớp bộ lọc</div>`;
+
+      const isLast = epQuizSession.idx + 1 >= totalQ;
+      const primaryNextHtml = isLast
+        ? isExam && !epQuizSession.submitted
+          ? `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-quiz-submit">Nộp bài →</button>`
+          : `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-quiz-finish">Hoàn thành →</button>`
+        : `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-quiz-next">Câu tiếp theo →</button>`;
 
       root.innerHTML = `
-        <div class="ep-modal-backdrop" role="dialog" aria-modal="true" aria-label="Làm bài trắc nghiệm">
-          <div class="ep-player-card ep-quiz-card">
-            <div class="ep-player-head">
-              <div>
-                <div class="ep-ws-card-title">${modeLabel.toUpperCase()} · ${escapeHtml(epQuizSession.subjectTitle)}</div>
-                <div class="mono" style="font-size:0.84rem;color:var(--text-secondary);">
-                  Câu ${epQuizSession.idx + 1} / ${epQuizSession.items.length}
-                  ${epQuizSession.submitted ? ` · <strong style="color:#4ade80;">${correctCount}/${epQuizSession.items.length} đúng (${((correctCount / epQuizSession.items.length) * 10).toFixed(1)}đ)</strong>` : ""}
-                </div>
-              </div>
-              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-                ${epQuizSession.mode === "exam" && !epQuizSession.submitted ? `<span class="pill pill-amber mono" id="ep-quiz-clock">${String(clockMm).padStart(2, "0")}:${String(clockSs).padStart(2, "0")}</span>` : ""}
-                <button type="button" class="btn btn-sm ${qp.flagged ? "btn-primary" : ""}" id="btn-ep-quiz-flag" title="Đánh dấu câu này (F)">${qp.flagged ? "★ Đã đánh dấu" : "☆ Đánh dấu"}</button>
-                <button type="button" class="btn btn-sm" id="btn-ep-quiz-note" title="Ghi chú (N)">📝 Ghi chú</button>
-                ${epQuizSession.mode === "exam" && !epQuizSession.submitted ? `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-quiz-submit">Nộp bài</button>` : ""}
-                <button type="button" class="btn btn-sm" id="btn-ep-quiz-exit">✕ Thoát</button>
+        <div class="ep-session-shell" role="dialog" aria-modal="true" aria-label="Phiên làm bài">
+          <header class="ep-session-topbar">
+            <div class="ep-session-top-left">
+              <button type="button" class="ep-session-back-btn" id="btn-ep-quiz-exit">← Thoát</button>
+              <span class="ep-session-mode-pill">${escapeHtml(epQuizSession.subjectTitle)} · ${modeLabel}</span>
+            </div>
+
+            <div class="ep-session-top-center">
+              <span class="ep-session-counter num-tabular">Câu ${epQuizSession.idx + 1} / ${totalQ}${epQuizSession.submitted ? ` · <strong style="color:#4ade80;">${correctCount}/${totalQ} (${((correctCount / totalQ) * 10).toFixed(1)}đ)</strong>` : ""}</span>
+              <div class="ep-session-progress-track" aria-hidden="true">
+                <span style="transform: scaleX(${progressRatio.toFixed(4)});"></span>
               </div>
             </div>
 
-            <div class="ep-quiz-nav-strip">${navDotsHtml}</div>
-
-            <div class="ep-quiz-body">
-              <div class="ep-quiz-q">${renderRichHtmlWithMedia(q.question, epQuizSession.subjectId, q.imageFile)}</div>
-              <div class="ep-quiz-options">${optionsHtml}</div>
-
-              ${
-                it.revealed && (q.explanation || q.source)
-                  ? `
-                <div class="ep-quiz-explain">
-                  ${q.explanation ? `<div><strong>💡 Giải thích:</strong> ${q.explanation}</div>` : ""}
-                  ${q.source ? `<div class="ep-anki-source" style="margin-top:0.4rem;">📚 Nguồn: ${escapeHtml(q.source)}</div>` : ""}
-                </div>
-              `
-                  : ""
-              }
-
-              ${
-                epQuizSession.showNoteBox || qp.note || q.myNote
-                  ? `
-                <div class="ep-anki-note-edit" style="margin-top:0.85rem;">
-                  <label class="ep-ws-card-title" for="ep-quiz-mynote">GHI CHÚ CÁ NHÂN</label>
-                  <textarea id="ep-quiz-mynote" class="input-control" rows="2" placeholder="Ghi chú riêng cho câu này...">${escapeHtml(qp.note !== undefined ? qp.note : q.myNote || "")}</textarea>
-                </div>
-              `
-                  : ""
-              }
+            <div class="ep-session-top-right">
+              <span class="ep-session-clock num-tabular ${timerCls}" id="ep-quiz-clock" title="${isExam ? "Thời gian còn lại" : "Thời gian đã làm"}">${formatMmSs(timerSec)}</span>
+              <button type="button" class="ep-session-icon-btn ${epQuizSession.focusMode ? "is-active" : ""}" id="btn-ep-quiz-focus" title="Làm dịu hiệu ứng nền (Focus)">◐</button>
+              <button type="button" class="ep-session-icon-btn ${epQuizSession.navDrawerOpen ? "is-active" : ""}" id="btn-ep-quiz-nav-toggle" title="Bảng câu hỏi (${answeredCount}/${totalQ})">⊞ <span class="num-tabular">${answeredCount}/${totalQ}</span></button>
             </div>
+          </header>
 
-            <div class="ep-modal-foot" style="justify-content:space-between;">
-              <button type="button" class="btn btn-sm" id="btn-ep-quiz-prev" ${epQuizSession.idx === 0 ? "disabled" : ""}>← Câu trước</button>
-              <span style="font-size:0.75rem;color:var(--text-muted);">Phím tắt: 1–5 chọn · ←/→ chuyển câu · F đánh dấu · N ghi chú</span>
-              <button type="button" class="btn btn-sm btn-primary" id="btn-ep-quiz-next" ${epQuizSession.idx + 1 >= epQuizSession.items.length ? "disabled" : ""}>Câu tiếp →</button>
+          <div class="ep-session-body">
+            <div class="ep-session-grid">
+              <div class="ep-session-main">
+                <div class="ep-session-qwrap" id="ep-session-qwrap">
+                  <article class="ep-session-qcard">
+                    <div class="ep-session-qmeta">
+                      <div class="ep-session-qmeta-left">
+                        <span class="ep-session-qid num-tabular">#${escapeHtml(String(q.id).slice(-10))}</span>
+                        <span class="ep-session-topic-pill">${escapeHtml(topicLabel)}</span>
+                        ${prevChipHtml}
+                      </div>
+                      <div class="ep-session-qmeta-actions">
+                        <button type="button" class="ep-session-tool-btn ${qp.flagged ? "is-flagged" : ""}" id="btn-ep-quiz-flag" title="Đánh dấu câu này (F)">${qp.flagged ? "★ Đã đánh dấu" : "☆ Đánh dấu"}</button>
+                        <button type="button" class="ep-session-tool-btn ${epQuizSession.showNoteBox || qp.note ? "is-noted" : ""}" id="btn-ep-quiz-note" title="Ghi chú cá nhân (N)">📝 Ghi chú</button>
+                      </div>
+                    </div>
+
+                    <div class="ep-quiz-q">${stemHtml}</div>
+                    <div class="ep-quiz-options">${optionsHtml}</div>
+
+                    ${
+                      it.revealed
+                        ? `
+                      <div class="ep-quiz-explain">
+                        ${q.explanation ? `<div class="ep-quiz-explain-body"><strong>💡 Giải thích chi tiết:</strong><div>${q.explanation}</div></div>` : `<div class="ep-quiz-explain-body"><strong>Đáp án đúng: ${escapeHtml(q.correctAnswer)}</strong></div>`}
+                        ${q.source ? `<div class="ep-anki-source" style="margin-top:0.5rem;">📚 Nguồn: ${escapeHtml(q.source)}</div>` : ""}
+                        ${errorTagsHtml}
+                      </div>
+                    `
+                        : ""
+                    }
+
+                    ${
+                      epQuizSession.showNoteBox || qp.note || q.myNote
+                        ? `
+                      <div class="ep-anki-note-edit" style="margin-top:0.9rem;">
+                        <label class="ep-ws-card-title" for="ep-quiz-mynote">GHI CHÚ CÁ NHÂN</label>
+                        <textarea id="ep-quiz-mynote" class="input-control" rows="2" placeholder="Ghi chú riêng cho câu này...">${escapeHtml(qp.note !== undefined ? qp.note : q.myNote || "")}</textarea>
+                      </div>
+                    `
+                        : ""
+                    }
+                  </article>
+                </div>
+
+                <div class="ep-session-bottombar">
+                  <button type="button" class="btn btn-sm" id="btn-ep-quiz-prev" ${epQuizSession.idx === 0 ? "disabled" : ""}>← Câu trước</button>
+                  <span class="ep-session-shortcuts">1–4 / A–D chọn · Space / Enter tiếp · ←/→ chuyển · F đánh dấu · N ghi chú</span>
+                  ${primaryNextHtml}
+                </div>
+              </div>
+
+              <aside class="ep-session-rail ${epQuizSession.navDrawerOpen ? "is-open" : ""}" aria-label="Danh sách câu hỏi">
+                <div class="ep-session-rail-head">
+                  <div>
+                    <div class="ep-ws-card-title">BẢNG CÂU HỎI</div>
+                    <div class="ep-session-rail-sub num-tabular">${answeredCount}/${totalQ} đã chọn</div>
+                  </div>
+                  <button type="button" class="ep-session-icon-btn ep-rail-close-btn" id="btn-ep-quiz-nav-close" aria-label="Đóng bảng câu hỏi">✕</button>
+                </div>
+
+                <div class="ep-rail-filters" role="tablist" aria-label="Lọc câu hỏi">
+                  ${[
+                    { id: "all", label: "Tất cả" },
+                    { id: "unanswered", label: "Chưa làm" },
+                    { id: "flagged", label: "Đánh dấu" }
+                  ]
+                    .map((f) => `<button type="button" class="ep-rail-filter-btn ${navFilter === f.id ? "active" : ""}" data-quiz-nav-filter="${f.id}">${f.label}</button>`)
+                    .join("")}
+                </div>
+
+                <div class="ep-quiz-nav-grid">${navDotsHtml}</div>
+
+                <div class="ep-session-rail-foot">
+                  ${
+                    isExam && !epQuizSession.submitted
+                      ? `<button type="button" class="btn btn-primary ep-rail-cta" id="btn-ep-quiz-submit">Nộp bài (${answeredCount}/${totalQ})</button>`
+                      : `<button type="button" class="btn btn-primary ep-rail-cta" id="btn-ep-quiz-finish">Hoàn thành &amp; Xem thống kê</button>`
+                  }
+                </div>
+              </aside>
             </div>
           </div>
+          ${epQuizSession.navDrawerOpen ? `<div class="ep-session-drawer-backdrop" id="ep-session-drawer-backdrop"></div>` : ""}
+          ${
+            epZoomedImageSrc
+              ? `<div class="ep-img-lightbox" id="ep-img-lightbox" role="dialog" aria-modal="true" aria-label="Phóng to hình ảnh">
+                   <img src="${escapeHtml(epZoomedImageSrc)}" alt="Hình minh họa phóng to" />
+                 </div>`
+              : ""
+          }
         </div>
       `;
+
+      if (epQuizSession.lastAnimDir !== 0 && !prefersReducedMotion()) {
+        const qWrap = document.getElementById("ep-session-qwrap");
+        const dir = epQuizSession.lastAnimDir;
+        epQuizSession.lastAnimDir = 0;
+        if (qWrap && typeof qWrap.animate === "function") {
+          qWrap.animate(
+            [
+              { opacity: 0, transform: `translate3d(${dir * 12}px, 0, 0)` },
+              { opacity: 1, transform: "translate3d(0, 0, 0)" }
+            ],
+            { duration: 175, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+          );
+        }
+      }
       return;
     }
 
@@ -11080,22 +11343,61 @@
         return;
       }
       if (e.target.closest("#btn-ep-quiz-submit")) {
-        submitQuizSession();
+        submitQuizSession(false);
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-finish")) {
+        submitQuizSession(true);
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-focus")) {
+        if (epQuizSession) {
+          epQuizSession.focusMode = !epQuizSession.focusMode;
+          saveQuizDraft();
+          renderEpOverlayModal();
+        }
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-nav-toggle")) {
+        if (epQuizSession) {
+          epQuizSession.navDrawerOpen = !epQuizSession.navDrawerOpen;
+          renderEpOverlayModal();
+        }
+        return;
+      }
+      if (e.target.closest("#btn-ep-quiz-nav-close") || e.target.id === "ep-session-drawer-backdrop") {
+        if (epQuizSession) {
+          epQuizSession.navDrawerOpen = false;
+          renderEpOverlayModal();
+        }
+        return;
+      }
+      const navFilterBtn = e.target.closest("[data-quiz-nav-filter]");
+      if (navFilterBtn && epQuizSession) {
+        epQuizSession.navFilter = navFilterBtn.getAttribute("data-quiz-nav-filter") || "all";
+        renderEpOverlayModal();
+        return;
+      }
+      if (e.target.closest("#ep-img-lightbox")) {
+        epZoomedImageSrc = "";
+        renderEpOverlayModal();
+        return;
+      }
+      const zoomImg = e.target.closest(".ep-session-shell .ep-inline-img");
+      if (zoomImg) {
+        epZoomedImageSrc = zoomImg.getAttribute("src") || "";
+        renderEpOverlayModal();
         return;
       }
       if (e.target.closest("#btn-ep-quiz-prev")) {
         if (epQuizSession && epQuizSession.idx > 0) {
-          epQuizSession.idx--;
-          epQuizSession.questionEnterMs = Date.now();
-          renderEpOverlayModal();
+          navigateQuizTo(epQuizSession.idx - 1);
         }
         return;
       }
       if (e.target.closest("#btn-ep-quiz-next")) {
         if (epQuizSession && epQuizSession.idx + 1 < epQuizSession.items.length) {
-          epQuizSession.idx++;
-          epQuizSession.questionEnterMs = Date.now();
-          renderEpOverlayModal();
+          navigateQuizTo(epQuizSession.idx + 1);
         }
         return;
       }
@@ -11118,6 +11420,23 @@
         }
         return;
       }
+      const errTagBtn = e.target.closest("[data-quiz-errtag]");
+      if (errTagBtn && epQuizSession) {
+        const q = epQuizSession.items[epQuizSession.idx]?.q;
+        if (q) {
+          const tagVal = errTagBtn.getAttribute("data-quiz-errtag") || "";
+          const prev = epProgress.qProgress[q.id] || { attempts: 0, correctCount: 0, wrongCount: 0, lastCorrect: false, flagged: false, note: "" };
+          epProgress.qProgress[q.id] = { ...prev, errorTag: prev.errorTag === tagVal ? "" : tagVal, updatedAt: new Date().toISOString() };
+          saveExamPrepProgress();
+          renderEpOverlayModal();
+        }
+        return;
+      }
+      const elimBtn = e.target.closest("[data-quiz-elim]");
+      if (elimBtn) {
+        toggleQuizOptionEliminate(elimBtn.getAttribute("data-quiz-elim"));
+        return;
+      }
       const optBtn = e.target.closest("[data-quiz-opt]");
       if (optBtn) {
         selectQuizOption(optBtn.getAttribute("data-quiz-opt"));
@@ -11125,9 +11444,7 @@
       }
       const jumpBtn = e.target.closest("[data-quiz-jump]");
       if (jumpBtn && epQuizSession) {
-        epQuizSession.idx = Number(jumpBtn.getAttribute("data-quiz-jump")) || 0;
-        epQuizSession.questionEnterMs = Date.now();
-        renderEpOverlayModal();
+        navigateQuizTo(Number(jumpBtn.getAttribute("data-quiz-jump")) || 0);
       }
     });
 
@@ -11216,7 +11533,15 @@
       }
       if (epQuizSession) {
         if (e.key === "Escape") {
-          closeQuizSession();
+          if (epZoomedImageSrc) {
+            epZoomedImageSrc = "";
+            renderEpOverlayModal();
+          } else if (epQuizSession.navDrawerOpen) {
+            epQuizSession.navDrawerOpen = false;
+            renderEpOverlayModal();
+          } else {
+            closeQuizSession();
+          }
           return;
         }
         if (isTyping) return;
@@ -11228,20 +11553,34 @@
           const idx = ["a", "b", "c", "d", "e"].indexOf(e.key.toLowerCase());
           const origKey = curItem.displayKeys[idx];
           if (origKey) selectQuizOption(origKey);
+        } else if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          if (epQuizSession.idx + 1 < epQuizSession.items.length) {
+            navigateQuizTo(epQuizSession.idx + 1);
+          } else if (epQuizSession.mode === "exam" && !epQuizSession.submitted) {
+            submitQuizSession(false);
+          } else {
+            submitQuizSession(true);
+          }
         } else if (e.key === "ArrowRight" && epQuizSession.idx + 1 < epQuizSession.items.length) {
-          epQuizSession.idx++;
-          epQuizSession.questionEnterMs = Date.now();
-          renderEpOverlayModal();
+          navigateQuizTo(epQuizSession.idx + 1);
         } else if (e.key === "ArrowLeft" && epQuizSession.idx > 0) {
-          epQuizSession.idx--;
-          epQuizSession.questionEnterMs = Date.now();
-          renderEpOverlayModal();
+          navigateQuizTo(epQuizSession.idx - 1);
         } else if (e.key.toLowerCase() === "f") {
           document.getElementById("btn-ep-quiz-flag")?.click();
         } else if (e.key.toLowerCase() === "n") {
           epQuizSession.showNoteBox = !epQuizSession.showNoteBox;
           renderEpOverlayModal();
         }
+      }
+    });
+
+    document.addEventListener("contextmenu", (e) => {
+      if (!epQuizSession) return;
+      const optBtn = e.target.closest("[data-quiz-opt]");
+      if (optBtn) {
+        e.preventDefault();
+        toggleQuizOptionEliminate(optBtn.getAttribute("data-quiz-opt"));
       }
     });
 

@@ -158,7 +158,7 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=2.7.261226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=2.8.261226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -7292,6 +7292,562 @@ body.is-morphing-page .exam-prep-shell {
   border: 1px solid rgba(56, 189, 248, 0.26);
   font-size: 0.86rem;
   line-height: 1.55;
+}
+
+/* ==========================================================================
+   Distraction-Free Full-Screen Quiz / Exam Session Workspace
+   ========================================================================== */
+
+body.ep-session-active {
+  overflow: hidden;
+}
+
+body.ep-session-active .app-header,
+body.ep-session-active .app-main,
+body.ep-session-active .app-footer {
+  display: none !important;
+}
+
+body.ep-session-focus #atm-canvas {
+  opacity: 0.22;
+  transition: opacity 280ms ease;
+}
+
+.ep-session-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  background: rgba(6, 9, 19, 0.78);
+  color: var(--text-primary);
+}
+
+.ep-session-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.65rem 1.25rem;
+  background: rgba(9, 14, 28, 0.88);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.ep-session-top-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.ep-session-back-btn {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  border-radius: 10px;
+  padding: 0.38rem 0.72rem;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, transform 140ms var(--ease-spring);
+}
+
+.ep-session-back-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ep-session-back-btn:active {
+  transform: scale(0.97);
+}
+
+.ep-session-mode-pill {
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ep-session-top-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 190px;
+}
+
+.ep-session-counter {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ep-session-progress-track {
+  width: 220px;
+  max-width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.ep-session-progress-track > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6366f1 0%, #38bdf8 100%);
+  transform-origin: left center;
+  transition: transform 220ms var(--ease-spring);
+}
+
+.ep-session-top-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.ep-session-clock {
+  padding: 0.32rem 0.68rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ep-session-clock.is-warn {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+.ep-session-clock.is-critical {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecdd3;
+}
+
+.ep-session-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  height: 32px;
+  padding: 0 0.62rem;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.ep-session-icon-btn:hover,
+.ep-session-icon-btn.is-active {
+  color: var(--text-primary);
+  background: rgba(99, 102, 241, 0.2);
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+.ep-session-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.2rem 1.25rem 1.5rem;
+}
+
+.ep-session-grid {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 780px) 300px;
+  gap: 1.25rem;
+  align-items: start;
+  justify-content: center;
+}
+
+.ep-session-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.ep-session-qcard {
+  border-radius: 20px;
+  padding: 1.35rem 1.45rem;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.06) 0%, rgba(15, 23, 42, 0.72) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 22px 50px -14px rgba(2, 6, 23, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.ep-session-qmeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.8rem;
+  margin-bottom: 0.9rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.ep-session-qmeta-left,
+.ep-session-qmeta-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.ep-session-qid {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.ep-session-topic-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.18rem 0.58rem;
+  border-radius: 9999px;
+  background: rgba(99, 102, 241, 0.15);
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  color: #c7d2fe;
+  max-width: 340px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ep-session-prev-chip {
+  font-size: 0.72rem;
+  font-weight: 650;
+  padding: 0.16rem 0.52rem;
+  border-radius: 9999px;
+}
+
+.ep-session-prev-chip.is-ok {
+  background: rgba(74, 222, 128, 0.14);
+  color: #86efac;
+}
+
+.ep-session-prev-chip.is-bad {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+}
+
+.ep-session-tool-btn {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  border-radius: 9px;
+  padding: 0.28rem 0.6rem;
+  font-size: 0.76rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.ep-session-tool-btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.ep-session-tool-btn.is-flagged {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+.ep-session-tool-btn.is-noted {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #bae6fd;
+}
+
+.ep-stem-kw {
+  color: #fbbf24;
+  font-weight: 800;
+}
+
+.ep-session-shell .ep-inline-img {
+  cursor: zoom-in;
+}
+
+.ep-quiz-opt-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 0.38rem;
+}
+
+.ep-quiz-opt-row .ep-quiz-opt {
+  flex: 1;
+}
+
+.ep-quiz-opt.is-eliminated {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.ep-opt-elim-btn {
+  flex-shrink: 0;
+  width: 34px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.ep-quiz-opt-row:hover .ep-opt-elim-btn,
+.ep-opt-elim-btn.is-active {
+  opacity: 1;
+}
+
+.ep-opt-elim-btn.is-active {
+  background: rgba(248, 113, 113, 0.18);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+.ep-error-tags-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.7rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ep-error-tags-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.ep-error-tag-chip {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  border-radius: 9999px;
+  padding: 0.22rem 0.6rem;
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.ep-error-tag-chip.active {
+  background: rgba(248, 113, 113, 0.2);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fecdd3;
+}
+
+.ep-session-bottombar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.72rem 1rem;
+  border-radius: 16px;
+  background: rgba(11, 17, 34, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.ep-session-shortcuts {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.ep-session-rail {
+  position: sticky;
+  top: 0;
+  border-radius: 18px;
+  padding: 1rem;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.055) 0%, rgba(15, 23, 42, 0.78) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 20px 44px -12px rgba(2, 6, 23, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: calc(100dvh - 102px);
+}
+
+.ep-session-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ep-session-rail-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-top: 0.1rem;
+}
+
+.ep-rail-close-btn {
+  display: none;
+}
+
+.ep-rail-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.28rem;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(3, 7, 18, 0.45);
+}
+
+.ep-rail-filter-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.73rem;
+  font-weight: 650;
+  padding: 0.32rem 0.25rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.ep-rail-filter-btn.active {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.ep-quiz-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.38rem;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.ep-quiz-nav-dot {
+  position: relative;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.ep-quiz-nav-dot.has-flag::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #fbbf24;
+}
+
+.ep-nav-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 1rem 0.5rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.ep-session-rail-foot {
+  padding-top: 0.6rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ep-rail-cta {
+  width: 100%;
+  justify-content: center;
+}
+
+.ep-img-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(2, 6, 23, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  cursor: zoom-out;
+}
+
+.ep-img-lightbox img {
+  max-width: 96vw;
+  max-height: 92dvh;
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
+}
+
+@media (max-width: 1040px) {
+  .ep-session-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ep-session-rail {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(320px, 88vw);
+    max-height: 100dvh;
+    border-radius: 20px 0 0 20px;
+    z-index: 140;
+    transform: translate3d(105%, 0, 0);
+    transition: transform 240ms var(--ease-spring);
+  }
+  .ep-session-rail.is-open {
+    transform: translate3d(0, 0, 0);
+  }
+  .ep-rail-close-btn {
+    display: inline-flex;
+  }
+  .ep-session-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 135;
+    background: rgba(2, 6, 23, 0.56);
+  }
+}
+
+@media (max-width: 720px) {
+  .ep-session-topbar {
+    grid-template-columns: auto 1fr auto;
+    padding: 0.55rem 0.75rem;
+  }
+  .ep-session-mode-pill,
+  .ep-session-shortcuts {
+    display: none;
+  }
+  .ep-session-progress-track {
+    width: 120px;
+  }
+  .ep-session-qcard {
+    padding: 1rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
