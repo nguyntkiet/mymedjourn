@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=1.6.261226.1" />
+  <link rel="stylesheet" href="./styles.css?v=1.7.261226.1" />
 </head>
 <body>
   <div class="app-bg-photo" aria-hidden="true"></div>
@@ -109,12 +109,12 @@
   <main class="app-main" id="top">
     <!-- TAB 1: TỔNG QUAN -->
     <section id="panel-overview" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-overview">
-      <div class="kpi-privacy-bar">
+      <div class="kpi-privacy-bar is-compact">
         <span class="kpi-privacy-hint" id="kpi-privacy-hint">🔒 Chỉ số GPA đang ẩn — Chạm vào 4 ô bên dưới để mở khóa (Face ID / PIN)</span>
         <button type="button" class="btn btn-sm" id="btn-toggle-kpi-lock">🔓 Mở khóa GPA</button>
       </div>
 
-      <div class="kpi-grid is-locked" id="overview-kpi-grid" title="Chạm để xác nhận Face ID hoặc nhập mã PIN">
+      <div class="kpi-grid is-locked ov-kpi-grid" id="overview-kpi-grid" title="Chạm để xác nhận Face ID hoặc nhập mã PIN">
         <article class="surface-card kpi-card-lockable" role="button" tabindex="0" aria-label="Mở khóa xem GPA Tích Lũy Hiện Tại">
           <div class="kpi-label">
             <span>GPA Tích Lũy Hiện Tại</span>
@@ -129,8 +129,19 @@
             <span>Tiến Độ Chuyên Môn</span>
             <span class="pill pill-brand">203 TC</span>
           </div>
-          <div class="kpi-value mono" id="kpi-progress-tc">•• / •••</div>
-          <div class="kpi-sub" id="kpi-progress-sub">Chạm để mở khóa xem chi tiết</div>
+          <div class="ov-kpi-ring-row">
+            <div>
+              <div class="kpi-value mono" id="kpi-progress-tc">•• / •••</div>
+              <div class="kpi-sub" id="kpi-progress-sub">Chạm để mở khóa xem chi tiết</div>
+            </div>
+            <div class="ov-kpi-ring" aria-hidden="true">
+              <svg viewBox="0 0 40 40">
+                <circle class="ov-kpi-ring-bg" cx="20" cy="20" r="16"></circle>
+                <circle class="ov-kpi-ring-fg" id="kpi-progress-ring-fg" cx="20" cy="20" r="16" stroke-dasharray="100.5" stroke-dashoffset="100.5"></circle>
+              </svg>
+              <span class="ov-kpi-ring-val mono" id="kpi-progress-ring-val">••%</span>
+            </div>
+          </div>
         </article>
 
         <article class="surface-card kpi-card-lockable" role="button" tabindex="0" aria-label="Mở khóa xem Tín Chỉ Còn Phải Tích Lũy">
@@ -153,17 +164,6 @@
       </div>
 
       <div class="overview-grid">
-        <section class="surface-card">
-          <div class="section-header">
-            <div>
-              <h2 class="section-title">Tiến độ theo 5 khối kiến thức</h2>
-              <p class="section-desc">Xanh ngọc: Đã tích lũy · Vàng cam: Đang học HK2 · Xanh dương: Đang học HK1</p>
-            </div>
-            <span class="pill pill-brand">Mục tiêu tốt nghiệp: 3.20 (Giỏi)</span>
-          </div>
-          <div class="block-progress-list" id="overview-blocks"></div>
-        </section>
-
         <section class="surface-card today-dashboard-card">
           <div class="section-header" style="margin-bottom: 0.75rem;">
             <div>
@@ -185,11 +185,29 @@
             <div class="today-dash-box">
               <div class="today-dash-head">
                 <span class="today-dash-title">✅ Todolist (3 ngày tới)</span>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-today-jump-tasks">Mở Todolist →</button>
+                <div style="display: flex; gap: 0.2rem; align-items: center;">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-today-quick-add-task" title="Thêm việc mới">+ Việc</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-today-jump-tasks">Mở →</button>
+                </div>
               </div>
               <div id="overview-due-todos" class="today-dash-list"></div>
             </div>
           </div>
+        </section>
+
+        <section class="surface-card ov-blocks-card">
+          <div class="section-header" style="margin-bottom: 0.65rem;">
+            <div>
+              <h2 class="section-title">5 khối kiến thức</h2>
+              <div class="ov-block-legend">
+                <span><i class="dot-done"></i>Đã học</span>
+                <span><i class="dot-hk2"></i>HK2</span>
+                <span><i class="dot-hk1"></i>HK1</span>
+              </div>
+            </div>
+            <span class="pill pill-brand">Mục tiêu 3.20</span>
+          </div>
+          <div class="block-progress-list" id="overview-blocks"></div>
         </section>
       </div>
 
@@ -197,9 +215,9 @@
         <div class="section-header">
           <div>
             <h2 class="section-title">Cột mốc Thi &amp; Pretest gần nhất</h2>
-            <p class="section-desc">3 lịch kiểm tra kế tiếp tính từ ngày hôm nay</p>
+            <p class="section-desc">3 lịch kiểm tra kế tiếp tính từ ngày hôm nay (đếm ngược GMT+7)</p>
           </div>
-          <button type="button" class="btn btn-sm" id="btn-jump-schedule">Xem toàn bộ 191 lịch →</button>
+          <button type="button" class="btn btn-sm" id="btn-jump-schedule">Xem toàn bộ lịch →</button>
         </div>
         <div class="upcoming-list" id="overview-upcoming-exams"></div>
       </section>
@@ -879,7 +897,7 @@
             <p class="section-desc">Theo dõi phiên bản web, trạng thái Online/Offline và lần online gần nhất giữa Laptop, iPad và iPhone qua GitHub Gist.</p>
           </div>
           <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-            <span class="pill pill-brand mono" id="overview-app-version">1.6.261226</span>
+            <span class="pill pill-brand mono" id="overview-app-version">1.7.261226</span>
             <button type="button" class="btn btn-sm" id="btn-sync-device-now">↻ Đồng bộ thiết bị</button>
           </div>
         </div>
@@ -900,7 +918,7 @@
             <h2 class="section-title">ℹ️ Thông tin phiên bản MyMedJourn</h2>
             <p class="section-desc">Chi tiết bản dựng hiện tại và trạng thái kết nối các dịch vụ đồng bộ.</p>
           </div>
-          <span class="pill pill-brand mono" id="subpage-version-badge">1.6.261226</span>
+          <span class="pill pill-brand mono" id="subpage-version-badge">1.7.261226</span>
         </div>
 
         <div class="subpage-info-grid">
@@ -940,7 +958,7 @@
 
       <div class="cl-hero">
         <div>
-          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 1.6.261226</h2>
+          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 1.7.261226</h2>
           <p class="cl-hero-sub" id="changelog-subtitle">Cập nhật ngày 25/12/2026. Bấm vào từng dòng để xem chi tiết.</p>
         </div>
         <div class="cl-stats">
@@ -1015,7 +1033,7 @@
         <div>
           <h3 class="app-footer-heading">THÔNG TIN</h3>
           <div class="app-footer-list">
-            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 1.6.261226</button>
+            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 1.7.261226</button>
             <button type="button" class="app-footer-link" id="btn-open-changelog" data-footer-page="sub-changelog">Lịch sử cập nhật</button>
           </div>
         </div>
@@ -1029,7 +1047,7 @@
       </div>
 
       <div class="app-footer-bottom">
-        <div id="footer-bottom-version">MyMedJourn · phiên bản 1.6.261226</div>
+        <div id="footer-bottom-version">MyMedJourn · phiên bản 1.7.261226</div>
         <div>© 2026 nguyntkiet · Bảo lưu mọi quyền. Không sửa hay đăng lại trang khi chưa được chủ sở hữu đồng ý.</div>
       </div>
     </div>
@@ -1361,7 +1379,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js" defer></script>
-  <script src="./bsnt-data.js?v=1.6.261226.1" defer></script>
-  <script src="./app.js?v=1.6.261226.1" defer></script>
+  <script src="./bsnt-data.js?v=1.7.261226.1" defer></script>
+  <script src="./app.js?v=1.7.261226.1" defer></script>
 </body>
 </html>

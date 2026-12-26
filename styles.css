@@ -149,7 +149,7 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=1.6.261226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=1.7.261226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -656,9 +656,9 @@ button,
 /* Overview Split Grid */
 .overview-grid {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  gap: 1.15rem;
-  margin-bottom: 1.25rem;
+  grid-template-columns: 1.35fr 0.85fr;
+  gap: 1.05rem;
+  margin-bottom: 1.1rem;
 }
 
 .section-header {
@@ -6049,6 +6049,112 @@ body.is-morphing-page .exam-prep-shell {
   display: flex;
   justify-content: flex-end;
   gap: 0.35rem;
+}
+
+/* Tab 1 (Tổng quan) Compact KPIs, Progress Ring & Clickable Blocks */
+.kpi-privacy-bar.is-compact {
+  padding: 0.42rem 0.78rem;
+  margin-bottom: 0.65rem;
+}
+
+.ov-kpi-grid {
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.ov-kpi-grid > .surface-card {
+  padding: 0.88rem 1.05rem;
+}
+
+.ov-kpi-ring-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.ov-kpi-ring {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+.ov-kpi-ring svg {
+  width: 44px;
+  height: 44px;
+  transform: rotate(-90deg);
+}
+
+.ov-kpi-ring-bg {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.2);
+  stroke-width: 3.4;
+}
+
+.ov-kpi-ring-fg {
+  fill: none;
+  stroke: var(--brand-primary);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.ov-kpi-ring-val {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.ov-block-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.ov-block-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.ov-block-legend i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.ov-block-legend .dot-done { background: var(--brand-primary); }
+.ov-block-legend .dot-hk2 { background: var(--amber-accent); }
+.ov-block-legend .dot-hk1 { background: var(--blue-accent); }
+
+.block-progress-item.is-clickable {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 0.35rem 0.48rem;
+  margin: 0 -0.48rem;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s var(--ease-spring);
+}
+
+.block-progress-item.is-clickable:hover {
+  background: var(--glass-well);
+  border-color: var(--glass-border);
+  transform: translate3d(2px, 0, 0);
 }
 
 @media (max-width: 900px) {

@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.7.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Cải tiến giao diện Tab 1 Tổng quan (mục 1-4)" },
+      ],
+    },
+    {
       version: "1.6.261226",
       date: "26/12/2026",
       title: "Cập nhật tự động",
@@ -2149,11 +2157,16 @@
     const reqEl = document.getElementById("kpi-required-gpa");
     const reqSubEl = document.getElementById("kpi-required-sub");
 
+    const ringFgEl = document.getElementById("kpi-progress-ring-fg");
+    const ringValEl = document.getElementById("kpi-progress-ring-val");
+
     if (!kpiUnlocked) {
       document.getElementById("kpi-current-gpa").textContent = "••••";
       document.getElementById("kpi-current-pts").textContent = "••• điểm hệ số / •• TC";
       document.getElementById("kpi-progress-tc").textContent = "•• / •••";
       document.getElementById("kpi-progress-sub").textContent = "Chạm để mở khóa xem chi tiết";
+      if (ringFgEl) ringFgEl.setAttribute("stroke-dashoffset", "100.5");
+      if (ringValEl) ringValEl.textContent = "••%";
       document.getElementById("kpi-remaining-tc").textContent = "••• TC";
       document.getElementById("kpi-remaining-sub").textContent = "Chạm để mở khóa xem chi tiết";
       reqEl.textContent = "••••";
@@ -2162,10 +2175,16 @@
       document.getElementById("kpi-current-gpa").textContent = m.currentGpa.toFixed(2);
       document.getElementById("kpi-current-pts").textContent = `${m.completedPoints.toFixed(1)} điểm hệ số / ${m.completedCredits} TC`;
 
-      const pct = ((m.completedCredits / m.totalCredits) * 100).toFixed(1);
+      const pctNum = (m.completedCredits / m.totalCredits) * 100;
+      const pct = pctNum.toFixed(1);
       document.getElementById("kpi-progress-tc").textContent = `${m.completedCredits} / ${m.totalCredits}`;
       const hk1SubNote = m.hk1Credits > 0 ? ` · ${m.hk1Credits} TC HK1` : "";
       document.getElementById("kpi-progress-sub").textContent = `Hoàn thành ${pct}% · Đang học ${m.hk2Credits} TC HK2${hk1SubNote}`;
+      if (ringFgEl) {
+        const circ = 100.5;
+        ringFgEl.setAttribute("stroke-dashoffset", (circ - (circ * Math.min(100, pctNum)) / 100).toFixed(1));
+      }
+      if (ringValEl) ringValEl.textContent = `${Math.round(pctNum)}%`;
 
       const pureRemaining = Math.max(0, m.remainingCredits - m.hk2Credits - m.hk1Credits);
       document.getElementById("kpi-remaining-tc").textContent = `${m.remainingCredits} TC`;
@@ -2191,7 +2210,7 @@
     const hk1Badge = document.getElementById("nav-hk1-badge");
     if (hk1Badge) hk1Badge.textContent = `${m.hk1Credits} TC`;
 
-    // 5-block progress bars
+    // 5-block progress bars (compact clickable items jumping to Tab 7)
     const blockContainer = document.getElementById("overview-blocks");
     blockContainer.innerHTML = Object.keys(window.BLOCK_META)
       .map((key) => {
@@ -2201,21 +2220,21 @@
         const hk2Pct = Math.min(100 - donePct, (st.hk2 / meta.targetCredits) * 100);
         const hk1Pct = Math.min(100 - donePct - hk2Pct, (st.hk1 / meta.targetCredits) * 100);
         const notes = [];
-        if (st.hk2 > 0) notes.push(`+${st.hk2} TC HK2`);
-        if (st.hk1 > 0) notes.push(`+${st.hk1} TC HK1`);
-        const noteStr = notes.length > 0 ? ` (${notes.join(", ")})` : "";
+        if (st.hk2 > 0) notes.push(`+${st.hk2} HK2`);
+        if (st.hk1 > 0) notes.push(`+${st.hk1} HK1`);
+        const noteStr = notes.length > 0 ? ` · ${notes.join(", ")}` : "";
         return `
-          <div class="block-progress-item">
+          <button type="button" class="block-progress-item is-clickable" data-ov-jump-block="${escapeHtml(key)}" title="Mở khối này trong Tab Chương trình">
             <div class="block-progress-meta">
               <span class="block-progress-name">${escapeHtml(meta.title)}</span>
-              <span class="block-progress-nums mono">${st.completed} / ${meta.targetCredits} TC${escapeHtml(noteStr)}</span>
+              <span class="block-progress-nums mono">${st.completed}/${meta.targetCredits} TC${escapeHtml(noteStr)}</span>
             </div>
             <div class="progress-track">
-              <div class="progress-fill-done" style="width: ${donePct.toFixed(1)}%" title="Đã học: ${st.completed} TC"></div>
-              <div class="progress-fill-hk2" style="width: ${hk2Pct.toFixed(1)}%" title="Đang học HK2: ${st.hk2} TC"></div>
-              <div class="progress-fill-hk1" style="width: ${hk1Pct.toFixed(1)}%" title="Đang học HK1: ${st.hk1} TC"></div>
+              <div class="progress-fill-done" style="width: ${donePct.toFixed(1)}%"></div>
+              <div class="progress-fill-hk2" style="width: ${hk2Pct.toFixed(1)}%"></div>
+              <div class="progress-fill-hk1" style="width: ${hk1Pct.toFixed(1)}%"></div>
             </div>
-          </div>
+          </button>
         `;
       })
       .join("");
@@ -2342,7 +2361,12 @@
       }
     }
 
-    // Top 3 Upcoming Exams / Pretests
+    // Top 3 Upcoming Exams / Pretests (live GMT+7 countdown)
+    const jumpSchedBtn = document.getElementById("btn-jump-schedule");
+    if (jumpSchedBtn) {
+      jumpSchedBtn.textContent = `Xem toàn bộ ${state.events.length} lịch →`;
+    }
+
     const upcomingExams = state.events
       .filter((e) => (e.type === "exam" || e.type === "pretest") && e.date >= today)
       .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
@@ -2354,15 +2378,20 @@
     } else {
       upcomingEl.innerHTML = upcomingExams
         .map((ev) => {
-          const diff = daysBetween(today, ev.date);
-          const diffLabel = diff === 0 ? "Hôm nay" : diff === 1 ? "Ngày mai" : `Còn ${diff} ngày`;
+          const iso = buildEventTimestampISO(ev);
+          const cd = getExamCountdown(iso);
+          const cdLabel = cd ? cd.label : `Còn ${daysBetween(today, ev.date)} ngày`;
+          const cdTier = cd ? cd.tier : "is-normal";
           const badgeClass = ev.type === "exam" ? "pill-rose" : "pill-amber";
           const typeLabel = ev.type === "exam" ? "Thi chính thức" : "Pretest";
           return `
             <div class="upcoming-item">
               <div class="upcoming-top">
                 <span class="pill ${badgeClass}">${typeLabel}</span>
-                <span class="pill pill-neutral mono">${diffLabel}</span>
+                <span class="exam-prep-countdown-pill ${cdTier} mono" style="margin:0;padding:0.12rem 0.5rem;font-size:0.7rem;" data-ep-countdown="${escapeHtml(iso)}">
+                  <span class="ep-cd-dot" aria-hidden="true"></span>
+                  <span class="ep-cd-text">${escapeHtml(cdLabel)}</span>
+                </span>
               </div>
               <div class="upcoming-title">${escapeHtml(ev.title)}</div>
               <div class="upcoming-meta mono">
@@ -2374,6 +2403,7 @@
           `;
         })
         .join("");
+      if (typeof ExamCountdownEngine !== "undefined") ExamCountdownEngine.tick();
     }
     renderDevices();
   }
@@ -6854,6 +6884,31 @@
     const todayJumpTasks = document.getElementById("btn-today-jump-tasks");
     if (todayJumpTasks) {
       todayJumpTasks.addEventListener("click", () => switchTab("tasks"));
+    }
+
+    const todayQuickAddTask = document.getElementById("btn-today-quick-add-task");
+    if (todayQuickAddTask) {
+      todayQuickAddTask.addEventListener("click", () => {
+        switchTab("tasks", { scrollTop: true });
+        setTimeout(() => document.getElementById("task-title-input")?.focus(), 140);
+      });
+    }
+
+    const ovBlocksEl = document.getElementById("overview-blocks");
+    if (ovBlocksEl) {
+      ovBlocksEl.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-ov-jump-block]");
+        if (!btn) return;
+        const blockKey = btn.getAttribute("data-ov-jump-block");
+        if (!blockKey) return;
+        curriculumOpenBlocks = new Set([blockKey]);
+        state.curriculumFilter = "all";
+        state.curriculumSearch = "";
+        const searchInp = document.getElementById("input-curr-search");
+        if (searchInp) searchInp.value = "";
+        renderCurriculum();
+        switchTab("curriculum", { scrollTop: true });
+      });
     }
 
     const hk1PickBtn = document.getElementById("btn-hk1-pick-courses");
