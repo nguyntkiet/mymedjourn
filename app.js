@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.9.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Nới rộng thanh tab trên, đồng bộ font/số tab 9 toàn web và đóng mặc định mục Tab 7 & BSNT" },
+      ],
+    },
+    {
       version: "1.8.261226",
       date: "26/12/2026",
       title: "Cập nhật tự động",
@@ -3014,10 +3022,7 @@
     const blockKeys = Object.keys(window.BLOCK_META);
 
     if (curriculumOpenBlocks === null) {
-      const activeBlocks = blockKeys.filter((k) =>
-        state.courses.some((c) => c.block === k && (c.status === "hk2" || c.status === "hk1"))
-      );
-      curriculumOpenBlocks = new Set(activeBlocks.length > 0 ? [activeBlocks[0]] : [blockKeys[0]]);
+      curriculumOpenBlocks = new Set();
     }
 
     const forceExpandAll = Boolean(q || state.curriculumFilter !== "all");
@@ -3901,7 +3906,7 @@
     if (!data || !kpiGrid || !container) return;
 
     if (bsntOpenSubjects === null) {
-      bsntOpenSubjects = new Set([data.subjects[0]?.id || "hue_sl"]);
+      bsntOpenSubjects = new Set();
     }
 
     let totalTopics = 0;

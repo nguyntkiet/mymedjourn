@@ -140,6 +140,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-variant-numeric: tabular-nums lining-nums;
   transition: background-color 0.2s ease, color 0.2s ease;
   -webkit-tap-highlight-color: transparent;
   position: relative;
@@ -150,13 +151,14 @@ input,
 select,
 textarea {
   font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .app-bg-photo {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=1.8.261226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=1.9.261226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -269,16 +271,18 @@ textarea {
 .nav-bar-wrap {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 0 1.25rem 0.75rem;
+  padding: 0.1rem 1.25rem 0.9rem;
 }
 
 .tab-nav {
   position: relative;
   display: flex;
-  gap: 0.24rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.42rem;
   background: var(--bg-surface-subtle);
-  padding: 0.28rem;
-  border-radius: 13px;
+  padding: 0.36rem 0.44rem;
+  border-radius: 15px;
   border: 1px solid var(--glass-border);
   overflow-x: auto;
   scrollbar-width: none;
@@ -290,11 +294,11 @@ textarea {
 
 .tab-nav-indicator {
   position: absolute;
-  top: 0.28rem;
+  top: 0.36rem;
   left: 0;
   width: 100px;
-  height: calc(100% - 0.56rem);
-  border-radius: 10px;
+  height: calc(100% - 0.72rem);
+  border-radius: 11px;
   background: rgba(255, 255, 255, 0.09);
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -320,16 +324,18 @@ textarea {
   background: transparent;
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   font-weight: 600;
-  padding: 0.54rem 0.64rem;
-  min-height: 42px;
-  border-radius: 10px;
+  padding: 0.58rem 0.86rem;
+  min-height: 44px;
+  border-radius: 11px;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 0.36rem;
+  justify-content: center;
+  gap: 0.44rem;
   transition: background-color 0.18s var(--ease-spring), color 0.18s ease, transform 0.16s var(--ease-spring);
 }
 
@@ -355,9 +361,10 @@ textarea {
 }
 
 .tab-badge {
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  padding: 0.12rem 0.48rem;
+  font-variant-numeric: tabular-nums lining-nums;
+  padding: 0.14rem 0.52rem;
   border-radius: 999px;
   background: var(--brand-soft);
   color: var(--brand-text);
