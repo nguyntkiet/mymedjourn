@@ -149,7 +149,7 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=1.0.261226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=1.1.261226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -5758,6 +5758,193 @@ body.is-morphing-page .exam-prep-shell {
     display: none;
   }
   .bsnt-topic-list.is-wide {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   Tab 4 (Todolist) Compact Liquid Glass Layout
+   ========================================================================== */
+.tasks-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+}
+
+.tasks-kpi-chip {
+  appearance: none;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  color: var(--text-primary);
+  transition: transform 0.18s var(--ease-spring), border-color 0.18s ease;
+}
+
+.tasks-kpi-chip:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: var(--glass-border-hover);
+}
+
+.tasks-kpi-chip:active {
+  transform: scale(0.98);
+}
+
+.tasks-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.tasks-kpi-chip strong {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.tasks-kpi-chip small {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.tasks-composer-card {
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.85rem;
+}
+
+.tasks-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.tasks-quick-course {
+  flex: 0 1 230px;
+  min-width: 170px;
+}
+
+.tasks-quick-input {
+  flex: 2 1 240px;
+  min-width: 180px;
+}
+
+.tasks-composer-extra {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tasks-composer-extra[hidden],
+.tasks-focus-bar[hidden] {
+  display: none !important;
+}
+
+.tasks-focus-bar {
+  margin-bottom: 0.85rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(244, 63, 94, 0.09) 0%, rgba(15, 23, 42, 0.55) 100%);
+  border: 1px solid rgba(244, 63, 94, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.tasks-focus-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.48rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--rose-text);
+}
+
+.tasks-focus-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.tasks-focus-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 10px;
+  background: var(--glass-well);
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+  transition: border-color 0.16s ease, transform 0.16s var(--ease-spring);
+}
+
+.tasks-focus-item:hover {
+  border-color: var(--glass-border-hover);
+  transform: translate3d(0, -1px, 0);
+}
+
+.tasks-focus-title {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.tasks-card-add-btn {
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.tasks-done-details {
+  margin-top: 0.35rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 10px;
+  background: var(--glass-well);
+  border: 1px solid var(--glass-border);
+}
+
+.tasks-done-details summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  list-style: none;
+}
+
+.tasks-done-details[open] summary {
+  margin-bottom: 0.45rem;
+}
+
+@media (max-width: 900px) {
+  .tasks-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .tasks-composer-extra {
     grid-template-columns: 1fr;
   }
 }

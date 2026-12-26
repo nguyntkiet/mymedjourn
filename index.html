@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=1.0.261226.1" />
+  <link rel="stylesheet" href="./styles.css?v=1.1.261226.1" />
 </head>
 <body>
   <div class="app-bg-photo" aria-hidden="true"></div>
@@ -328,72 +328,49 @@
 
     <!-- TAB 4: ĐẦU VIỆC MÔN HỌC (STUDY TODOLIST) -->
     <section id="panel-tasks" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-tasks">
-      <div class="kpi-grid">
-        <article class="surface-card">
-          <div class="kpi-label">
-            <span>Việc Chưa Hoàn Thành</span>
-            <span class="pill pill-amber">Đang làm</span>
-          </div>
-          <div class="kpi-value amber mono" id="tasks-kpi-pending">0</div>
-          <div class="kpi-sub" id="tasks-kpi-pending-sub">Ưu tiên cao: 0 việc</div>
-        </article>
-
-        <article class="surface-card">
-          <div class="kpi-label">
-            <span>Đã Hoàn Thành</span>
-            <span class="pill pill-brand">Tiến độ</span>
-          </div>
-          <div class="kpi-value brand mono" id="tasks-kpi-done">0</div>
-          <div class="kpi-sub" id="tasks-kpi-rate">Tỷ lệ hoàn thành: 0%</div>
-        </article>
-
-        <article class="surface-card">
-          <div class="kpi-label">
-            <span>Sắp Đến Hạn / Quá Hạn</span>
-            <span class="pill pill-rose">Trong 3 ngày</span>
-          </div>
-          <div class="kpi-value mono" id="tasks-kpi-due">0</div>
-          <div class="kpi-sub" id="tasks-kpi-due-sub">Không có đầu việc quá hạn</div>
-        </article>
-
-        <article class="surface-card">
-          <div class="kpi-label">
-            <span>Môn Học Đang Theo Dõi</span>
-            <span class="pill pill-blue">Danh mục</span>
-          </div>
-          <div class="kpi-value mono" id="tasks-kpi-subjects">0</div>
-          <div class="kpi-sub">Nhóm tự động theo học phần</div>
-        </article>
+      <!-- Compact 4-Chip KPI Strip -->
+      <div class="tasks-kpi-strip">
+        <button type="button" class="tasks-kpi-chip" data-task-kpi="pending">
+          <span class="tasks-kpi-label">Chưa xong</span>
+          <strong class="mono amber" id="tasks-kpi-pending">0</strong>
+          <small id="tasks-kpi-pending-sub">Ưu tiên cao: 0 việc</small>
+        </button>
+        <button type="button" class="tasks-kpi-chip" data-task-kpi="done">
+          <span class="tasks-kpi-label">Hoàn thành</span>
+          <strong class="mono brand" id="tasks-kpi-done">0</strong>
+          <small id="tasks-kpi-rate">0%</small>
+        </button>
+        <button type="button" class="tasks-kpi-chip" data-task-kpi="high">
+          <span class="tasks-kpi-label">Sắp / Quá hạn</span>
+          <strong class="mono" id="tasks-kpi-due">0</strong>
+          <small id="tasks-kpi-due-sub">Không quá hạn</small>
+        </button>
+        <button type="button" class="tasks-kpi-chip" data-task-kpi="all">
+          <span class="tasks-kpi-label">Môn theo dõi</span>
+          <strong class="mono" id="tasks-kpi-subjects">0</strong>
+          <small>Nhóm theo học phần</small>
+        </button>
       </div>
 
-      <!-- Add Task Form Card -->
-      <section class="surface-card" style="margin-bottom: 1.15rem;">
-        <div class="section-header" style="margin-bottom: 0.75rem;">
-          <div>
-            <h2 class="section-title">Thêm đầu việc mới cho môn học</h2>
-            <p class="section-desc">Chỉ hiển thị các môn chưa thi xong (đang học hoặc chưa học). Khi chốt điểm một môn, đầu việc của môn đó sẽ tự động được dọn sạch.</p>
-          </div>
-        </div>
-
+      <!-- 1-Line Quick-Add Composer -->
+      <section class="surface-card tasks-composer-card">
         <form id="form-add-task" class="task-composer">
-          <div class="task-composer-row">
-            <div class="form-field" style="min-width: 220px; flex: 1.2;">
-              <label for="task-course-select">Môn học *</label>
-              <select id="task-course-select" class="select-control" required></select>
-            </div>
-            <div class="form-field" style="min-width: 240px; flex: 2;">
-              <label for="task-title-input">Nội dung việc cần làm *</label>
-              <input
-                type="text"
-                id="task-title-input"
-                class="input-control"
-                placeholder="Nhập nội dung việc cần làm..."
-                required
-              />
-            </div>
+          <div class="tasks-quick-row">
+            <select id="task-course-select" class="select-control tasks-quick-course" aria-label="Chọn môn học" required></select>
+            <input
+              type="text"
+              id="task-title-input"
+              class="input-control tasks-quick-input"
+              placeholder="Thêm việc cần làm nhanh (Enter để lưu)..."
+              required
+            />
+            <button type="button" class="btn btn-sm" id="btn-task-options-toggle" aria-expanded="false" aria-controls="task-composer-extra" title="Chọn phân loại, mức ưu tiên và hạn">
+              ⚙ Tùy chọn
+            </button>
+            <button type="submit" class="btn btn-primary btn-sm tasks-quick-submit">+ Thêm</button>
           </div>
 
-          <div class="task-composer-row task-composer-meta">
+          <div id="task-composer-extra" class="tasks-composer-extra" hidden>
             <div class="form-field">
               <label for="task-tag-select">Phân loại</label>
               <select id="task-tag-select" class="select-control">
@@ -416,15 +393,14 @@
               <label for="task-due-input">Hạn hoàn thành</label>
               <input type="date" id="task-due-input" class="input-control mono" />
             </div>
-            <div class="form-field task-submit-wrap">
-              <label aria-hidden="true">&nbsp;</label>
-              <button type="submit" class="btn btn-primary" style="width: 100%;">+ Thêm đầu việc</button>
-            </div>
           </div>
         </form>
       </section>
 
-      <!-- Filter Bar for Tasks -->
+      <!-- Smart Focus Bar (urgent/overdue/high-priority tasks) -->
+      <div id="tasks-focus-bar" class="tasks-focus-bar" hidden></div>
+
+      <!-- Filter Bar & View Mode Switcher -->
       <div class="toolbar">
         <div class="filter-pills" role="group" aria-label="Bộ lọc trạng thái đầu việc">
           <button type="button" class="filter-pill active" data-task-filter="all">Tất cả</button>
@@ -433,8 +409,12 @@
           <button type="button" class="filter-pill" data-task-filter="high">Ưu tiên cao</button>
         </div>
 
-        <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center;">
-          <select id="select-task-course-filter" class="select-control" aria-label="Lọc theo môn học" style="max-width: 260px;">
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+          <div class="view-switcher" role="group" aria-label="Chế độ xem đầu việc">
+            <button type="button" class="view-switch-btn active" data-task-view="by_subject">Theo môn</button>
+            <button type="button" class="view-switch-btn" data-task-view="by_due">Theo hạn</button>
+          </div>
+          <select id="select-task-course-filter" class="select-control" aria-label="Lọc theo môn học" style="max-width: 220px;">
             <option value="all">Tất cả các môn có việc</option>
           </select>
           <input
@@ -442,13 +422,13 @@
             id="input-task-search"
             class="input-control"
             placeholder="Tìm đầu việc..."
-            style="min-width: 190px;"
+            style="min-width: 170px;"
             aria-label="Tìm kiếm đầu việc"
           />
         </div>
       </div>
 
-      <!-- Subject Todo Lists Container -->
+      <!-- Subject / Due-Date Todo Lists Container -->
       <div id="tasks-groups-container" class="tasks-groups-grid"></div>
     </section>
 
@@ -899,7 +879,7 @@
             <p class="section-desc">Theo dõi phiên bản web, trạng thái Online/Offline và lần online gần nhất giữa Laptop, iPad và iPhone qua GitHub Gist.</p>
           </div>
           <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-            <span class="pill pill-brand mono" id="overview-app-version">1.0.261226</span>
+            <span class="pill pill-brand mono" id="overview-app-version">1.1.261226</span>
             <button type="button" class="btn btn-sm" id="btn-sync-device-now">↻ Đồng bộ thiết bị</button>
           </div>
         </div>
@@ -920,7 +900,7 @@
             <h2 class="section-title">ℹ️ Thông tin phiên bản MyMedJourn</h2>
             <p class="section-desc">Chi tiết bản dựng hiện tại và trạng thái kết nối các dịch vụ đồng bộ.</p>
           </div>
-          <span class="pill pill-brand mono" id="subpage-version-badge">1.0.261226</span>
+          <span class="pill pill-brand mono" id="subpage-version-badge">1.1.261226</span>
         </div>
 
         <div class="subpage-info-grid">
@@ -960,7 +940,7 @@
 
       <div class="cl-hero">
         <div>
-          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 1.0.261226</h2>
+          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 1.1.261226</h2>
           <p class="cl-hero-sub" id="changelog-subtitle">Cập nhật ngày 25/12/2026. Bấm vào từng dòng để xem chi tiết.</p>
         </div>
         <div class="cl-stats">
@@ -1035,7 +1015,7 @@
         <div>
           <h3 class="app-footer-heading">THÔNG TIN</h3>
           <div class="app-footer-list">
-            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 1.0.261226</button>
+            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 1.1.261226</button>
             <button type="button" class="app-footer-link" id="btn-open-changelog" data-footer-page="sub-changelog">Lịch sử cập nhật</button>
           </div>
         </div>
@@ -1049,7 +1029,7 @@
       </div>
 
       <div class="app-footer-bottom">
-        <div id="footer-bottom-version">MyMedJourn · phiên bản 1.0.261226</div>
+        <div id="footer-bottom-version">MyMedJourn · phiên bản 1.1.261226</div>
         <div>© 2026 nguyntkiet · Bảo lưu mọi quyền. Không sửa hay đăng lại trang khi chưa được chủ sở hữu đồng ý.</div>
       </div>
     </div>
@@ -1381,7 +1361,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js" defer></script>
-  <script src="./bsnt-data.js?v=1.0.261226.1" defer></script>
-  <script src="./app.js?v=1.0.261226.1" defer></script>
+  <script src="./bsnt-data.js?v=1.1.261226.1" defer></script>
+  <script src="./app.js?v=1.1.261226.1" defer></script>
 </body>
 </html>

@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.1.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Thiết kế lại tab Todolist với KPI strip, thêm nhanh 1 dòng, Cần làm ngay và xem Theo hạn" },
+      ],
+    },
+    {
       version: "1.0.261226",
       date: "26/12/2026",
       title: "Cập nhật tự động",
@@ -2585,6 +2593,71 @@
     }
   }
 
+  let taskViewMode = "by_subject"; // "by_subject" | "by_due"
+
+  function renderTaskRowHtml(t, today, showCourseBadge) {
+    const tagMeta = TASK_TAG_LABELS[t.tag] || TASK_TAG_LABELS.other;
+    const prioMeta = TASK_PRIORITY_LABELS[t.priority] || TASK_PRIORITY_LABELS.medium;
+    let dueBadge = "";
+    if (t.dueDate) {
+      const diff = daysBetween(today, t.dueDate);
+      if (t.done) {
+        dueBadge = `<span class="pill pill-neutral mono">📅 ${formatDayMonthVN(t.dueDate)}</span>`;
+      } else if (diff < 0) {
+        dueBadge = `<span class="pill pill-rose mono">Quá hạn ${Math.abs(diff)}d (${formatDayMonthVN(t.dueDate)})</span>`;
+      } else if (diff === 0) {
+        dueBadge = `<span class="pill pill-rose mono">Hôm nay</span>`;
+      } else if (diff <= 3) {
+        dueBadge = `<span class="pill pill-amber mono">Còn ${diff}d (${formatDayMonthVN(t.dueDate)})</span>`;
+      } else {
+        dueBadge = `<span class="pill pill-neutral mono">📅 ${formatDayMonthVN(t.dueDate)}</span>`;
+      }
+    }
+    const courseChip = showCourseBadge
+      ? `<span class="pill pill-blue">${escapeHtml(getSubjectInfo(t.courseId).name)}</span>`
+      : "";
+
+    return `
+      <div class="task-item ${t.done ? "is-done" : ""}">
+        <input
+          type="checkbox"
+          class="task-checkbox"
+          data-action="toggle-task"
+          data-id="${escapeHtml(t.id)}"
+          ${t.done ? "checked" : ""}
+          aria-label="Đánh dấu hoàn thành: ${escapeHtml(t.title)}"
+        />
+        <div class="task-item-body">
+          <div class="task-item-title">${escapeHtml(t.title)}</div>
+          <div class="task-item-meta">
+            ${courseChip}
+            <span class="pill ${tagMeta.cls}">${tagMeta.label}</span>
+            ${t.priority === "high" ? `<span class="pill ${prioMeta.cls}">${prioMeta.label}</span>` : ""}
+            ${dueBadge}
+          </div>
+        </div>
+        <div class="task-item-actions">
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-action="edit-task"
+            data-id="${escapeHtml(t.id)}"
+            title="Sửa đầu việc &amp; Hạn hoàn thành"
+            aria-label="Sửa ${escapeHtml(t.title)}"
+          >✎</button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-action="delete-task"
+            data-id="${escapeHtml(t.id)}"
+            title="Xóa đầu việc"
+            aria-label="Xóa ${escapeHtml(t.title)}"
+          >✕</button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderTasks() {
     populateTaskCourseSelect();
 
@@ -2596,16 +2669,22 @@
 
     let dueSoonCount = 0;
     let overdueCount = 0;
+    const urgentTasks = [];
     state.todos.forEach((t) => {
-      if (t.done || !t.dueDate) return;
-      const diff = daysBetween(today, t.dueDate);
-      if (diff < 0) {
+      if (t.done) return;
+      const diff = t.dueDate ? daysBetween(today, t.dueDate) : null;
+      if (diff !== null && diff < 0) {
         overdueCount++;
         dueSoonCount++;
-      } else if (diff <= 3) {
+        urgentTasks.push({ t, rank: 0, diff });
+      } else if (diff !== null && diff <= 3) {
         dueSoonCount++;
+        urgentTasks.push({ t, rank: 1, diff });
+      } else if (t.priority === "high") {
+        urgentTasks.push({ t, rank: 2, diff: diff !== null ? diff : 999 });
       }
     });
+    urgentTasks.sort((a, b) => a.rank - b.rank || a.diff - b.diff);
 
     const uniqueSubjects = new Set(state.todos.map((t) => t.courseId));
 
@@ -2618,15 +2697,58 @@
     document.getElementById("tasks-kpi-pending-sub").textContent = `Ưu tiên cao: ${highPending} việc`;
     document.getElementById("tasks-kpi-done").textContent = String(doneCount);
     const rate = total > 0 ? Math.round((doneCount / total) * 100) : 0;
-    document.getElementById("tasks-kpi-rate").textContent = `Tỷ lệ hoàn thành: ${rate}%`;
+    document.getElementById("tasks-kpi-rate").textContent = `${rate}%`;
     document.getElementById("tasks-kpi-due").textContent = String(dueSoonCount);
     document.getElementById("tasks-kpi-due-sub").textContent =
-      overdueCount > 0 ? `Có ${overdueCount} việc đã quá hạn!` : "Không có đầu việc quá hạn";
+      overdueCount > 0 ? `${overdueCount} quá hạn` : "Không quá hạn";
     document.getElementById("tasks-kpi-subjects").textContent = String(uniqueSubjects.size);
 
-    // Filter pills active state
+    // Smart Focus Bar
+    const focusBar = document.getElementById("tasks-focus-bar");
+    if (focusBar) {
+      if (urgentTasks.length > 0 && state.taskFilter !== "done") {
+        focusBar.hidden = false;
+        const focusItemsHtml = urgentTasks
+          .slice(0, 5)
+          .map(({ t, diff }) => {
+            const subj = getSubjectInfo(t.courseId);
+            const tagText =
+              diff < 0
+                ? `Quá hạn ${Math.abs(diff)}d`
+                : diff === 0
+                  ? "Hôm nay"
+                  : diff <= 3
+                    ? `Còn ${diff}d`
+                    : "Gấp";
+            return `
+              <label class="tasks-focus-item">
+                <input type="checkbox" class="task-checkbox" data-action="toggle-task" data-id="${escapeHtml(t.id)}" />
+                <span class="tasks-focus-title">${escapeHtml(t.title)}</span>
+                <span class="pill pill-neutral">${escapeHtml(subj.name)}</span>
+                <span class="pill ${diff !== null && diff <= 0 ? "pill-rose" : "pill-amber"} mono">${tagText}</span>
+              </label>
+            `;
+          })
+          .join("");
+        focusBar.innerHTML = `
+          <div class="tasks-focus-head">
+            <span>⚡ Cần làm ngay</span>
+            <span class="pill pill-rose mono">${urgentTasks.length} việc</span>
+          </div>
+          <div class="tasks-focus-list">${focusItemsHtml}</div>
+        `;
+      } else {
+        focusBar.hidden = true;
+        focusBar.innerHTML = "";
+      }
+    }
+
+    // Filter pills & view switcher active state
     document.querySelectorAll("[data-task-filter]").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-task-filter") === state.taskFilter);
+    });
+    document.querySelectorAll("[data-task-view]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-task-view") === taskViewMode);
     });
 
     // Course filter dropdown
@@ -2663,7 +2785,7 @@
 
     const container = document.getElementById("tasks-groups-container");
     if (state.todos.length === 0) {
-      container.innerHTML = `<div class="surface-card empty-state" style="grid-column: 1 / -1;">Chưa có đầu việc nào. Hãy chọn một môn học ở khung phía trên (ví dụ: các môn HK2) và thêm việc cần làm đầu tiên!</div>`;
+      container.innerHTML = `<div class="surface-card empty-state" style="grid-column: 1 / -1;">Chưa có đầu việc nào. Hãy chọn môn học ở thanh phía trên và nhập việc cần làm đầu tiên!</div>`;
       return;
     }
     if (filtered.length === 0) {
@@ -2671,24 +2793,9 @@
       return;
     }
 
-    // Group by courseId
-    const groups = new Map();
-    filtered.forEach((t) => {
-      if (!groups.has(t.courseId)) groups.set(t.courseId, []);
-      groups.get(t.courseId).push(t);
-    });
-
     const priorityRank = { high: 0, medium: 1, low: 2 };
-
-    let html = "";
-    groups.forEach((items, courseId) => {
-      const subj = getSubjectInfo(courseId);
-      const allForCourse = state.todos.filter((t) => t.courseId === courseId);
-      const doneForCourse = allForCourse.filter((t) => t.done).length;
-      const pctCourse = allForCourse.length > 0 ? Math.round((doneForCourse / allForCourse.length) * 100) : 0;
-
-      // Sort: pending first, then priority, then dueDate
-      items.sort((a, b) => {
+    const sortTasks = (arr) =>
+      arr.sort((a, b) => {
         if (a.done !== b.done) return a.done ? 1 : -1;
         if (priorityRank[a.priority] !== priorityRank[b.priority]) {
           return priorityRank[a.priority] - priorityRank[b.priority];
@@ -2699,66 +2806,77 @@
         return b.createdAt.localeCompare(a.createdAt);
       });
 
-      const itemsHtml = items
-        .map((t) => {
-          const tagMeta = TASK_TAG_LABELS[t.tag] || TASK_TAG_LABELS.other;
-          const prioMeta = TASK_PRIORITY_LABELS[t.priority] || TASK_PRIORITY_LABELS.medium;
-          let dueBadge = "";
-          if (t.dueDate) {
-            const diff = daysBetween(today, t.dueDate);
-            if (t.done) {
-              dueBadge = `<span class="pill pill-neutral mono">📅 ${formatDayMonthVN(t.dueDate)}</span>`;
-            } else if (diff < 0) {
-              dueBadge = `<span class="pill pill-rose mono">Quá hạn ${Math.abs(diff)} ngày (${formatDayMonthVN(t.dueDate)})</span>`;
-            } else if (diff === 0) {
-              dueBadge = `<span class="pill pill-rose mono">Hạn hôm nay</span>`;
-            } else if (diff <= 3) {
-              dueBadge = `<span class="pill pill-amber mono">Còn ${diff} ngày (${formatDayMonthVN(t.dueDate)})</span>`;
-            } else {
-              dueBadge = `<span class="pill pill-neutral mono">📅 ${formatDayMonthVN(t.dueDate)}</span>`;
-            }
-          }
+    if (taskViewMode === "by_due") {
+      const buckets = [
+        { id: "overdue", title: "🔴 Quá hạn", pill: "pill-rose", items: [] },
+        { id: "soon", title: "🟠 Hôm nay & 3 ngày tới", pill: "pill-amber", items: [] },
+        { id: "later", title: "🔵 Sắp tới", pill: "pill-blue", items: [] },
+        { id: "nodate", title: "⚪ Chưa đặt hạn", pill: "pill-neutral", items: [] },
+        { id: "done", title: "✅ Đã hoàn thành", pill: "pill-brand", items: [] }
+      ];
+      filtered.forEach((t) => {
+        if (t.done) {
+          buckets[4].items.push(t);
+          return;
+        }
+        if (!t.dueDate) {
+          buckets[3].items.push(t);
+          return;
+        }
+        const diff = daysBetween(today, t.dueDate);
+        if (diff < 0) buckets[0].items.push(t);
+        else if (diff <= 3) buckets[1].items.push(t);
+        else buckets[2].items.push(t);
+      });
 
+      const dueHtml = buckets
+        .filter((b) => b.items.length > 0)
+        .map((b) => {
+          sortTasks(b.items);
           return `
-            <div class="task-item ${t.done ? "is-done" : ""}">
-              <input
-                type="checkbox"
-                class="task-checkbox"
-                data-action="toggle-task"
-                data-id="${escapeHtml(t.id)}"
-                ${t.done ? "checked" : ""}
-                aria-label="Đánh dấu hoàn thành: ${escapeHtml(t.title)}"
-              />
-              <div class="task-item-body">
-                <div class="task-item-title">${escapeHtml(t.title)}</div>
-                <div class="task-item-meta">
-                  <span class="pill ${tagMeta.cls}">${tagMeta.label}</span>
-                  ${t.priority === "high" ? `<span class="pill ${prioMeta.cls}">${prioMeta.label}</span>` : ""}
-                  ${dueBadge}
-                </div>
+            <article class="surface-card subject-task-card">
+              <div class="subject-card-head">
+                <h3 class="subject-card-title">${b.title}</h3>
+                <span class="pill ${b.pill} mono">${b.items.length} việc</span>
               </div>
-              <div class="task-item-actions">
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  data-action="edit-task"
-                  data-id="${escapeHtml(t.id)}"
-                  title="Sửa đầu việc &amp; Hạn hoàn thành"
-                  aria-label="Sửa ${escapeHtml(t.title)}"
-                >✎</button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  data-action="delete-task"
-                  data-id="${escapeHtml(t.id)}"
-                  title="Xóa đầu việc"
-                  aria-label="Xóa ${escapeHtml(t.title)}"
-                >✕</button>
-              </div>
-            </div>
+              <div class="subject-task-list">${b.items.map((t) => renderTaskRowHtml(t, today, true)).join("")}</div>
+            </article>
           `;
         })
         .join("");
+
+      container.innerHTML = dueHtml;
+      return;
+    }
+
+    // Group by courseId
+    const groups = new Map();
+    filtered.forEach((t) => {
+      if (!groups.has(t.courseId)) groups.set(t.courseId, []);
+      groups.get(t.courseId).push(t);
+    });
+
+    let html = "";
+    groups.forEach((items, courseId) => {
+      const subj = getSubjectInfo(courseId);
+      const allForCourse = state.todos.filter((t) => t.courseId === courseId);
+      const doneForCourse = allForCourse.filter((t) => t.done).length;
+      const pctCourse = allForCourse.length > 0 ? Math.round((doneForCourse / allForCourse.length) * 100) : 0;
+
+      sortTasks(items);
+      const pendingItems = items.filter((t) => !t.done);
+      const doneItems = items.filter((t) => t.done);
+
+      const pendingHtml = pendingItems.map((t) => renderTaskRowHtml(t, today, false)).join("");
+      const doneHtml =
+        doneItems.length > 0
+          ? state.taskFilter === "done"
+            ? doneItems.map((t) => renderTaskRowHtml(t, today, false)).join("")
+            : `<details class="tasks-done-details">
+                <summary>Đã xong (${doneItems.length})</summary>
+                <div class="subject-task-list">${doneItems.map((t) => renderTaskRowHtml(t, today, false)).join("")}</div>
+              </details>`
+          : "";
 
       const statusPill =
         subj.status === "hk2"
@@ -2777,6 +2895,7 @@
             <div style="display: flex; align-items: center; gap: 0.35rem;">
               ${statusPill}
               <span class="pill pill-brand mono">${doneForCourse}/${allForCourse.length}</span>
+              <button type="button" class="btn btn-sm tasks-card-add-btn" data-action="quick-add-for-course" data-id="${escapeHtml(courseId)}" title="Thêm việc cho môn này" aria-label="Thêm việc cho ${escapeHtml(subj.name)}">+</button>
             </div>
           </div>
 
@@ -2784,16 +2903,16 @@
             <div class="progress-fill-done" style="width: ${pctCourse}%"></div>
           </div>
 
-          <div class="subject-task-list">${itemsHtml}</div>
+          ${pendingHtml ? `<div class="subject-task-list">${pendingHtml}</div>` : ""}
+          ${doneHtml}
 
-          <div class="subject-card-footer">
-            <button type="button" class="btn btn-sm" data-action="quick-add-for-course" data-id="${escapeHtml(courseId)}">+ Thêm việc cho môn này</button>
-            ${
-              doneForCourse > 0
-                ? `<button type="button" class="btn btn-ghost btn-sm" data-action="clear-done-course" data-id="${escapeHtml(courseId)}">Dọn ${doneForCourse} việc xong</button>`
-                : ""
-            }
-          </div>
+          ${
+            doneForCourse > 0
+              ? `<div class="subject-card-footer">
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="clear-done-course" data-id="${escapeHtml(courseId)}">Dọn ${doneForCourse} việc xong</button>
+                </div>`
+              : ""
+          }
         </article>
       `;
     });
@@ -6769,6 +6888,33 @@
     document.getElementById("input-task-search").addEventListener("input", (e) => {
       state.taskSearch = e.target.value;
       renderTasks();
+    });
+
+    document.getElementById("btn-task-options-toggle")?.addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      const extra = document.getElementById("task-composer-extra");
+      if (!extra) return;
+      const willShow = extra.hidden;
+      extra.hidden = !willShow;
+      btn.setAttribute("aria-expanded", willShow ? "true" : "false");
+      btn.classList.toggle("active", willShow);
+    });
+
+    document.querySelectorAll("[data-task-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        taskViewMode = btn.getAttribute("data-task-view") || "by_subject";
+        renderTasks();
+        const container = document.getElementById("tasks-groups-container");
+        if (container) DepthTabPanel.reveal(container);
+      });
+    });
+
+    document.querySelectorAll("[data-task-kpi]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.taskFilter = btn.getAttribute("data-task-kpi") || "all";
+        renderTasks();
+        LiquidTabGroup.syncAll(false);
+      });
     });
 
     // Delegated changes & clicks in main area
