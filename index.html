@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=2.5.251226.1" />
+  <link rel="stylesheet" href="./styles.css?v=1.0.261226.1" />
 </head>
 <body>
   <div class="app-bg-photo" aria-hidden="true"></div>
@@ -463,14 +463,17 @@
           <button type="button" class="filter-pill" id="curr-filter-remaining" data-curr-filter="remaining">Chưa học</button>
           <button type="button" class="filter-pill" id="curr-filter-heavy" data-curr-filter="heavy">Trọng số lớn (3–4 TC)</button>
         </div>
-        <input
-          type="search"
-          id="input-curr-search"
-          class="input-control"
-          placeholder="Tìm tên môn hoặc mã HP..."
-          style="min-width: 240px;"
-          aria-label="Tìm kiếm môn học"
-        />
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+          <input
+            type="search"
+            id="input-curr-search"
+            class="input-control"
+            placeholder="Tìm tên môn hoặc mã HP..."
+            style="min-width: 220px;"
+            aria-label="Tìm kiếm môn học"
+          />
+          <button type="button" class="btn btn-sm" id="btn-curr-toggle-all">Mở tất cả</button>
+        </div>
       </div>
 
       <div id="curriculum-blocks-container"></div>
@@ -792,39 +795,33 @@
     <!-- TAB 8: ÔN THI BÁC SĨ NỘI TRÚ (BSNT) -->
     <section id="panel-bsnt" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-bsnt">
       <div id="bsnt-main-view">
-      <div class="surface-card" style="margin-bottom: 1.15rem;">
-        <div class="section-header" style="margin-bottom: 0;">
+      <div class="surface-card bsnt-hero-card" style="margin-bottom: 1rem;">
+        <div class="section-header" style="margin-bottom: 0.65rem;">
           <div>
             <h2 class="section-title">🩺 Lộ trình ôn thi Bác sĩ Nội trú (BSNT)</h2>
-            <p class="section-desc">Quản lý đề cương, giáo trình trọng tâm và tiến độ ôn tập từng bài theo trường mục tiêu.</p>
+            <p class="section-desc" id="bsnt-hero-subtitle">ĐHYD Huế · Đề cương Ngoại khoa 2026 (TB 2442/TB-ĐHYD) · 6 môn (120 bài)</p>
           </div>
-          <div class="view-switcher" role="group" aria-label="Chọn trường thi BSNT">
-            <button type="button" class="view-switch-btn active" data-bsnt-school="hue">🏥 Y Huế (ĐHYD Huế)</button>
-            <button type="button" class="view-switch-btn" data-bsnt-school="yds">🏥 YDS (ĐHYD TP.HCM)</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Sub-view A: Y Huế -->
-      <div id="bsnt-panel-hue" class="bsnt-school-panel active">
-        <div class="surface-card" style="margin-bottom: 1rem;">
-          <div class="section-header" style="margin-bottom: 0.75rem;">
-            <div>
-              <h3 class="section-title" style="font-size: 1.05rem;">Đề cương BSNT Ngoại khoa — ĐHYD Huế (2026)</h3>
-              <p class="section-desc">Theo Thông báo số 2442/TB-ĐHYD (28/04/2026) · 6 môn thi (120 bài): Sinh lý, Giải phẫu, Hóa sinh, Y sinh học di truyền, Ngoại khoa, Sản Phụ khoa.</p>
+          <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <div class="view-switcher" role="group" aria-label="Chọn trường thi BSNT">
+              <button type="button" class="view-switch-btn active" data-bsnt-school="hue">🏥 Y Huế</button>
+              <button type="button" class="view-switch-btn" data-bsnt-school="yds">🏥 YDS</button>
             </div>
             <a
+              id="bsnt-hue-pdf-link"
               href="https://huemed-univ.edu.vn/uploads/Thongbao/2442_TB%20Ban%20h%C3%A0nh%20%C4%91%E1%BB%81%20c%C6%B0%C6%A1ng%20%C3%B4n%20thi%20tuy%E1%BB%83n%20sinh%20BSNT%20n%C4%83m%202026_1012.pdf"
               target="_blank"
               rel="noopener noreferrer"
               class="btn btn-sm"
             >
-              📄 Xem PDF gốc
+              📄 PDF gốc
             </a>
           </div>
-
-          <div id="bsnt-hue-kpi-grid" class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 0;"></div>
         </div>
+        <div id="bsnt-hue-kpi-grid" class="bsnt-kpi-strip"></div>
+      </div>
+
+      <!-- Sub-view A: Y Huế -->
+      <div id="bsnt-panel-hue" class="bsnt-school-panel active">
 
         <!-- Filter Bar -->
         <div class="toolbar">
@@ -902,7 +899,7 @@
             <p class="section-desc">Theo dõi phiên bản web, trạng thái Online/Offline và lần online gần nhất giữa Laptop, iPad và iPhone qua GitHub Gist.</p>
           </div>
           <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-            <span class="pill pill-brand mono" id="overview-app-version">2.5.251226</span>
+            <span class="pill pill-brand mono" id="overview-app-version">1.0.261226</span>
             <button type="button" class="btn btn-sm" id="btn-sync-device-now">↻ Đồng bộ thiết bị</button>
           </div>
         </div>
@@ -923,7 +920,7 @@
             <h2 class="section-title">ℹ️ Thông tin phiên bản MyMedJourn</h2>
             <p class="section-desc">Chi tiết bản dựng hiện tại và trạng thái kết nối các dịch vụ đồng bộ.</p>
           </div>
-          <span class="pill pill-brand mono" id="subpage-version-badge">2.5.251226</span>
+          <span class="pill pill-brand mono" id="subpage-version-badge">1.0.261226</span>
         </div>
 
         <div class="subpage-info-grid">
@@ -963,7 +960,7 @@
 
       <div class="cl-hero">
         <div>
-          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 2.5.251226</h2>
+          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 1.0.261226</h2>
           <p class="cl-hero-sub" id="changelog-subtitle">Cập nhật ngày 25/12/2026. Bấm vào từng dòng để xem chi tiết.</p>
         </div>
         <div class="cl-stats">
@@ -1038,7 +1035,7 @@
         <div>
           <h3 class="app-footer-heading">THÔNG TIN</h3>
           <div class="app-footer-list">
-            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 2.5.251226</button>
+            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 1.0.261226</button>
             <button type="button" class="app-footer-link" id="btn-open-changelog" data-footer-page="sub-changelog">Lịch sử cập nhật</button>
           </div>
         </div>
@@ -1052,7 +1049,7 @@
       </div>
 
       <div class="app-footer-bottom">
-        <div id="footer-bottom-version">MyMedJourn · phiên bản 2.5.251226</div>
+        <div id="footer-bottom-version">MyMedJourn · phiên bản 1.0.261226</div>
         <div>© 2026 nguyntkiet · Bảo lưu mọi quyền. Không sửa hay đăng lại trang khi chưa được chủ sở hữu đồng ý.</div>
       </div>
     </div>
@@ -1384,7 +1381,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js" defer></script>
-  <script src="./bsnt-data.js?v=2.5.251226.1" defer></script>
-  <script src="./app.js?v=2.5.251226.1" defer></script>
+  <script src="./bsnt-data.js?v=1.0.261226.1" defer></script>
+  <script src="./app.js?v=1.0.261226.1" defer></script>
 </body>
 </html>

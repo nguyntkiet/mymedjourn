@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.0.261226",
+      date: "26/12/2026",
+      title: "Cập nhật tự động",
+      items: [
+        { type: "improve", title: "Thay đổi mới trên GitHub", detail: "Phiên bản tự động tăng sau cập nhật pull request: Tinh gọn giao diện tab Chương trình (accordion) và tab BSNT (header gộp, mở sẵn)" },
+      ],
+    },
+    {
       version: "2.5.251226",
       date: "25/12/2026",
       title: "Cập nhật tự động",
@@ -2797,6 +2805,8 @@
      Tab 5: 203-Credit Curriculum
      ========================================================================== */
 
+  let curriculumOpenBlocks = null;
+
   function renderCurriculum() {
     document.querySelectorAll("[data-curr-filter]").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-curr-filter") === state.curriculumFilter);
@@ -2804,8 +2814,19 @@
 
     const q = state.curriculumSearch.trim().toLowerCase();
     const container = document.getElementById("curriculum-blocks-container");
+    const blockKeys = Object.keys(window.BLOCK_META);
 
-    const blocksHtml = Object.keys(window.BLOCK_META)
+    if (curriculumOpenBlocks === null) {
+      const activeBlocks = blockKeys.filter((k) =>
+        state.courses.some((c) => c.block === k && (c.status === "hk2" || c.status === "hk1"))
+      );
+      curriculumOpenBlocks = new Set(activeBlocks.length > 0 ? [activeBlocks[0]] : [blockKeys[0]]);
+    }
+
+    const forceExpandAll = Boolean(q || state.curriculumFilter !== "all");
+    const visibleBlockKeys = [];
+
+    const blocksHtml = blockKeys
       .map((blockKey) => {
         const meta = window.BLOCK_META[blockKey];
         const allBlockCourses = state.courses.filter((c) => c.block === blockKey);
@@ -2827,97 +2848,122 @@
         });
 
         if (filtered.length === 0) return "";
+        visibleBlockKeys.push(blockKey);
 
-        const rowsHtml = filtered
-          .map((c) => {
-            const isHeavy = Number(c.credits) >= 3;
-            let nameCellHtml = "";
-            if (c.block === "elective") {
-              const opts = window.ELECTIVE_OPTIONS.map((opt) => {
-                const selected = (c.code && c.code === opt.code) || (!c.code && !opt.code);
-                const label = opt.code ? `${opt.name} (${opt.code})` : opt.name;
-                return `<option value="${escapeHtml(opt.code)}" ${selected ? "selected" : ""}>${escapeHtml(label)}</option>`;
-              }).join("");
-              nameCellHtml = `
-                <div style="display: flex; flex-direction: column; gap: 0.25rem;">
-                  <span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(c.slotLabel || "Tín chỉ tự chọn")}</span>
-                  <select class="select-control elective-select" data-action="change-elective" data-id="${escapeHtml(c.id)}" aria-label="Chọn môn tự chọn">
-                    ${opts}
-                  </select>
-                </div>
-              `;
-            } else {
-              nameCellHtml = `
-                ${escapeHtml(c.name)}
-                ${isHeavy ? `<span class="weight-tag">${c.credits} TC</span>` : ""}
-              `;
-            }
+        const isOpen = forceExpandAll || curriculumOpenBlocks.has(blockKey);
+        const pct = meta.targetCredits > 0 ? Math.min(100, Math.round((doneTc / meta.targetCredits) * 100)) : 0;
 
-            const statusOptions = [
-              { val: "completed", label: "Đã học" },
-              { val: "hk2", label: "Đang học HK2" },
-              { val: "hk1", label: "Đang học HK1" },
-              { val: "remaining", label: "Chưa học" }
-            ]
-              .map((s) => `<option value="${s.val}" ${c.status === s.val ? "selected" : ""}>${s.label}</option>`)
-              .join("");
+        const rowsHtml = isOpen
+          ? filtered
+              .map((c) => {
+                const isHeavy = Number(c.credits) >= 3;
+                let nameCellHtml = "";
+                if (c.block === "elective") {
+                  const opts = window.ELECTIVE_OPTIONS.map((opt) => {
+                    const selected = (c.code && c.code === opt.code) || (!c.code && !opt.code);
+                    const label = opt.code ? `${opt.name} (${opt.code})` : opt.name;
+                    return `<option value="${escapeHtml(opt.code)}" ${selected ? "selected" : ""}>${escapeHtml(label)}</option>`;
+                  }).join("");
+                  nameCellHtml = `
+                    <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+                      <span style="font-size: 0.72rem; color: var(--text-muted);">${escapeHtml(c.slotLabel || "Tín chỉ tự chọn")}</span>
+                      <select class="select-control elective-select" data-action="change-elective" data-id="${escapeHtml(c.id)}" aria-label="Chọn môn tự chọn">
+                        ${opts}
+                      </select>
+                    </div>
+                  `;
+                } else {
+                  nameCellHtml = `
+                    ${escapeHtml(c.name)}
+                    ${isHeavy ? `<span class="weight-tag">${c.credits} TC</span>` : ""}
+                  `;
+                }
 
-            const activeGrade =
-              c.status === "completed"
-                ? c.grade
-                : c.status === "hk2" || c.status === "hk1"
-                ? c.simGrade || ""
-                : c.grade || "";
-            const gradeOptions =
-              `<option value="" ${!activeGrade ? "selected" : ""}>—</option>` +
-              GRADE_ORDER.map(
-                (g) => `<option value="${g}" ${activeGrade === g ? "selected" : ""}>${g} (${GRADE_POINTS[g].toFixed(1)})</option>`
-              ).join("");
+                const statusOptions = [
+                  { val: "completed", label: "Đã học" },
+                  { val: "hk2", label: "Đang học HK2" },
+                  { val: "hk1", label: "Đang học HK1" },
+                  { val: "remaining", label: "Chưa học" }
+                ]
+                  .map((s) => `<option value="${s.val}" ${c.status === s.val ? "selected" : ""}>${s.label}</option>`)
+                  .join("");
 
-            return `
-              <tr>
-                <td class="mono" style="font-size: 0.82rem; color: var(--text-secondary); width: 105px;">${escapeHtml(c.code || "Tự chọn")}</td>
-                <td class="course-name-cell">${nameCellHtml}</td>
-                <td class="mono" style="width: 78px;"><strong>${c.credits}</strong> TC</td>
-                <td style="width: 156px;">
-                  <select class="select-control status-select" data-action="change-status" data-id="${escapeHtml(c.id)}" aria-label="Trạng thái ${escapeHtml(c.name)}">
-                    ${statusOptions}
-                  </select>
-                </td>
-                <td style="width: 120px;">
-                  <select class="select-control grade-select mono" data-action="change-grade" data-id="${escapeHtml(c.id)}" aria-label="Điểm ${escapeHtml(c.name)}">
-                    ${gradeOptions}
-                  </select>
-                </td>
-              </tr>
-            `;
-          })
-          .join("");
+                const activeGrade =
+                  c.status === "completed"
+                    ? c.grade
+                    : c.status === "hk2" || c.status === "hk1"
+                    ? c.simGrade || ""
+                    : c.grade || "";
+                const gradeOptions =
+                  `<option value="" ${!activeGrade ? "selected" : ""}>—</option>` +
+                  GRADE_ORDER.map(
+                    (g) => `<option value="${g}" ${activeGrade === g ? "selected" : ""}>${g} (${GRADE_POINTS[g].toFixed(1)})</option>`
+                  ).join("");
+
+                return `
+                  <tr>
+                    <td class="mono curr-code-cell">${escapeHtml(c.code || "Tự chọn")}</td>
+                    <td class="course-name-cell">${nameCellHtml}</td>
+                    <td class="mono" style="width: 70px;"><strong>${c.credits}</strong> TC</td>
+                    <td style="width: 150px;">
+                      <select class="select-control status-select" data-action="change-status" data-id="${escapeHtml(c.id)}" aria-label="Trạng thái ${escapeHtml(c.name)}">
+                        ${statusOptions}
+                      </select>
+                    </td>
+                    <td style="width: 114px;">
+                      <select class="select-control grade-select mono" data-action="change-grade" data-id="${escapeHtml(c.id)}" aria-label="Điểm ${escapeHtml(c.name)}">
+                        ${gradeOptions}
+                      </select>
+                    </td>
+                  </tr>
+                `;
+              })
+              .join("")
+          : "";
 
         return `
-          <section class="surface-card block-section">
-            <div class="section-header" style="margin-bottom: 0.6rem;">
-              <h3 class="section-title">${escapeHtml(meta.title)}</h3>
-              <span class="pill pill-brand mono">Đã tích lũy: ${doneTc} / ${meta.targetCredits} TC</span>
-            </div>
-            <div class="table-wrap">
-              <table class="course-table">
-                <thead>
-                  <tr>
-                    <th>Mã HP</th>
-                    <th>Tên học phần</th>
-                    <th>Tín chỉ</th>
-                    <th>Trạng thái</th>
-                    <th>Điểm hệ 4</th>
-                  </tr>
-                </thead>
-                <tbody>${rowsHtml}</tbody>
-              </table>
-            </div>
+          <section class="surface-card block-section curr-accordion ${isOpen ? "is-open" : ""}">
+            <button type="button" class="curr-acc-head" data-curr-block="${escapeHtml(blockKey)}" aria-expanded="${isOpen ? "true" : "false"}">
+              <div class="curr-acc-left">
+                <span class="curr-acc-chevron" aria-hidden="true">▾</span>
+                <div>
+                  <h3 class="curr-acc-title">${escapeHtml(meta.title)}</h3>
+                  <span class="curr-acc-sub mono">${filtered.length} học phần</span>
+                </div>
+              </div>
+              <div class="curr-acc-right">
+                <div class="curr-acc-bar" aria-hidden="true"><span style="width: ${pct}%"></span></div>
+                <span class="pill pill-brand mono">${doneTc}/${meta.targetCredits} TC</span>
+              </div>
+            </button>
+            ${
+              isOpen
+                ? `<div class="table-wrap curr-acc-body">
+                    <table class="course-table course-table-compact">
+                      <thead>
+                        <tr>
+                          <th>Mã HP</th>
+                          <th>Tên học phần</th>
+                          <th>Tín chỉ</th>
+                          <th>Trạng thái</th>
+                          <th>Điểm hệ 4</th>
+                        </tr>
+                      </thead>
+                      <tbody>${rowsHtml}</tbody>
+                    </table>
+                  </div>`
+                : ""
+            }
           </section>
         `;
       })
       .join("");
+
+    const toggleAllBtn = document.getElementById("btn-curr-toggle-all");
+    if (toggleAllBtn) {
+      const allOpen = visibleBlockKeys.length > 0 && visibleBlockKeys.every((k) => curriculumOpenBlocks.has(k));
+      toggleAllBtn.textContent = allOpen ? "Thu gọn tất cả" : "Mở tất cả";
+    }
 
     container.innerHTML =
       blocksHtml || `<div class="surface-card empty-state">Không tìm thấy học phần nào khớp với bộ lọc hiện tại.</div>`;
@@ -3616,6 +3662,8 @@
     `;
   }
 
+  let bsntOpenSubjects = null;
+
   function renderBsnt() {
     const mainView = document.getElementById("bsnt-main-view");
     const detailView = document.getElementById("bsnt-topic-detail-view");
@@ -3634,12 +3682,27 @@
     document.getElementById("bsnt-panel-hue")?.classList.toggle("active", state.bsntSchool === "hue");
     document.getElementById("bsnt-panel-yds")?.classList.toggle("active", state.bsntSchool === "yds");
 
+    const heroSub = document.getElementById("bsnt-hero-subtitle");
+    const pdfLink = document.getElementById("bsnt-hue-pdf-link");
+    const kpiGrid = document.getElementById("bsnt-hue-kpi-grid");
+    if (heroSub) {
+      heroSub.textContent =
+        state.bsntSchool === "hue"
+          ? "ĐHYD Huế · Đề cương Ngoại khoa 2026 (TB 2442/TB-ĐHYD) · 6 môn (120 bài)"
+          : "ĐHYD TP.HCM (YDS) · Khu vực lộ trình & đề cương ôn thi BSNT";
+    }
+    if (pdfLink) pdfLink.style.display = state.bsntSchool === "hue" ? "" : "none";
+    if (kpiGrid) kpiGrid.style.display = state.bsntSchool === "hue" ? "" : "none";
+
     if (state.bsntSchool !== "hue") return;
 
     const data = window.BSNT_HUE_SURGERY_DATA;
-    const kpiGrid = document.getElementById("bsnt-hue-kpi-grid");
     const container = document.getElementById("bsnt-subjects-container");
     if (!data || !kpiGrid || !container) return;
+
+    if (bsntOpenSubjects === null) {
+      bsntOpenSubjects = new Set([data.subjects[0]?.id || "hue_sl"]);
+    }
 
     let totalTopics = 0;
     let totalDone = 0;
@@ -3666,30 +3729,21 @@
     const clinPct = clinTopics > 0 ? Math.round((clinDone / clinTopics) * 100) : 0;
 
     kpiGrid.innerHTML = `
-      <article class="surface-card">
-        <div class="kpi-label">
-          <span>🎯 Tổng tiến độ (6 môn)</span>
-          <span class="pill pill-brand mono">${totalPct}%</span>
-        </div>
-        <div class="kpi-value mono">${totalDone} / ${totalTopics}</div>
-        <div class="kpi-sub">Bài học đã vững</div>
-      </article>
-      <article class="surface-card">
-        <div class="kpi-label">
-          <span>🧬 Khối Y cơ sở (4 môn)</span>
-          <span class="pill pill-blue mono">${basicPct}%</span>
-        </div>
-        <div class="kpi-value mono">${basicDone} / ${basicTopics}</div>
-        <div class="kpi-sub">Sinh lý, Giải phẫu, Hóa sinh, Di truyền</div>
-      </article>
-      <article class="surface-card">
-        <div class="kpi-label">
-          <span>🩺 Khối Lâm sàng (2 môn)</span>
-          <span class="pill pill-rose mono">${clinPct}%</span>
-        </div>
-        <div class="kpi-value mono">${clinDone} / ${clinTopics}</div>
-        <div class="kpi-sub">Ngoại khoa &amp; Sản Phụ khoa</div>
-      </article>
+      <div class="bsnt-kpi-chip">
+        <span class="bsnt-kpi-chip-label">🎯 Tổng (6 môn)</span>
+        <strong class="mono">${totalDone}/${totalTopics}</strong>
+        <span class="pill pill-brand mono">${totalPct}%</span>
+      </div>
+      <div class="bsnt-kpi-chip">
+        <span class="bsnt-kpi-chip-label">🧬 Y cơ sở (4 môn)</span>
+        <strong class="mono">${basicDone}/${basicTopics}</strong>
+        <span class="pill pill-blue mono">${basicPct}%</span>
+      </div>
+      <div class="bsnt-kpi-chip">
+        <span class="bsnt-kpi-chip-label">🩺 Lâm sàng (2 môn)</span>
+        <strong class="mono">${clinDone}/${clinTopics}</strong>
+        <span class="pill pill-rose mono">${clinPct}%</span>
+      </div>
     `;
 
     document.querySelectorAll("[data-bsnt-subj]").forEach((btn) => {
@@ -3702,6 +3756,8 @@
       state.bsntSubjectFilter === "all"
         ? data.subjects
         : data.subjects.filter((s) => s.id === state.bsntSubjectFilter);
+
+    const forceExpand = state.bsntSubjectFilter !== "all" || Boolean(q) || unstudiedOnly;
 
     const cardsHtml = subjectsToShow
       .map((subj) => {
@@ -3720,9 +3776,11 @@
 
         if (q && filteredTopics.length === 0) return "";
 
+        const isOpen = forceExpand || bsntOpenSubjects.has(subj.id);
+
         let lastSection = "";
-        const topicsHtml =
-          filteredTopics.length > 0
+        const topicsHtml = isOpen
+          ? filteredTopics.length > 0
             ? filteredTopics
                 .map((t) => {
                   const stage = getBsntTopicStage(t.id);
@@ -3752,32 +3810,39 @@
                   `;
                 })
                 .join("")
-            : `<div class="empty-state" style="padding: 1rem 0.5rem;">🎉 Bạn đã ôn xong tất cả bài trong môn này!</div>`;
+            : `<div class="empty-state" style="padding: 1rem 0.5rem;">🎉 Bạn đã ôn xong tất cả bài trong môn này!</div>`
+          : "";
 
-        const textbooksHtml = subj.textbooks
-          .map((tb) => `<li>${escapeHtml(tb)}</li>`)
-          .join("");
+        const textbooksHtml = isOpen
+          ? subj.textbooks.map((tb) => `<li>${escapeHtml(tb)}</li>`).join("")
+          : "";
 
         return `
-          <article class="surface-card bsnt-subject-card">
-            <div class="drl-cat-head">
-              <div>
-                <h3 class="drl-cat-title">${escapeHtml(subj.name)}</h3>
-                <span class="drl-cat-sub mono">${subj.groupLabel} · ${doneCnt} / ${subj.topics.length} bài đã vững</span>
+          <article class="surface-card bsnt-subject-card ${isOpen ? "is-expanded" : "is-collapsed"}">
+            <button type="button" class="bsnt-subj-acc-head" data-bsnt-toggle-subj="${escapeHtml(subj.id)}" aria-expanded="${isOpen ? "true" : "false"}">
+              <div style="display:flex;align-items:center;gap:0.5rem;min-width:0;">
+                <span class="curr-acc-chevron" aria-hidden="true">▾</span>
+                <div style="text-align:left;min-width:0;">
+                  <h3 class="drl-cat-title">${escapeHtml(subj.name)}</h3>
+                  <span class="drl-cat-sub mono">${subj.groupLabel} · ${doneCnt}/${subj.topics.length} bài đã vững</span>
+                </div>
               </div>
               <span class="pill ${subj.pillCls} mono">${pct}%</span>
-            </div>
+            </button>
 
             <div class="progress-track">
               <div class="${pct === 100 ? "progress-fill" : "progress-fill-blue"}" style="width: ${pct}%"></div>
             </div>
 
-            <div class="bsnt-textbook-box">
-              <div class="bsnt-textbook-title">📚 Giáo trình &amp; Tài liệu chính:</div>
-              <ul class="bsnt-textbook-list">${textbooksHtml}</ul>
-            </div>
-
-            <div class="bsnt-topic-list">${topicsHtml}</div>
+            ${
+              isOpen
+                ? `<details class="bsnt-textbook-details">
+                    <summary>📚 Giáo trình &amp; Tài liệu chính (${subj.textbooks.length})</summary>
+                    <ul class="bsnt-textbook-list">${textbooksHtml}</ul>
+                  </details>
+                  <div class="bsnt-topic-list ${state.bsntSubjectFilter === "all" && !q ? "is-wide" : ""}">${topicsHtml}</div>`
+                : `<div class="bsnt-collapsed-hint">${subj.topics.length} bài · ${subj.textbooks.length} giáo trình · Bấm để mở danh sách bài</div>`
+            }
           </article>
         `;
       })
@@ -7129,6 +7194,26 @@
       renderCurriculum();
     });
 
+    document.getElementById("btn-curr-toggle-all")?.addEventListener("click", () => {
+      const blockKeys = Object.keys(window.BLOCK_META || {});
+      if (!curriculumOpenBlocks) curriculumOpenBlocks = new Set();
+      const allOpen = blockKeys.length > 0 && blockKeys.every((k) => curriculumOpenBlocks.has(k));
+      if (allOpen) curriculumOpenBlocks.clear();
+      else blockKeys.forEach((k) => curriculumOpenBlocks.add(k));
+      renderCurriculum();
+    });
+
+    document.getElementById("curriculum-blocks-container")?.addEventListener("click", (e) => {
+      const accBtn = e.target.closest("[data-curr-block]");
+      if (!accBtn) return;
+      const key = accBtn.getAttribute("data-curr-block");
+      if (!key) return;
+      if (!curriculumOpenBlocks) curriculumOpenBlocks = new Set();
+      if (curriculumOpenBlocks.has(key)) curriculumOpenBlocks.delete(key);
+      else curriculumOpenBlocks.add(key);
+      renderCurriculum();
+    });
+
     // Schedule View Switcher & Calendar Nav
     document.querySelectorAll("[data-sched-view]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -7238,6 +7323,17 @@
     });
 
     document.getElementById("bsnt-subjects-container").addEventListener("click", (e) => {
+      const toggleSubj = e.target.closest("[data-bsnt-toggle-subj]");
+      if (toggleSubj) {
+        const sid = toggleSubj.getAttribute("data-bsnt-toggle-subj");
+        if (sid) {
+          if (!bsntOpenSubjects) bsntOpenSubjects = new Set();
+          if (bsntOpenSubjects.has(sid)) bsntOpenSubjects.delete(sid);
+          else bsntOpenSubjects.add(sid);
+          renderBsnt();
+        }
+        return;
+      }
       const openBtn = e.target.closest("[data-open-bsnt-topic]");
       if (!openBtn) return;
       state.bsntActiveTopicId = openBtn.getAttribute("data-open-bsnt-topic");
