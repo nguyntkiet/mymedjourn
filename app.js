@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.4.261226",
+      date: "26/12/2026",
+      title: "Sửa lỗi khoảng trống thanh tab Tab 9 & ẩn nút nhập khi không chọn Anki",
+      items: [
+        { type: "fix", title: "Ẩn nút Nhập .tsv/.zip ngoài tab Anki và sửa lỗi .has-liquid-indicator làm trống đầu thanh tab", detail: "Chỉ hiển thị nút Nhập .tsv/.zip khi đang ở tab Anki, đồng thời sửa CSS .has-liquid-indicator để không chèn khoảng trống 100px ở đầu .ep-mode-bar và .ep-stats-subnav." },
+      ],
+    },
+    {
       version: "2.3.261226",
       date: "26/12/2026",
       title: "Nhập file .tsv / .zip (Notion-to-Anki) & Trình làm đề + Anki Cloze",
@@ -7172,7 +7180,7 @@
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm" id="btn-ep-header-import" title="Nhập file .tsv hoặc .zip từ Notion-to-Anki">📥 Nhập .tsv / .zip</button>
+            ${examPrepMode === "anki" ? `<button type="button" class="btn btn-sm" id="btn-ep-header-import" title="Nhập file .tsv hoặc .zip từ Notion-to-Anki">📥 Nhập .tsv / .zip</button>` : ""}
             ${countdownPillHtml}
           </div>
         </div>
