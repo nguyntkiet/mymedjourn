@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "3.2.261226",
+      date: "26/12/2026",
+      title: "Sửa lỗi activeTab khi đồng bộ Gist Tab 9 & thêm Copy/Dán mã JSON",
+      items: [
+        { type: "fix", title: "Fix lỗi activeTab is not defined trong pushEpToGist & hỗ trợ Copy/Dán mã JSON trực tiếp", detail: "Sửa lỗi ReferenceError: activeTab is not defined thành state.activeTab khi đẩy dữ liệu Tab 9 lên Gist, đồng thời bổ sung nút Copy mã JSON và ô dán trực tiếp mã JSON ở cuối mục Thốn" },
+      ],
+    },
+    {
       version: "3.1.261226",
       date: "26/12/2026",
       title: "Đồng bộ Gist Tab 9 & Trung tâm Sao lưu JSON",
@@ -5377,7 +5385,7 @@
       saveEpSyncMeta();
       epSyncState = { status: "synced", message: "Đã đồng bộ Tab 9 lên Gist" };
       if (!silent) showToast("Đã đẩy dữ liệu Tab 9 (câu hỏi & tiến độ) lên Cloud!");
-      if (activeTab === "exam_prep") renderExamPrep();
+      if (state.activeTab === "exam_prep") renderExamPrep();
       return true;
     } catch (err) {
       epSyncMeta.pendingPush = true;
@@ -7953,20 +7961,25 @@
 
         <div class="ep-backup-actions-grid">
           <div class="ep-backup-action-box">
-            <div class="ep-backup-box-title">Xuất file sao lưu (.json)</div>
-            <div class="ep-backup-box-sub">Lưu toàn bộ bộ đề, ảnh, câu sai, đánh dấu, ghi chú và lịch sử làm bài.</div>
+            <div class="ep-backup-box-title">Xuất sao lưu (.json)</div>
+            <div class="ep-backup-box-sub">Lưu hoặc copy toàn bộ bộ đề, ảnh, câu sai, đánh dấu, ghi chú và lịch sử làm bài.</div>
             <div class="ep-backup-btn-row">
               <button type="button" class="btn btn-sm btn-primary" id="btn-ep-export-all-json">↓ Xuất toàn bộ Tab 9</button>
               <button type="button" class="btn btn-sm" id="btn-ep-export-subj-json">↓ Chỉ xuất môn ${escapeHtml(subject.title)}</button>
+              <button type="button" class="btn btn-sm" id="btn-ep-copy-all-json">📋 Copy mã JSON</button>
             </div>
           </div>
 
           <div class="ep-backup-action-box ep-json-dropzone" id="ep-json-dropzone">
-            <div class="ep-backup-box-title">Nhập file sao lưu (.json)</div>
-            <div class="ep-backup-box-sub">Kéo thả hoặc chọn file .json để xem trước và Gộp thông minh / Ghi đè.</div>
+            <div class="ep-backup-box-title">Nhập file hoặc dán mã JSON</div>
+            <div class="ep-backup-box-sub">Chọn/kéo thả file .json hoặc dán trực tiếp mã JSON để xem trước và Gộp / Ghi đè.</div>
             <div class="ep-backup-btn-row">
-              <label class="btn btn-sm ep-json-file-label" for="ep-json-import-input">↑ Chọn file .json để nhập</label>
+              <label class="btn btn-sm ep-json-file-label" for="ep-json-import-input">↑ Chọn file .json</label>
               <input type="file" id="ep-json-import-input" accept=".json,application/json" style="display:none;" />
+            </div>
+            <div class="ep-json-paste-row">
+              <textarea id="ep-json-paste-input" class="ep-json-paste-input" rows="2" placeholder="Hoặc dán mã JSON vào đây..."></textarea>
+              <button type="button" class="btn btn-sm" id="btn-ep-json-paste-preview">Xem trước mã</button>
             </div>
           </div>
         </div>
@@ -9859,6 +9872,43 @@
             renderExamPrep();
             showToast(isSubj ? "Đã xuất file JSON riêng cho môn này!" : "Đã xuất file sao lưu toàn bộ Tab 9 (.json)!");
           });
+          return;
+        }
+        if (e.target.closest("#btn-ep-copy-all-json")) {
+          ExamPrepBank.loadAll().then(async () => {
+            const text = JSON.stringify(buildEpSyncPayload(null));
+            try {
+              await navigator.clipboard.writeText(text);
+              epSyncMeta.lastBackupAt = new Date().toISOString();
+              epSyncMeta.sessionsSinceBackup = 0;
+              saveEpSyncMeta();
+              renderExamPrep();
+              showToast("Đã copy toàn bộ mã JSON Tab 9 vào bộ nhớ tạm!");
+            } catch (_err) {
+              showToast("Trình duyệt không cho phép copy tự động, hãy dùng nút Xuất file .json.");
+            }
+          });
+          return;
+        }
+        if (e.target.closest("#btn-ep-json-paste-preview")) {
+          const ta = document.getElementById("ep-json-paste-input");
+          const rawText = ta ? ta.value.trim() : "";
+          if (!rawText) {
+            showToast("Hãy dán mã JSON vào ô trước khi xem trước.");
+            return;
+          }
+          try {
+            const parsed = JSON.parse(rawText);
+            const stats = summarizeEpBackup(parsed);
+            if (!stats) {
+              showToast("Mã JSON không hợp lệ hoặc không phải bản sao lưu Tab 9.");
+              return;
+            }
+            epPendingJsonPreview = { raw: parsed, stats, filename: "Mã JSON dán trực tiếp" };
+            renderExamPrep();
+          } catch (_err) {
+            showToast("Mã JSON sai cú pháp, vui lòng kiểm tra lại.");
+          }
           return;
         }
         if (e.target.closest("#btn-ep-json-cancel")) {
