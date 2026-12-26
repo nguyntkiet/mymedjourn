@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "3.1.261226",
+      date: "26/12/2026",
+      title: "Đồng bộ Gist Tab 9 & Trung tâm Sao lưu JSON",
+      items: [
+        { type: "improve", title: "Tự động đồng bộ bộ câu hỏi/tiến độ Tab 9 qua Gist (mymedjourn-ep-sync.json) & Sao lưu/Nhập JSON cuối", detail: "Thêm đồng bộ GitHub Gist tách file riêng cho toàn bộ câu hỏi, ảnh, thẻ Anki và tiến độ Tab 9, đồng thời tích hợp Trung tâm Sao lưu/Nhập .json (xem trước diff, gộp thông minh, ghi đ" },
+      ],
+    },
+    {
       version: "3.0.261226",
       date: "26/12/2026",
       title: "Tinh gọn thanh trên phiên làm bài & nâng cấp thanh tiến độ Glassmorphic Tab 9",
@@ -353,6 +361,8 @@
   const BIO_CRED_KEY = "mymedjourn_bio_cred_v1";
   const KPI_PIN = "988290";
   const GIST_FILENAME = "mymedjourn-sync.json";
+  const EP_GIST_FILENAME = "mymedjourn-ep-sync.json";
+  const EP_SYNC_META_KEY = "mymedjourn_ep_sync_meta_v1";
   const TARGET_GPA = 3.2;
   const TOTAL_PROGRAM_CREDITS = 203;
 
@@ -2059,6 +2069,9 @@
       const fileObj = gist.files && (gist.files[GIST_FILENAME] || Object.values(gist.files)[0]);
       if (!fileObj || !fileObj.content) {
         throw new Error("Không tìm thấy file dữ liệu trong Gist.");
+      }
+      if (typeof pullEpFromGist === "function") {
+        pullEpFromGist(gist, true).catch(() => {});
       }
 
       const remote = JSON.parse(fileObj.content);
@@ -4818,10 +4831,14 @@
     } catch (_e) {}
   }
 
-  function saveExamPrepCustomDates() {
+  function saveExamPrepCustomDates(options) {
     try {
       localStorage.setItem(EXAM_PREP_CUSTOM_DATES_KEY, JSON.stringify(examPrepCustomDates));
     } catch (_e) {}
+    if (!options || !options.skipAutoPush) {
+      epProgress.updatedAt = new Date().toISOString();
+      saveExamPrepProgress({ preserveTimestamp: true });
+    }
   }
 
   /* ==========================================================================
@@ -4831,7 +4848,34 @@
   const EXAM_PREP_PROGRESS_KEY = "mymedjourn_ep_progress_v1";
   const epBankCache = new Map(); // subjectId -> { mcqs: [], cards: [], updatedAt }
   const epMediaCache = new Map(); // `${subjectId}::${filename}` -> dataUrl
-  let epProgress = { qProgress: {}, cProgress: {}, sessions: [] };
+  let epProgress = { qProgress: {}, cProgress: {}, sessions: [], updatedAt: "" };
+  let epSyncMeta = { lastSyncedAt: "", pendingPush: false, lastBackupAt: "", sessionsSinceBackup: 0 };
+  let epSyncState = { status: "idle", message: "" };
+  let epSyncDebounceTimer = null;
+  let epPendingJsonPreview = null; // { raw, stats, filename }
+  let epUndoSnapshot = null; // { payload, importedAt }
+
+  function loadEpSyncMeta() {
+    try {
+      const raw = localStorage.getItem(EP_SYNC_META_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        epSyncMeta.lastSyncedAt = parsed.lastSyncedAt || "";
+        epSyncMeta.pendingPush = Boolean(parsed.pendingPush);
+        epSyncMeta.lastBackupAt = parsed.lastBackupAt || "";
+        epSyncMeta.sessionsSinceBackup = Number(parsed.sessionsSinceBackup) || 0;
+      }
+    } catch (_e) {}
+  }
+
+  function saveEpSyncMeta() {
+    try {
+      localStorage.setItem(EP_SYNC_META_KEY, JSON.stringify(epSyncMeta));
+    } catch (_e) {}
+  }
+
+  loadEpSyncMeta();
 
   function loadExamPrepProgress() {
     try {
@@ -4842,18 +4886,34 @@
         epProgress.qProgress = p.qProgress && typeof p.qProgress === "object" ? p.qProgress : {};
         epProgress.cProgress = p.cProgress && typeof p.cProgress === "object" ? p.cProgress : {};
         epProgress.sessions = Array.isArray(p.sessions) ? p.sessions : [];
+        epProgress.updatedAt = p.updatedAt || "";
       }
     } catch (_e) {}
   }
 
-  function saveExamPrepProgress() {
+  function saveExamPrepProgress(options) {
+    const prevSessLen = epProgress.sessions ? epProgress.sessions.length : 0;
+    if (!options || !options.preserveTimestamp) {
+      epProgress.updatedAt = new Date().toISOString();
+    }
     try {
       localStorage.setItem(EXAM_PREP_PROGRESS_KEY, JSON.stringify(epProgress));
     } catch (_e) {}
+    if (options && options.addedSession) {
+      epSyncMeta.sessionsSinceBackup = (epSyncMeta.sessionsSinceBackup || 0) + 1;
+      saveEpSyncMeta();
+    } else if (epProgress.sessions && epProgress.sessions.length > prevSessLen) {
+      epSyncMeta.sessionsSinceBackup = (epSyncMeta.sessionsSinceBackup || 0) + (epProgress.sessions.length - prevSessLen);
+      saveEpSyncMeta();
+    }
+    if (!options || !options.skipAutoPush) {
+      scheduleEpAutoPush();
+    }
   }
 
   const ExamPrepBank = {
     dbPromise: null,
+    loadPromise: null,
     open() {
       if (this.dbPromise) return this.dbPromise;
       if (typeof indexedDB === "undefined") return Promise.resolve(null);
@@ -4873,64 +4933,79 @@
       });
       return this.dbPromise;
     },
-    async loadAll() {
-      loadExamPrepProgress();
-      const db = await this.open();
-      if (!db) return;
-      await Promise.all([
-        new Promise((resolve) => {
-          const tx = db.transaction("subjects", "readonly");
-          const req = tx.objectStore("subjects").getAll();
-          req.onsuccess = () => {
-            (req.result || []).forEach((rec) => {
-              if (rec && rec.subjectId) {
-                epBankCache.set(rec.subjectId, {
-                  subjectId: rec.subjectId,
-                  mcqs: Array.isArray(rec.mcqs) ? rec.mcqs : [],
-                  cards: Array.isArray(rec.cards) ? rec.cards : [],
-                  updatedAt: rec.updatedAt || ""
-                });
-              }
-            });
-            resolve();
-          };
-          req.onerror = () => resolve();
-        }),
-        new Promise((resolve) => {
-          const tx = db.transaction("media", "readonly");
-          const req = tx.objectStore("media").getAll();
-          req.onsuccess = () => {
-            (req.result || []).forEach((rec) => {
-              if (rec && rec.key && rec.dataUrl) {
-                epMediaCache.set(rec.key, rec.dataUrl);
-              }
-            });
-            resolve();
-          };
-          req.onerror = () => resolve();
-        })
-      ]);
-      if (typeof renderExamPrep === "function") renderExamPrep();
+    loadAll() {
+      if (this.loadPromise) return this.loadPromise;
+      this.loadPromise = (async () => {
+        loadExamPrepProgress();
+        const db = await this.open();
+        if (!db) return;
+        await Promise.all([
+          new Promise((resolve) => {
+            const tx = db.transaction("subjects", "readonly");
+            const req = tx.objectStore("subjects").getAll();
+            req.onsuccess = () => {
+              (req.result || []).forEach((rec) => {
+                if (rec && rec.subjectId) {
+                  epBankCache.set(rec.subjectId, {
+                    subjectId: rec.subjectId,
+                    mcqs: Array.isArray(rec.mcqs) ? rec.mcqs : [],
+                    cards: Array.isArray(rec.cards) ? rec.cards : [],
+                    updatedAt: rec.updatedAt || ""
+                  });
+                }
+              });
+              resolve();
+            };
+            req.onerror = () => resolve();
+          }),
+          new Promise((resolve) => {
+            const tx = db.transaction("media", "readonly");
+            const req = tx.objectStore("media").getAll();
+            req.onsuccess = () => {
+              (req.result || []).forEach((rec) => {
+                if (rec && rec.key && rec.dataUrl) {
+                  epMediaCache.set(rec.key, rec.dataUrl);
+                  const sep = rec.key.indexOf("::");
+                  if (sep > 0) {
+                    const sid = rec.key.slice(0, sep);
+                    const fname = rec.key.slice(sep + 2);
+                    epMediaCache.set(`${sid}::${fname.toLowerCase()}`, rec.dataUrl);
+                  }
+                }
+              });
+              resolve();
+            };
+            req.onerror = () => resolve();
+          })
+        ]);
+        if (typeof renderExamPrep === "function") renderExamPrep();
+      })();
+      return this.loadPromise;
     },
     getSubjectData(subjectId) {
       return epBankCache.get(subjectId) || { subjectId, mcqs: [], cards: [], updatedAt: "" };
     },
-    async saveSubjectData(subjectId, data) {
+    async saveSubjectData(subjectId, data, options) {
       const rec = {
         subjectId,
         mcqs: Array.isArray(data.mcqs) ? data.mcqs : [],
         cards: Array.isArray(data.cards) ? data.cards : [],
-        updatedAt: new Date().toISOString()
+        updatedAt: (options && options.updatedAt) || new Date().toISOString()
       };
       epBankCache.set(subjectId, rec);
       const db = await this.open();
-      if (!db) return;
-      return new Promise((resolve) => {
-        const tx = db.transaction("subjects", "readwrite");
-        tx.objectStore("subjects").put(rec);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-      });
+      if (db) {
+        await new Promise((resolve) => {
+          const tx = db.transaction("subjects", "readwrite");
+          tx.objectStore("subjects").put(rec);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+      if (!options || !options.skipAutoPush) {
+        epProgress.updatedAt = new Date().toISOString();
+        saveExamPrepProgress({ preserveTimestamp: true });
+      }
     },
     async saveMediaBatch(subjectId, entries) {
       if (!entries || !entries.length) return;
@@ -4964,15 +5039,412 @@
         ""
       );
     },
-    async clearSubject(subjectId, kind) {
+    async clearSubject(subjectId, kind, options) {
       const cur = this.getSubjectData(subjectId);
       const next = {
         mcqs: kind === "mcqs" || kind === "all" ? [] : cur.mcqs,
         cards: kind === "cards" || kind === "all" ? [] : cur.cards
       };
-      await this.saveSubjectData(subjectId, next);
+      await this.saveSubjectData(subjectId, next, options);
+    },
+    async clearAll() {
+      epBankCache.clear();
+      epMediaCache.clear();
+      const db = await this.open();
+      if (!db) return;
+      await new Promise((resolve) => {
+        const tx = db.transaction(["subjects", "media"], "readwrite");
+        tx.objectStore("subjects").clear();
+        tx.objectStore("media").clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
     }
   };
+
+  function getEpLatestBankTimestamp() {
+    let latest = epProgress.updatedAt ? Date.parse(epProgress.updatedAt) || 0 : 0;
+    epBankCache.forEach((b) => {
+      if (b && b.updatedAt) {
+        const t = Date.parse(b.updatedAt) || 0;
+        if (t > latest) latest = t;
+      }
+    });
+    return latest;
+  }
+
+  function buildEpSyncPayload(scopeSubjectId) {
+    const devInfo = typeof detectDeviceInfo === "function" ? detectDeviceInfo() : { name: "Thiết bị" };
+    const banks = {};
+    const media = {};
+    const subjectQids = new Set();
+
+    epBankCache.forEach((b, sid) => {
+      if (scopeSubjectId && sid !== scopeSubjectId) return;
+      if (!b) return;
+      const mcqs = Array.isArray(b.mcqs) ? b.mcqs : [];
+      const cards = Array.isArray(b.cards) ? b.cards : [];
+      if (mcqs.length || cards.length) {
+        banks[sid] = { mcqs, cards, updatedAt: b.updatedAt || "" };
+        mcqs.forEach((q) => { if (q && q.id) subjectQids.add(q.id); });
+        cards.forEach((c) => { if (c && c.id) subjectQids.add(c.id); });
+      }
+    });
+
+    const seenMediaKeys = new Set();
+    epMediaCache.forEach((dataUrl, key) => {
+      const sep = key.indexOf("::");
+      if (sep <= 0) return;
+      const sid = key.slice(0, sep);
+      if (scopeSubjectId && sid !== scopeSubjectId) return;
+      const lowerKey = key.toLowerCase();
+      if (seenMediaKeys.has(lowerKey)) return;
+      seenMediaKeys.add(lowerKey);
+      media[key] = dataUrl;
+    });
+
+    let scopedProgress = epProgress;
+    let scopedCustomDates = examPrepCustomDates;
+    let scopeTitle = null;
+    if (scopeSubjectId) {
+      const subj = Object.values(EXAM_PREP_CATALOG).flat().find((s) => s.id === scopeSubjectId);
+      scopeTitle = subj ? subj.title : scopeSubjectId;
+      const qProgress = {};
+      const cProgress = {};
+      Object.entries(epProgress.qProgress || {}).forEach(([qid, val]) => {
+        if (subjectQids.has(qid) || qid.includes(scopeSubjectId)) qProgress[qid] = val;
+      });
+      Object.entries(epProgress.cProgress || {}).forEach(([cid, val]) => {
+        if (subjectQids.has(cid) || cid.includes(scopeSubjectId)) cProgress[cid] = val;
+      });
+      const sessions = (epProgress.sessions || []).filter((s) => s && s.subjectId === scopeSubjectId);
+      scopedProgress = { qProgress, cProgress, sessions, updatedAt: epProgress.updatedAt || "" };
+      scopedCustomDates = examPrepCustomDates[scopeSubjectId] ? { [scopeSubjectId]: examPrepCustomDates[scopeSubjectId] } : {};
+    }
+
+    const latestMs = getEpLatestBankTimestamp();
+    return {
+      app: "MyMedJourn-Tab9",
+      version: 1,
+      appVersion: APP_VERSION,
+      deviceName: devInfo.name || "Thiết bị",
+      exportedAt: new Date().toISOString(),
+      updatedAt: latestMs ? new Date(latestMs).toISOString() : new Date().toISOString(),
+      scopeSubjectId: scopeSubjectId || null,
+      scopeSubjectTitle: scopeTitle,
+      epProgress: scopedProgress,
+      examPrepCustomDates: scopedCustomDates,
+      examPrepOptions: scopeSubjectId ? undefined : examPrepOptions,
+      banks,
+      media
+    };
+  }
+
+  function summarizeEpBackup(payload) {
+    if (!payload || typeof payload !== "object") return null;
+    const isValid = payload.app === "MyMedJourn-Tab9" || payload.epProgress || payload.banks;
+    if (!isValid) return null;
+    const banks = payload.banks && typeof payload.banks === "object" ? payload.banks : {};
+    const media = payload.media && typeof payload.media === "object" ? payload.media : {};
+    const prog = payload.epProgress && typeof payload.epProgress === "object" ? payload.epProgress : {};
+    let subjectCount = 0;
+    let mcqCount = 0;
+    let cardCount = 0;
+    Object.values(banks).forEach((b) => {
+      if (!b || typeof b !== "object") return;
+      const m = Array.isArray(b.mcqs) ? b.mcqs.length : 0;
+      const c = Array.isArray(b.cards) ? b.cards.length : 0;
+      if (m + c > 0) subjectCount++;
+      mcqCount += m;
+      cardCount += c;
+    });
+    const qProg = prog.qProgress && typeof prog.qProgress === "object" ? prog.qProgress : {};
+    const cProg = prog.cProgress && typeof prog.cProgress === "object" ? prog.cProgress : {};
+    const sessions = Array.isArray(prog.sessions) ? prog.sessions : [];
+    let flaggedCount = 0;
+    let noteCount = 0;
+    Object.values(qProg).forEach((v) => {
+      if (v && v.flagged) flaggedCount++;
+      if (v && v.note && String(v.note).trim()) noteCount++;
+    });
+    Object.values(cProg).forEach((v) => {
+      if (v && v.note && String(v.note).trim()) noteCount++;
+    });
+    return {
+      subjectCount,
+      mcqCount,
+      cardCount,
+      mediaCount: Object.keys(media).length,
+      sessionCount: sessions.length,
+      attemptedCount: Object.keys(qProg).length,
+      flaggedCount,
+      noteCount,
+      exportedAt: payload.exportedAt || payload.updatedAt || "",
+      deviceName: payload.deviceName || "Không rõ",
+      appVersion: payload.appVersion || "—",
+      scopeLabel: payload.scopeSubjectTitle ? `Môn: ${payload.scopeSubjectTitle}` : "Toàn bộ Tab 9"
+    };
+  }
+
+  async function applyEpPayload(remote, mode, options) {
+    if (!remote || typeof remote !== "object") return false;
+    await ExamPrepBank.loadAll();
+    if (options && options.saveUndo) {
+      epUndoSnapshot = {
+        payload: buildEpSyncPayload(),
+        importedAt: new Date().toISOString()
+      };
+    }
+
+    const rBanks = remote.banks && typeof remote.banks === "object" ? remote.banks : {};
+    const rMedia = remote.media && typeof remote.media === "object" ? remote.media : {};
+    const rProg = remote.epProgress && typeof remote.epProgress === "object" ? remote.epProgress : {};
+    const rDates = remote.examPrepCustomDates && typeof remote.examPrepCustomDates === "object" ? remote.examPrepCustomDates : {};
+    const rOpts = remote.examPrepOptions && typeof remote.examPrepOptions === "object" ? remote.examPrepOptions : null;
+
+    if (mode === "replace") {
+      if (remote.scopeSubjectId) {
+        const sid = remote.scopeSubjectId;
+        const b = rBanks[sid] || { mcqs: [], cards: [] };
+        await ExamPrepBank.saveSubjectData(sid, b, { skipAutoPush: true, updatedAt: b.updatedAt });
+        const mediaEntries = [];
+        Object.entries(rMedia).forEach(([k, dataUrl]) => {
+          const sep = k.indexOf("::");
+          if (sep > 0 && k.slice(0, sep) === sid) {
+            mediaEntries.push({ filename: k.slice(sep + 2), dataUrl });
+          }
+        });
+        if (mediaEntries.length) await ExamPrepBank.saveMediaBatch(sid, mediaEntries);
+        Object.assign(epProgress.qProgress, rProg.qProgress || {});
+        Object.assign(epProgress.cProgress, rProg.cProgress || {});
+        const otherSessions = (epProgress.sessions || []).filter((s) => s && s.subjectId !== sid);
+        epProgress.sessions = [...(Array.isArray(rProg.sessions) ? rProg.sessions : []), ...otherSessions]
+          .sort((a, b) => (b.startedAtMs || 0) - (a.startedAtMs || 0));
+        if (rDates[sid]) examPrepCustomDates[sid] = rDates[sid];
+      } else {
+        await ExamPrepBank.clearAll();
+        for (const [sid, b] of Object.entries(rBanks)) {
+          if (b && typeof b === "object") {
+            await ExamPrepBank.saveSubjectData(sid, b, { skipAutoPush: true, updatedAt: b.updatedAt });
+          }
+        }
+        const mediaBySid = new Map();
+        Object.entries(rMedia).forEach(([k, dataUrl]) => {
+          const sep = k.indexOf("::");
+          if (sep <= 0 || !dataUrl) return;
+          const sid = k.slice(0, sep);
+          const filename = k.slice(sep + 2);
+          if (!mediaBySid.has(sid)) mediaBySid.set(sid, []);
+          mediaBySid.get(sid).push({ filename, dataUrl });
+        });
+        for (const [sid, entries] of mediaBySid.entries()) {
+          await ExamPrepBank.saveMediaBatch(sid, entries);
+        }
+        epProgress = {
+          qProgress: rProg.qProgress && typeof rProg.qProgress === "object" ? { ...rProg.qProgress } : {},
+          cProgress: rProg.cProgress && typeof rProg.cProgress === "object" ? { ...rProg.cProgress } : {},
+          sessions: Array.isArray(rProg.sessions) ? [...rProg.sessions] : [],
+          updatedAt: remote.updatedAt || new Date().toISOString()
+        };
+        examPrepCustomDates = { ...rDates };
+        if (rOpts) {
+          Object.assign(examPrepOptions, rOpts);
+          saveExamPrepPrefs();
+        }
+      }
+    } else {
+      // Smart Merge
+      const lq = epProgress.qProgress || (epProgress.qProgress = {});
+      Object.entries(rProg.qProgress || {}).forEach(([qid, rv]) => {
+        if (!rv || typeof rv !== "object") return;
+        const lv = lq[qid];
+        if (!lv) {
+          lq[qid] = { ...rv };
+          return;
+        }
+        const rt = Date.parse(rv.lastSeenAt || rv.updatedAt || 0) || 0;
+        const lt = Date.parse(lv.lastSeenAt || lv.updatedAt || 0) || 0;
+        const base = rt > lt ? { ...rv } : { ...lv };
+        base.flagged = Boolean(lv.flagged || rv.flagged);
+        base.note = (rt >= lt ? (rv.note || lv.note) : (lv.note || rv.note)) || "";
+        lq[qid] = base;
+      });
+
+      const lc = epProgress.cProgress || (epProgress.cProgress = {});
+      Object.entries(rProg.cProgress || {}).forEach(([cid, rv]) => {
+        if (!rv || typeof rv !== "object") return;
+        const lv = lc[cid];
+        if (!lv) {
+          lc[cid] = { ...rv };
+          return;
+        }
+        const rt = Date.parse(rv.lastSeenAt || rv.updatedAt || 0) || 0;
+        const lt = Date.parse(lv.lastSeenAt || lv.updatedAt || 0) || 0;
+        const base = rt > lt ? { ...rv } : { ...lv };
+        base.note = (rt >= lt ? (rv.note || lv.note) : (lv.note || rv.note)) || "";
+        lc[cid] = base;
+      });
+
+      const sessMap = new Map();
+      const getSessKey = (s) => (s && s.id) || `${s.subjectId || ""}|${s.mode || ""}|${s.startedAtMs || s.endedAt || ""}|${s.total || 0}`;
+      (epProgress.sessions || []).forEach((s) => { if (s) sessMap.set(getSessKey(s), s); });
+      (Array.isArray(rProg.sessions) ? rProg.sessions : []).forEach((s) => {
+        if (s && !sessMap.has(getSessKey(s))) sessMap.set(getSessKey(s), s);
+      });
+      epProgress.sessions = Array.from(sessMap.values()).sort((a, b) => (b.startedAtMs || 0) - (a.startedAtMs || 0));
+
+      examPrepCustomDates = { ...examPrepCustomDates, ...rDates };
+      if (rOpts && !remote.scopeSubjectId) {
+        Object.assign(examPrepOptions, rOpts);
+        saveExamPrepPrefs();
+      }
+
+      const normStem = (t) => String(t || "").trim().toLowerCase().replace(/\s+/g, " ");
+      for (const [sid, rb] of Object.entries(rBanks)) {
+        if (!rb || typeof rb !== "object") continue;
+        const lb = ExamPrepBank.getSubjectData(sid);
+        const mergedMcqs = [...(lb.mcqs || [])];
+        const mcqSeen = new Set(mergedMcqs.map((q) => q.id || normStem(q.question)));
+        (Array.isArray(rb.mcqs) ? rb.mcqs : []).forEach((q) => {
+          const k = q && (q.id || normStem(q.question));
+          if (q && k && !mcqSeen.has(k)) {
+            mcqSeen.add(k);
+            mergedMcqs.push(q);
+          }
+        });
+        const mergedCards = [...(lb.cards || [])];
+        const cardSeen = new Set(mergedCards.map((c) => c.id || normStem(c.question)));
+        (Array.isArray(rb.cards) ? rb.cards : []).forEach((c) => {
+          const k = c && (c.id || normStem(c.question));
+          if (c && k && !cardSeen.has(k)) {
+            cardSeen.add(k);
+            mergedCards.push(c);
+          }
+        });
+        const lTime = lb.updatedAt ? Date.parse(lb.updatedAt) || 0 : 0;
+        const rTime = rb.updatedAt ? Date.parse(rb.updatedAt) || 0 : 0;
+        const newerAt = new Date(Math.max(lTime, rTime, Date.now())).toISOString();
+        await ExamPrepBank.saveSubjectData(sid, { mcqs: mergedMcqs, cards: mergedCards }, { skipAutoPush: true, updatedAt: newerAt });
+      }
+
+      const mediaBySid = new Map();
+      Object.entries(rMedia).forEach(([k, dataUrl]) => {
+        const sep = k.indexOf("::");
+        if (sep <= 0 || !dataUrl) return;
+        const sid = k.slice(0, sep);
+        const filename = k.slice(sep + 2);
+        if (!ExamPrepBank.getMediaUrl(sid, filename)) {
+          if (!mediaBySid.has(sid)) mediaBySid.set(sid, []);
+          mediaBySid.get(sid).push({ filename, dataUrl });
+        }
+      });
+      for (const [sid, entries] of mediaBySid.entries()) {
+        await ExamPrepBank.saveMediaBatch(sid, entries);
+      }
+    }
+
+    saveExamPrepCustomDates({ skipAutoPush: true });
+    saveExamPrepProgress({
+      skipAutoPush: Boolean(options && options.skipAutoPush),
+      preserveTimestamp: Boolean(options && options.preserveTimestamp)
+    });
+    renderExamPrep();
+    return true;
+  }
+
+  async function pushEpToGist(silent) {
+    if (!syncCfg.token || !syncCfg.gistId) {
+      if (!silent) showToast("Chưa cấu hình GitHub Token / Gist ID ở mục Đồng bộ Cloud.");
+      return false;
+    }
+    if (!navigator.onLine) {
+      epSyncMeta.pendingPush = true;
+      saveEpSyncMeta();
+      epSyncState = { status: "pending", message: "Đang offline — Tab 9 sẽ tự đồng bộ khi có mạng" };
+      return false;
+    }
+    epSyncState = { status: "syncing", message: "Đang đẩy dữ liệu Tab 9 lên Gist..." };
+    try {
+      await ExamPrepBank.loadAll();
+      const content = JSON.stringify(buildEpSyncPayload());
+      await gistRequest(
+        `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
+        "PATCH",
+        { files: { [EP_GIST_FILENAME]: { content } } }
+      );
+      epSyncMeta.lastSyncedAt = new Date().toISOString();
+      epSyncMeta.pendingPush = false;
+      saveEpSyncMeta();
+      epSyncState = { status: "synced", message: "Đã đồng bộ Tab 9 lên Gist" };
+      if (!silent) showToast("Đã đẩy dữ liệu Tab 9 (câu hỏi & tiến độ) lên Cloud!");
+      if (activeTab === "exam_prep") renderExamPrep();
+      return true;
+    } catch (err) {
+      epSyncMeta.pendingPush = true;
+      saveEpSyncMeta();
+      epSyncState = { status: "error", message: `Lỗi đẩy Tab 9: ${err.message}` };
+      if (!silent) showToast(`Lỗi đồng bộ Tab 9: ${err.message}`);
+      return false;
+    }
+  }
+
+  function scheduleEpAutoPush() {
+    clearTimeout(epSyncDebounceTimer);
+    if (!syncCfg.token || !syncCfg.gistId || !syncCfg.autoSync) return;
+    epSyncMeta.pendingPush = true;
+    saveEpSyncMeta();
+    if (!navigator.onLine) return;
+    epSyncDebounceTimer = setTimeout(() => {
+      pushEpToGist(true);
+    }, 900);
+  }
+
+  async function pullEpFromGist(gistObj, silent) {
+    if (!syncCfg.token || !syncCfg.gistId || !navigator.onLine) return false;
+    try {
+      await ExamPrepBank.loadAll();
+      const gist = gistObj || (await gistRequest(`https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`, "GET"));
+      const fileObj = gist && gist.files && gist.files[EP_GIST_FILENAME];
+      if (!fileObj) {
+        // Remote doesn't have Tab 9 file yet; if local has data, push it up
+        if (getEpLatestBankTimestamp() > 0 || epBankCache.size > 0) {
+          return await pushEpToGist(true);
+        }
+        return false;
+      }
+      let rawContent = fileObj.content || "";
+      if (fileObj.truncated && fileObj.raw_url) {
+        const res = await fetch(fileObj.raw_url);
+        if (res.ok) rawContent = await res.text();
+      }
+      if (!rawContent) return false;
+      const remoteEp = JSON.parse(rawContent);
+      const remoteTime = remoteEp.updatedAt ? Date.parse(remoteEp.updatedAt) || 0 : 0;
+      const localTime = getEpLatestBankTimestamp();
+      const remoteBankCount = remoteEp.banks ? Object.keys(remoteEp.banks).length : 0;
+
+      if (remoteTime > localTime || (epBankCache.size === 0 && remoteBankCount > 0)) {
+        await applyEpPayload(remoteEp, "merge", { skipAutoPush: true, preserveTimestamp: true });
+        epSyncMeta.lastSyncedAt = new Date().toISOString();
+        epSyncMeta.pendingPush = false;
+        saveEpSyncMeta();
+        epSyncState = { status: "synced", message: "Đã tải dữ liệu Tab 9 mới nhất từ Gist" };
+        if (!silent) showToast("Đã tải bộ câu hỏi & tiến độ Tab 9 từ Cloud!");
+        return true;
+      } else if (epSyncMeta.pendingPush || localTime > remoteTime) {
+        return await pushEpToGist(silent);
+      }
+      epSyncMeta.lastSyncedAt = new Date().toISOString();
+      saveEpSyncMeta();
+      epSyncState = { status: "synced", message: "Tab 9 đã khớp với Cloud" };
+      if (!silent) showToast("Dữ liệu Tab 9 trên máy đã là bản mới nhất.");
+      return true;
+    } catch (err) {
+      epSyncState = { status: "error", message: `Lỗi tải Tab 9: ${err.message}` };
+      if (!silent) showToast(`Không thể tải Tab 9 từ Cloud: ${err.message}`);
+      return false;
+    }
+  }
 
   function bytesToDataUrl(bytes, filename) {
     const ext = String(filename || "").split(".").pop().toLowerCase();
@@ -7376,7 +7848,132 @@
           ${subTabs.map((t) => `<button type="button" class="ep-stats-subtab ${examPrepStatsSubTab === t.id ? "active" : ""}" data-ep-stats-tab="${t.id}">${t.label}</button>`).join("")}
         </div>
         ${bodyHtml}
+        ${renderEpBackupCenterHtml(subject)}
       </div>
+    `;
+  }
+
+  function formatEpRelativeTime(isoStr) {
+    if (!isoStr) return "";
+    const t = Date.parse(isoStr);
+    if (!Number.isFinite(t)) return "";
+    const diffMs = Math.max(0, Date.now() - t);
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return "Vừa xong";
+    if (mins < 60) return `${mins} phút trước`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours} giờ trước`;
+    const days = Math.floor(hours / 24);
+    return `${days} ngày trước`;
+  }
+
+  function renderEpBackupCenterHtml(subject) {
+    const lastBackupRel = formatEpRelativeTime(epSyncMeta.lastBackupAt);
+    const daysSinceBackup = epSyncMeta.lastBackupAt
+      ? (Date.now() - Date.parse(epSyncMeta.lastBackupAt)) / 86400000
+      : Infinity;
+    const hasAnyData = epBankCache.size > 0 || (epProgress.sessions || []).length > 0 || Object.keys(epProgress.qProgress || {}).length > 0;
+    const needsBackupWarn = hasAnyData && (!epSyncMeta.lastBackupAt || daysSinceBackup >= 3 || (epSyncMeta.sessionsSinceBackup || 0) >= 5);
+
+    const hasGist = Boolean(syncCfg.token && syncCfg.gistId);
+    const lastGistRel = formatEpRelativeTime(epSyncMeta.lastSyncedAt);
+    const gistStatusText = hasGist
+      ? epSyncMeta.pendingPush
+        ? "Đang có thay đổi Tab 9 chờ đẩy lên Gist"
+        : lastGistRel
+        ? `Đã đồng bộ Gist Tab 9 · ${lastGistRel}`
+        : `Đã kết nối Gist (${EP_GIST_FILENAME})`
+      : "Chưa kết nối GitHub Gist (cài đặt tại mục Đồng bộ Cloud)";
+
+    const p = epPendingJsonPreview;
+    const previewHtml = p
+      ? `
+        <div class="ep-backup-preview">
+          <div class="ep-backup-preview-head">
+            <div>
+              <div class="ep-backup-preview-title">📄 Xem trước file: <strong>${escapeHtml(p.filename)}</strong></div>
+              <div class="ep-backup-preview-meta num-tabular">
+                ${escapeHtml(p.stats.scopeLabel)} · Thiết bị: ${escapeHtml(p.stats.deviceName)} · Xuất lúc: ${p.stats.exportedAt ? new Date(p.stats.exportedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—"} (v${escapeHtml(p.stats.appVersion)})
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-ep-json-cancel">Hủy</button>
+          </div>
+          <div class="ep-backup-diff-grid num-tabular">
+            <div class="ep-backup-diff-item"><strong>${p.stats.subjectCount}</strong><span>Môn có đề</span></div>
+            <div class="ep-backup-diff-item"><strong>${p.stats.mcqCount + p.stats.cardCount}</strong><span>Câu hỏi &amp; thẻ (${p.stats.mediaCount} ảnh)</span></div>
+            <div class="ep-backup-diff-item"><strong>${p.stats.sessionCount}</strong><span>Phiên làm bài</span></div>
+            <div class="ep-backup-diff-item"><strong>${p.stats.attemptedCount}</strong><span>Câu đã làm</span></div>
+            <div class="ep-backup-diff-item"><strong>${p.stats.flaggedCount}</strong><span>Đánh dấu</span></div>
+            <div class="ep-backup-diff-item"><strong>${p.stats.noteCount}</strong><span>Ghi chú</span></div>
+          </div>
+          <div class="ep-backup-preview-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-ep-json-apply-merge">Gộp thông minh (Khuyên dùng)</button>
+            <button type="button" class="btn btn-sm ep-btn-danger-outline" id="btn-ep-json-apply-replace">Ghi đè toàn bộ</button>
+          </div>
+        </div>
+      `
+      : "";
+
+    const undoHtml = epUndoSnapshot
+      ? `
+        <div class="ep-backup-undo-bar">
+          <span>Đã nhập dữ liệu từ file JSON. Nếu cần quay lại trạng thái ngay trước khi nhập:</span>
+          <button type="button" class="btn btn-sm" id="btn-ep-json-undo">↶ Hoàn tác lần nhập vừa rồi</button>
+        </div>
+      `
+      : "";
+
+    return `
+      <section class="ep-ws-card ep-backup-center" id="ep-backup-center">
+        <div class="ep-backup-head">
+          <div>
+            <h3 class="ep-ws-card-title">SAO LƯU &amp; ĐỒNG BỘ DỮ LIỆU (TAB 9)</h3>
+            <p class="ep-stats-caption" style="margin-top:0.25rem;">Đồng bộ bộ câu hỏi, ảnh, tiến độ &amp; lịch ôn SRS giữa Laptop, iPad và Điện thoại.</p>
+          </div>
+          <span class="ep-backup-status-pill ${needsBackupWarn ? "is-warn" : "is-ok"} num-tabular">
+            ${lastBackupRel ? `Sao lưu JSON: ${lastBackupRel}` : "Chưa sao lưu JSON"}
+            ${epSyncMeta.sessionsSinceBackup > 0 ? ` · ${epSyncMeta.sessionsSinceBackup} phiên mới` : ""}
+          </span>
+        </div>
+
+        <div class="ep-backup-gist-strip">
+          <div class="ep-backup-gist-info">
+            <span class="ep-backup-gist-dot ${hasGist ? (epSyncMeta.pendingPush ? "is-pending" : "is-ok") : ""}" aria-hidden="true"></span>
+            <span class="num-tabular">${escapeHtml(gistStatusText)}</span>
+          </div>
+          ${
+            hasGist
+              ? `<div class="ep-backup-gist-btns">
+                   <button type="button" class="btn btn-sm" id="btn-ep-gist-push">↑ Đẩy Tab 9 lên Cloud</button>
+                   <button type="button" class="btn btn-sm" id="btn-ep-gist-pull">↓ Tải Tab 9 từ Cloud</button>
+                 </div>`
+              : ""
+          }
+        </div>
+
+        <div class="ep-backup-actions-grid">
+          <div class="ep-backup-action-box">
+            <div class="ep-backup-box-title">Xuất file sao lưu (.json)</div>
+            <div class="ep-backup-box-sub">Lưu toàn bộ bộ đề, ảnh, câu sai, đánh dấu, ghi chú và lịch sử làm bài.</div>
+            <div class="ep-backup-btn-row">
+              <button type="button" class="btn btn-sm btn-primary" id="btn-ep-export-all-json">↓ Xuất toàn bộ Tab 9</button>
+              <button type="button" class="btn btn-sm" id="btn-ep-export-subj-json">↓ Chỉ xuất môn ${escapeHtml(subject.title)}</button>
+            </div>
+          </div>
+
+          <div class="ep-backup-action-box ep-json-dropzone" id="ep-json-dropzone">
+            <div class="ep-backup-box-title">Nhập file sao lưu (.json)</div>
+            <div class="ep-backup-box-sub">Kéo thả hoặc chọn file .json để xem trước và Gộp thông minh / Ghi đè.</div>
+            <div class="ep-backup-btn-row">
+              <label class="btn btn-sm ep-json-file-label" for="ep-json-import-input">↑ Chọn file .json để nhập</label>
+              <input type="file" id="ep-json-import-input" accept=".json,application/json" style="display:none;" />
+            </div>
+          </div>
+        </div>
+
+        ${previewHtml}
+        ${undoHtml}
+      </section>
     `;
   }
 
@@ -9233,6 +9830,70 @@
         }
         const openBtn = e.target.closest("button[data-ep-open]");
         const cardEl = e.target.closest(".exam-prep-card");
+        if (e.target.closest("#btn-ep-gist-push")) {
+          pushEpToGist(false);
+          return;
+        }
+        if (e.target.closest("#btn-ep-gist-pull")) {
+          pullEpFromGist(null, false);
+          return;
+        }
+        if (e.target.closest("#btn-ep-export-all-json") || e.target.closest("#btn-ep-export-subj-json")) {
+          const isSubj = Boolean(e.target.closest("#btn-ep-export-subj-json"));
+          const sid = isSubj ? examPrepActiveSubjectId : null;
+          ExamPrepBank.loadAll().then(() => {
+            const payload = buildEpSyncPayload(sid);
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            const dStr = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `mymedjourn-tab9-${sid || "all"}-${dStr}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            epSyncMeta.lastBackupAt = new Date().toISOString();
+            epSyncMeta.sessionsSinceBackup = 0;
+            saveEpSyncMeta();
+            renderExamPrep();
+            showToast(isSubj ? "Đã xuất file JSON riêng cho môn này!" : "Đã xuất file sao lưu toàn bộ Tab 9 (.json)!");
+          });
+          return;
+        }
+        if (e.target.closest("#btn-ep-json-cancel")) {
+          epPendingJsonPreview = null;
+          renderExamPrep();
+          return;
+        }
+        if (e.target.closest("#btn-ep-json-apply-merge") && epPendingJsonPreview) {
+          const raw = epPendingJsonPreview.raw;
+          epPendingJsonPreview = null;
+          applyEpPayload(raw, "merge", { saveUndo: true }).then(() => {
+            showToast("Đã gộp thông minh dữ liệu Tab 9 thành công!");
+          });
+          return;
+        }
+        if (e.target.closest("#btn-ep-json-apply-replace") && epPendingJsonPreview) {
+          if (!window.confirm("Ghi đè dữ liệu hiện tại bằng file JSON này? (Bạn vẫn có thể bấm Hoàn tác ngay sau đó)")) {
+            return;
+          }
+          const raw = epPendingJsonPreview.raw;
+          epPendingJsonPreview = null;
+          applyEpPayload(raw, "replace", { saveUndo: true }).then(() => {
+            showToast("Đã ghi đè dữ liệu Tab 9 từ file JSON!");
+          });
+          return;
+        }
+        if (e.target.closest("#btn-ep-json-undo") && epUndoSnapshot && epUndoSnapshot.payload) {
+          const snap = epUndoSnapshot.payload;
+          epUndoSnapshot = null;
+          applyEpPayload(snap, "replace", { saveUndo: false }).then(() => {
+            showToast("Đã hoàn tác về trạng thái trước khi nhập!");
+          });
+          return;
+        }
+
         const targetBtn = openBtn || (cardEl ? cardEl.querySelector("button[data-ep-open]") : null);
         if (targetBtn) {
           const id = targetBtn.getAttribute("data-ep-open");
@@ -9250,6 +9911,26 @@
           }
         }
       });
+
+      const handleEpJsonFile = (file) => {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || ""));
+            const stats = summarizeEpBackup(parsed);
+            if (!stats) {
+              showToast("File JSON không hợp lệ hoặc không phải bản sao lưu Tab 9.");
+              return;
+            }
+            epPendingJsonPreview = { raw: parsed, stats, filename: file.name };
+            renderExamPrep();
+          } catch (_err) {
+            showToast("Không thể đọc file JSON (sai định dạng).");
+          }
+        };
+        reader.readAsText(file, "utf-8");
+      };
 
       examPrepRoot.addEventListener("input", (e) => {
         if (e.target.id === "ep-ws-search") {
@@ -9272,7 +9953,11 @@
       });
 
       examPrepRoot.addEventListener("change", (e) => {
-        if (e.target.matches("[data-ep-lesson-pick]")) {
+        if (e.target.id === "ep-json-import-input") {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = "";
+          handleEpJsonFile(file);
+        } else if (e.target.matches("[data-ep-lesson-pick]")) {
           const num = Number(e.target.getAttribute("data-ep-lesson-pick"));
           if (e.target.checked) examPrepSelectedLessons.add(num);
           else examPrepSelectedLessons.delete(num);
@@ -9299,6 +9984,25 @@
           saveExamPrepPrefs();
           renderExamPrep();
         }
+      });
+
+      examPrepRoot.addEventListener("dragover", (e) => {
+        const dz = e.target.closest("#ep-json-dropzone");
+        if (!dz) return;
+        e.preventDefault();
+        dz.classList.add("is-dragover");
+      });
+      examPrepRoot.addEventListener("dragleave", (e) => {
+        const dz = e.target.closest("#ep-json-dropzone");
+        if (dz && !dz.contains(e.relatedTarget)) dz.classList.remove("is-dragover");
+      });
+      examPrepRoot.addEventListener("drop", (e) => {
+        const dz = e.target.closest("#ep-json-dropzone");
+        if (!dz) return;
+        e.preventDefault();
+        dz.classList.remove("is-dragover");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleEpJsonFile(file);
       });
 
       const setGlandHover = (el, glandId) => {
