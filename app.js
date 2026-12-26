@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "3.0.261226",
+      date: "26/12/2026",
+      title: "Tinh gọn thanh trên phiên làm bài & nâng cấp thanh tiến độ Glassmorphic Tab 9",
+      items: [
+        { type: "improve", title: "Giữ lại đồng hồ đếm giờ bên phải & thanh tiến độ Glassmorphic đa phân đoạn ở giữa", detail: "Xóa 2 nút bật/tắt nền và đóng/mở bảng câu hỏi ở góc phải thanh trên phiên làm bài (giữ cố định BẢNG CÂU HỎI), đồng thời nâng cấp thanh tiến độ giữa thành capsule Glassmorphic hiển " },
+      ],
+    },
+    {
       version: "2.9.261226",
       date: "26/12/2026",
       title: "Nâng cấp chuyển cảnh vào bài làm & bố cục đọc rộng Tab 9",
@@ -6455,8 +6463,6 @@
       elapsedSec: 0,
       remainingSec: totalSec,
       showNoteBox: false,
-      focusMode: false,
-      navDrawerOpen: false,
       navFilter: "all", // "all" | "unanswered" | "flagged"
       lastAnimDir: 0
     };
@@ -6555,7 +6561,6 @@
     epQuizSession.lastAnimDir = clamped > epQuizSession.idx ? 1 : -1;
     epQuizSession.idx = clamped;
     epQuizSession.questionEnterMs = Date.now();
-    epQuizSession.navDrawerOpen = false;
     saveQuizDraft();
     renderEpOverlayModal();
   }
@@ -6800,7 +6805,6 @@
     }
 
     document.body.classList.toggle("ep-session-active", Boolean(epQuizSession));
-    document.body.classList.toggle("ep-session-focus", Boolean(epQuizSession && epQuizSession.focusMode));
 
     if (epQuizSession) {
       const it = epQuizSession.items[epQuizSession.idx];
@@ -6811,7 +6815,13 @@
       const totalQ = epQuizSession.items.length;
       const answeredCount = epQuizSession.items.filter((x) => Boolean(x.chosenOrigKey)).length;
       const correctCount = epQuizSession.items.filter((x) => x.chosenOrigKey && x.chosenOrigKey === x.q.correctAnswer).length;
-      const progressRatio = totalQ > 0 ? Math.min(1, (epQuizSession.idx + 1) / totalQ) : 0;
+      const wrongCount = Math.max(0, answeredCount - correctCount);
+      const remainingCount = Math.max(0, totalQ - answeredCount);
+      const completionPct = totalQ > 0 ? Math.round((answeredCount / totalQ) * 100) : 0;
+      const correctRatio = totalQ > 0 ? Math.min(1, correctCount / totalQ) : 0;
+      const wrongRatio = totalQ > 0 ? Math.min(1 - correctRatio, wrongCount / totalQ) : 0;
+      const answeredRatio = totalQ > 0 ? Math.min(1, answeredCount / totalQ) : 0;
+      const headRatio = totalQ > 0 ? Math.min(1, (epQuizSession.idx + 1) / totalQ) : 0;
 
       const isExam = epQuizSession.mode === "exam";
       const timerSec = isExam ? epQuizSession.remainingSec : epQuizSession.elapsedSec;
@@ -6896,6 +6906,12 @@
           : `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-quiz-finish">Hoàn thành →</button>`
         : `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-quiz-next">Câu tiếp theo →</button>`;
 
+      const showPracticeSegments = !isExam || epQuizSession.submitted;
+      const accuracyChipHtml = !isExam && answeredCount > 0
+        ? `<span class="ep-prog-acc num-tabular"><span class="ep-prog-acc-dot" aria-hidden="true"></span>${correctCount} đúng · ${wrongCount} sai</span>`
+        : "";
+      const remainingLabel = remainingCount === 0 ? "Đã xong" : `Còn ${remainingCount} câu`;
+
       root.innerHTML = `
         <div class="ep-session-shell" role="dialog" aria-modal="true" aria-label="Phiên làm bài">
           <header class="ep-session-topbar">
@@ -6905,16 +6921,30 @@
             </div>
 
             <div class="ep-session-top-center">
-              <span class="ep-session-counter num-tabular">Câu ${epQuizSession.idx + 1} / ${totalQ}${epQuizSession.submitted ? ` · <strong style="color:#4ade80;">${correctCount}/${totalQ} (${((correctCount / totalQ) * 10).toFixed(1)}đ)</strong>` : ""}</span>
-              <div class="ep-session-progress-track" aria-hidden="true">
-                <span style="transform: scaleX(${progressRatio.toFixed(4)});"></span>
+              <div class="ep-session-prog-pill">
+                <div class="ep-session-prog-meta num-tabular">
+                  <span class="ep-prog-counter">
+                    <strong>Câu ${epQuizSession.idx + 1}</strong><span class="ep-prog-total"> / ${totalQ}</span>${epQuizSession.submitted ? `<span class="ep-prog-score"> · ${correctCount}/${totalQ} (${((correctCount / totalQ) * 10).toFixed(1)}đ)</span>` : ""}
+                  </span>
+                  <span class="ep-prog-mid">
+                    <span class="ep-prog-pct">${completionPct}%</span>
+                    ${accuracyChipHtml}
+                  </span>
+                  <span class="ep-prog-rem ${remainingCount === 0 ? "is-done" : ""}">${remainingLabel}</span>
+                </div>
+                <div class="ep-session-progress-track" aria-hidden="true">
+                  ${
+                    showPracticeSegments
+                      ? `<span class="ep-prog-seg is-correct" style="transform: scaleX(${correctRatio.toFixed(4)});"></span><span class="ep-prog-seg is-wrong" style="transform: translateX(${(correctRatio * 100).toFixed(3)}%) scaleX(${wrongRatio.toFixed(4)});"></span>`
+                      : `<span class="ep-prog-seg is-exam" style="transform: scaleX(${answeredRatio.toFixed(4)});"></span>`
+                  }
+                  <span class="ep-prog-head-wrap" style="transform: translateX(${(headRatio * 100).toFixed(3)}%);"><span class="ep-prog-head"></span></span>
+                </div>
               </div>
             </div>
 
             <div class="ep-session-top-right">
               <span class="ep-session-clock num-tabular ${timerCls}" id="ep-quiz-clock" title="${isExam ? "Thời gian còn lại" : "Thời gian đã làm"}">${formatMmSs(timerSec)}</span>
-              <button type="button" class="ep-session-icon-btn ${epQuizSession.focusMode ? "is-active" : ""}" id="btn-ep-quiz-focus" title="Làm dịu hiệu ứng nền (Focus)">◐</button>
-              <button type="button" class="ep-session-icon-btn ${epQuizSession.navDrawerOpen ? "is-active" : ""}" id="btn-ep-quiz-nav-toggle" title="Bảng câu hỏi (${answeredCount}/${totalQ})">⊞ <span class="num-tabular">${answeredCount}/${totalQ}</span></button>
             </div>
           </header>
 
@@ -6970,13 +7000,12 @@
                 </div>
               </div>
 
-              <aside class="ep-session-rail ${epQuizSession.navDrawerOpen ? "is-open" : ""}" aria-label="Danh sách câu hỏi">
+              <aside class="ep-session-rail" aria-label="Danh sách câu hỏi">
                 <div class="ep-session-rail-head">
                   <div>
                     <div class="ep-ws-card-title">BẢNG CÂU HỎI</div>
                     <div class="ep-session-rail-sub num-tabular">${answeredCount}/${totalQ} đã chọn</div>
                   </div>
-                  <button type="button" class="ep-session-icon-btn ep-rail-close-btn" id="btn-ep-quiz-nav-close" aria-label="Đóng bảng câu hỏi">✕</button>
                 </div>
 
                 <div class="ep-rail-filters" role="tablist" aria-label="Lọc câu hỏi">
@@ -7001,7 +7030,6 @@
               </aside>
             </div>
           </div>
-          ${epQuizSession.navDrawerOpen ? `<div class="ep-session-drawer-backdrop" id="ep-session-drawer-backdrop"></div>` : ""}
           ${
             epZoomedImageSrc
               ? `<div class="ep-img-lightbox" id="ep-img-lightbox" role="dialog" aria-modal="true" aria-label="Phóng to hình ảnh">
@@ -11404,28 +11432,6 @@
         submitQuizSession(true);
         return;
       }
-      if (e.target.closest("#btn-ep-quiz-focus")) {
-        if (epQuizSession) {
-          epQuizSession.focusMode = !epQuizSession.focusMode;
-          saveQuizDraft();
-          renderEpOverlayModal();
-        }
-        return;
-      }
-      if (e.target.closest("#btn-ep-quiz-nav-toggle")) {
-        if (epQuizSession) {
-          epQuizSession.navDrawerOpen = !epQuizSession.navDrawerOpen;
-          renderEpOverlayModal();
-        }
-        return;
-      }
-      if (e.target.closest("#btn-ep-quiz-nav-close") || e.target.id === "ep-session-drawer-backdrop") {
-        if (epQuizSession) {
-          epQuizSession.navDrawerOpen = false;
-          renderEpOverlayModal();
-        }
-        return;
-      }
       const navFilterBtn = e.target.closest("[data-quiz-nav-filter]");
       if (navFilterBtn && epQuizSession) {
         epQuizSession.navFilter = navFilterBtn.getAttribute("data-quiz-nav-filter") || "all";
@@ -11589,9 +11595,6 @@
         if (e.key === "Escape") {
           if (epZoomedImageSrc) {
             epZoomedImageSrc = "";
-            renderEpOverlayModal();
-          } else if (epQuizSession.navDrawerOpen) {
-            epQuizSession.navDrawerOpen = false;
             renderEpOverlayModal();
           } else {
             closeQuizSession();
