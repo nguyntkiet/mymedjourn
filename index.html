@@ -22,12 +22,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css?v=1.7.261226.1" />
+  <link rel="stylesheet" href="./styles.css?v=1.8.261226.1" />
 </head>
 <body>
   <div class="app-bg-photo" aria-hidden="true"></div>
   <div class="app-bg-scrim" aria-hidden="true"></div>
-  <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
+  <canvas id="atm-canvas" aria-hidden="true"></canvas>
 
   <!-- Sticky Header -->
   <header class="app-header">
@@ -45,18 +45,72 @@
             <path d="M32 11L48 17.2V30.4C48 41.2 41.1 49.9 32 53.5C22.9 49.9 16 41.2 16 30.4V17.2L32 11Z" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.55)" stroke-width="2" stroke-linejoin="round" />
             <path d="M15 33.5H23.5L26.8 25.5L31.4 41.5L35.8 29.5L38.6 33.5H49" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
-          <svg class="xmas-santa-hat" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-            <path d="M8 25C10 14 19 8 30 11C28 15 28 21 29 25H8Z" fill="#e11d48" />
-            <circle cx="31.5" cy="11.5" r="3.8" fill="#ffffff" />
-            <rect x="6" y="23" width="25" height="6.5" rx="3.25" fill="#ffffff" />
-          </svg>
         </span>
         <h1 class="brand-title">My<span class="brand-med">Med</span>Journ</h1>
-        <span class="xmas-badge" id="xmas-badge" style="display: none;">🎄 Xmas</span>
       </a>
 
       <div class="header-actions">
-        <button type="button" class="btn btn-icon" id="btn-xmas-snow" style="display: none;" title="Bật / tắt hiệu ứng tuyết rơi" aria-label="Bật hoặc tắt tuyết rơi">❄️</button>
+        <div class="atm-switcher-wrap" id="atm-switcher-wrap">
+          <button type="button" class="btn btn-atm-pill" id="btn-atm-toggle" aria-expanded="false" aria-controls="atm-popover" title="Dynamic Atmosphere — Không khí &amp; Thời tiết">
+            <span class="atm-pill-icon" id="atm-pill-icon" aria-hidden="true">🌙</span>
+            <span class="atm-pill-meta num-tabular" id="atm-pill-meta">Đêm</span>
+          </button>
+          <div class="atm-popover" id="atm-popover" role="dialog" aria-label="Tùy chỉnh không khí và thời tiết" hidden>
+            <div class="atm-popover-head">
+              <div>
+                <div class="atm-popover-eyebrow">DYNAMIC ATMOSPHERE</div>
+                <div class="atm-popover-title" id="atm-popover-title">Không khí tự động</div>
+              </div>
+              <button type="button" class="atm-refresh-btn" id="btn-atm-refresh" title="Cập nhật vị trí &amp; thời tiết" aria-label="Cập nhật vị trí và thời tiết">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              </button>
+            </div>
+
+            <div class="atm-mode-bar" role="tablist" aria-label="Chế độ không khí">
+              <button type="button" class="atm-mode-tab active" role="tab" aria-selected="true" data-atm-mode="auto">Tự động (Live)</button>
+              <button type="button" class="atm-mode-tab" role="tab" aria-selected="false" data-atm-mode="manual">Thủ công</button>
+            </div>
+
+            <div class="atm-live-strip" id="atm-live-strip">
+              <div class="atm-live-row">
+                <span class="atm-live-loc" id="atm-live-loc">TP. Hồ Chí Minh</span>
+                <span class="atm-live-season" id="atm-live-season">Đông</span>
+              </div>
+              <div class="atm-live-meta" id="atm-live-meta">Đang tải thời tiết…</div>
+            </div>
+
+            <div class="atm-manual-panel" id="atm-manual-panel" hidden>
+              <div class="atm-group-label">Mùa</div>
+              <div class="atm-chip-grid atm-chip-grid-4" role="group" aria-label="Chọn mùa">
+                <button type="button" class="atm-chip" data-atm-season="spring">🌸 Xuân</button>
+                <button type="button" class="atm-chip" data-atm-season="summer">☀️ Hạ</button>
+                <button type="button" class="atm-chip" data-atm-season="autumn">🍂 Thu</button>
+                <button type="button" class="atm-chip" data-atm-season="winter">❄️ Đông</button>
+              </div>
+              <div class="atm-group-label">Thời tiết &amp; Ánh sáng</div>
+              <div class="atm-chip-grid" role="group" aria-label="Chọn thời tiết và thời điểm">
+                <button type="button" class="atm-chip" data-atm-weather="dawn">🌅 Bình minh</button>
+                <button type="button" class="atm-chip" data-atm-weather="clear-day">☀️ Nắng</button>
+                <button type="button" class="atm-chip" data-atm-weather="rain">🌧️ Mưa</button>
+                <button type="button" class="atm-chip" data-atm-weather="storm">⛈️ Giông</button>
+                <button type="button" class="atm-chip" data-atm-weather="sunset">🌇 Hoàng hôn</button>
+                <button type="button" class="atm-chip" data-atm-weather="clear-night">✨ Đêm sao</button>
+                <button type="button" class="atm-chip" data-atm-weather="snow">❄️ Tuyết</button>
+              </div>
+            </div>
+
+            <label class="atm-particle-row" for="atm-particles-toggle">
+              <span class="atm-particle-copy">
+                <span class="atm-particle-title">Hiệu ứng hạt thời tiết</span>
+                <span class="atm-particle-sub">Sao, mưa, tuyết nhẹ ở nền</span>
+              </span>
+              <span class="switch-control">
+                <input type="checkbox" class="switch-input" id="atm-particles-toggle" checked />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+          </div>
+        </div>
         <button type="button" class="btn btn-sync" id="btn-open-sync" title="Đồng bộ tự động qua GitHub Gist giữa iPad &amp; Laptop">
           <span class="sync-dot" id="header-sync-dot" aria-hidden="true"></span>
           <span id="header-sync-label">☁ Đồng bộ</span>
@@ -897,7 +951,7 @@
             <p class="section-desc">Theo dõi phiên bản web, trạng thái Online/Offline và lần online gần nhất giữa Laptop, iPad và iPhone qua GitHub Gist.</p>
           </div>
           <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-            <span class="pill pill-brand mono" id="overview-app-version">1.7.261226</span>
+            <span class="pill pill-brand mono" id="overview-app-version">1.8.261226</span>
             <button type="button" class="btn btn-sm" id="btn-sync-device-now">↻ Đồng bộ thiết bị</button>
           </div>
         </div>
@@ -918,7 +972,7 @@
             <h2 class="section-title">ℹ️ Thông tin phiên bản MyMedJourn</h2>
             <p class="section-desc">Chi tiết bản dựng hiện tại và trạng thái kết nối các dịch vụ đồng bộ.</p>
           </div>
-          <span class="pill pill-brand mono" id="subpage-version-badge">1.7.261226</span>
+          <span class="pill pill-brand mono" id="subpage-version-badge">1.8.261226</span>
         </div>
 
         <div class="subpage-info-grid">
@@ -958,7 +1012,7 @@
 
       <div class="cl-hero">
         <div>
-          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 1.7.261226</h2>
+          <h2 class="cl-hero-title" id="changelog-title">Phiên bản 1.8.261226</h2>
           <p class="cl-hero-sub" id="changelog-subtitle">Cập nhật ngày 25/12/2026. Bấm vào từng dòng để xem chi tiết.</p>
         </div>
         <div class="cl-stats">
@@ -1033,7 +1087,7 @@
         <div>
           <h3 class="app-footer-heading">THÔNG TIN</h3>
           <div class="app-footer-list">
-            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 1.7.261226</button>
+            <button type="button" class="app-footer-link" id="footer-app-version" data-footer-page="sub-changelog">Phiên bản 1.8.261226</button>
             <button type="button" class="app-footer-link" id="btn-open-changelog" data-footer-page="sub-changelog">Lịch sử cập nhật</button>
           </div>
         </div>
@@ -1047,7 +1101,7 @@
       </div>
 
       <div class="app-footer-bottom">
-        <div id="footer-bottom-version">MyMedJourn · phiên bản 1.7.261226</div>
+        <div id="footer-bottom-version">MyMedJourn · phiên bản 1.8.261226</div>
         <div>© 2026 nguyntkiet · Bảo lưu mọi quyền. Không sửa hay đăng lại trang khi chưa được chủ sở hữu đồng ý.</div>
       </div>
     </div>
@@ -1379,7 +1433,7 @@
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js" defer></script>
-  <script src="./bsnt-data.js?v=1.7.261226.1" defer></script>
-  <script src="./app.js?v=1.7.261226.1" defer></script>
+  <script src="./bsnt-data.js?v=1.8.261226.1" defer></script>
+  <script src="./app.js?v=1.8.261226.1" defer></script>
 </body>
 </html>
