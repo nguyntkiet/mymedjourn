@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.2.261226",
+      date: "26/12/2026",
+      title: "Làm rõ số môn Y1–Y6 & đóng mặc định mục Đã thi xong (Tab 9)",
+      items: [
+        { type: "improve", title: "Tăng độ tương phản badge số môn cạnh Y1–Y6 và thu gọn mục Đã thi xong", detail: "Tăng độ sáng và viền cho badge số môn (.exam-prep-year-count) ở Tab 9, đồng thời đóng mặc định danh sách môn Đã thi xong để giao diện gọn hơn." },
+      ],
+    },
+    {
       version: "2.1.261226",
       date: "26/12/2026",
       title: "Cập nhật mô tả chi tiết Lịch sử phiên bản",
@@ -4687,7 +4695,7 @@
   };
 
   let examPrepYear = "Y3";
-  let examPrepShowCompleted = true;
+  let examPrepShowCompleted = false;
   let examPrepActiveSubjectId = null;
   let examPrepMode = "practice"; // "practice" | "anki" | "wrong" | "exam" | "stats"
   let examPrepSource = "by_lesson"; // "by_lesson" | "by_exam" | "like_real"
