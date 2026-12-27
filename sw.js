@@ -1,4 +1,4 @@
-const CACHE_NAME = "mymedjourn-pwa-1.1.281226-r1";
+const CACHE_NAME = "mymedjourn-pwa-1.1.281226-r2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -11,6 +11,7 @@ const ASSETS = [
   "./assets/cxk-bone-remodeling.webp",
   "./app.js?v=1.1.281226.1",
   "./gist-sync.js?v=1.1.281226.1",
+  "./supabase-sync.js?v=1.1.281226.1",
   "./tab5-calendar.js?v=1.1.281226.1",
   "./tab-study.js?v=1.1.281226.1",
   "./tab9-data.js?v=1.1.281226.1",

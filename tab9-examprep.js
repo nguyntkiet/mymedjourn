@@ -807,7 +807,7 @@ async function pullEpFromGist(gistObj, silent) {
     let needPushBank = epSyncMeta.pendingBankPush;
 
     if (progFile || bankFile) {
-      if (bankFile) {
+      if (!hasSb && bankFile) {
         const remoteBank = await readGistFileJson(bankFile);
         if (remoteBank) {
           const rBankTime = remoteBank.updatedAt ? Date.parse(remoteBank.updatedAt) || 0 : 0;
@@ -2983,6 +2983,29 @@ function renderEpBackupCenterHtml(subject) {
         }
       </div>
 
+      ${(() => {
+        const sbSt = typeof M.getSbState === "function" ? M.getSbState() : { status: "idle", message: "Chưa kết nối Supabase" };
+        const isSb = typeof M.sbIsLoggedIn === "function" && M.sbIsLoggedIn();
+        const dotCls = isSb ? (sbSt.status === "error" ? "is-warn" : sbSt.status === "syncing" ? "is-pending" : "is-ok") : "";
+        return `
+          <div class="ep-backup-gist-strip" style="margin-top: 0.55rem;">
+            <div class="ep-backup-gist-info">
+              <span class="ep-backup-gist-dot ${dotCls}" aria-hidden="true"></span>
+              <span class="num-tabular"><strong>Supabase (Câu hỏi &amp; Ảnh):</strong> ${M.escapeHtml(sbSt.message || "Chưa đăng nhập")}</span>
+            </div>
+            <div class="ep-backup-gist-btns">
+              ${
+                isSb
+                  ? `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-sb-push">↑ Đẩy câu hỏi &amp; ảnh</button>
+                     <button type="button" class="btn btn-sm" id="btn-ep-sb-pull">↓ Tải từ Supabase</button>
+                     <button type="button" class="btn btn-sm btn-ghost" id="btn-ep-sb-logout">Đăng xuất</button>`
+                  : `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-sb-login">☁ Đăng nhập Supabase</button>`
+              }
+            </div>
+          </div>
+        `;
+      })()}
+
       <div class="ep-backup-actions-grid">
         <div class="ep-backup-action-box">
           <div class="ep-backup-box-title">Xuất sao lưu (.json)</div>
@@ -4328,6 +4351,34 @@ const CardPageMorph = {
         pullEpFromGist(null, false);
         return;
       }
+      if (e.target.closest("#btn-ep-sb-login")) {
+        const sbModal = document.getElementById("modal-supabase-login");
+        const errEl = document.getElementById("sb-login-error");
+        if (errEl) errEl.style.display = "none";
+        if (sbModal) sbModal.classList.add("open");
+        return;
+      }
+      if (e.target.closest("#btn-ep-sb-logout")) {
+        if (typeof M.sbLogout === "function") {
+          M.sbLogout().then(() => {
+            renderExamPrep();
+            M.showToast("Đã đăng xuất Supabase.");
+          });
+        }
+        return;
+      }
+      if (e.target.closest("#btn-ep-sb-push")) {
+        ExamPrepBank.loadAll().then(async () => {
+          if (typeof M.sbPushEpBank === "function") {
+            await M.sbPushEpBank(buildEpBankPayload(), false);
+          }
+        });
+        return;
+      }
+      if (e.target.closest("#btn-ep-sb-pull")) {
+        pullEpFromGist(null, false);
+        return;
+      }
       if (e.target.closest("#btn-ep-export-all-json") || e.target.closest("#btn-ep-export-subj-json")) {
         const isSubj = Boolean(e.target.closest("#btn-ep-export-subj-json"));
         const sid = isSubj ? examPrepActiveSubjectId : null;
@@ -4859,6 +4910,51 @@ const CardPageMorph = {
       toggleQuizOptionEliminate(optBtn.getAttribute("data-quiz-opt"));
     }
   });
+    const sbModal = document.getElementById("modal-supabase-login");
+    const sbClose = document.getElementById("btn-close-sb-login");
+    const sbForm = document.getElementById("form-sb-login");
+    if (sbClose && sbModal) {
+      sbClose.addEventListener("click", () => sbModal.classList.remove("open"));
+      sbModal.addEventListener("click", (e) => {
+        if (e.target === sbModal) sbModal.classList.remove("open");
+      });
+    }
+    if (sbForm) {
+      sbForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("sb-login-email")?.value.trim();
+        const pw = document.getElementById("sb-login-password")?.value || "";
+        const errEl = document.getElementById("sb-login-error");
+        const btn = document.getElementById("btn-sb-login-submit");
+        if (errEl) errEl.style.display = "none";
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Đang đăng nhập...";
+        }
+        try {
+          await M.sbLogin(email, pw);
+          if (sbModal) sbModal.classList.remove("open");
+          sbForm.reset();
+          M.showToast("Đã kết nối Supabase thành công!");
+          await pullEpFromGist(null, true);
+          renderExamPrep();
+        } catch (err) {
+          if (errEl) {
+            errEl.textContent = err.message || "Sai email hoặc mật khẩu.";
+            errEl.style.display = "block";
+          }
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Đăng nhập & Kết nối";
+          }
+        }
+      });
+    }
+
+    if (typeof M.initSupabaseAuth === "function") {
+      M.initSupabaseAuth();
+    }
   }
 
   M.EXAM_PREP_CATALOG = EXAM_PREP_CATALOG;
@@ -4867,6 +4963,9 @@ const CardPageMorph = {
   M.CardPageMorph = CardPageMorph;
   M.loadExamPrepPrefs = loadExamPrepPrefs;
   M.renderExamPrep = renderExamPrep;
+  M.renderExamPrepIfActive = () => {
+    if (M.state && M.state.activeTab === "exam_prep") renderExamPrep();
+  };
   M.pushEpToGist = pushEpToGist;
   M.pullEpFromGist = pullEpFromGist;
   M.bindExamPrepEvents = bindExamPrepEvents;

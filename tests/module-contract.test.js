@@ -8,6 +8,7 @@ const ROOT = path.resolve(__dirname, "..");
 const MODULE_FILES = [
   "app.js",
   "gist-sync.js",
+  "supabase-sync.js",
   "tab5-calendar.js",
   "tab-study.js",
   "tab9-data.js",

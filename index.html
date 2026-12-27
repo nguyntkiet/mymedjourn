@@ -1430,11 +1430,40 @@
     </div>
   </div>
 
+  <!-- Modal: Supabase Cloud Login (Tab 9 Questions & Images) -->
+  <div class="modal-backdrop" id="modal-supabase-login" role="dialog" aria-modal="true" aria-labelledby="modal-sb-login-title">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="section-header" style="margin-bottom: 0.35rem;">
+        <div>
+          <h2 class="section-title" id="modal-sb-login-title">☁ Đăng nhập Supabase Cloud</h2>
+          <p class="section-desc">Lưu trữ bộ câu hỏi &amp; hình ảnh Tab 9 riêng tư trên Supabase (không làm đầy Gist).</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-sb-login" aria-label="Đóng">✕</button>
+      </div>
+      <form id="form-sb-login" style="display: flex; flex-direction: column; gap: 0.85rem; margin-top: 0.85rem;">
+        <div class="form-field">
+          <label for="sb-login-email">Email tài khoản Supabase</label>
+          <input type="email" id="sb-login-email" class="input-control" placeholder="email@example.com" autocomplete="email" required />
+        </div>
+        <div class="form-field">
+          <label for="sb-login-password">Mật khẩu</label>
+          <input type="password" id="sb-login-password" class="input-control" placeholder="••••••••" autocomplete="current-password" required />
+        </div>
+        <div id="sb-login-error" style="font-size: 0.82rem; color: var(--rose-text); display: none;"></div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.25rem;">
+          <button type="submit" class="btn btn-primary" id="btn-sb-login-submit">Đăng nhập &amp; Kết nối</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="./data.js" defer></script>
   <script src="./app.js?v=1.1.281226.1" defer></script>
   <script src="./gist-sync.js?v=1.1.281226.1" defer></script>
+  <script src="./supabase-sync.js?v=1.1.281226.1" defer></script>
   <script src="./tab5-calendar.js?v=1.1.281226.1" defer></script>
   <script src="./tab-study.js?v=1.1.281226.1" defer></script>
   <script src="./tab9-data.js?v=1.1.281226.1" defer></script>
