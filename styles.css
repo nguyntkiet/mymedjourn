@@ -158,7 +158,7 @@ textarea {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.jpg?v=1.1.271226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.jpg?v=1.2.271226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -8303,6 +8303,59 @@ html[data-ep-session-vt="exit"]::view-transition-new(root) {
   .ep-backup-diff-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+.ep-exam-deck-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.ep-exam-deck-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms var(--ease-spring);
+}
+
+.ep-exam-deck-row:hover {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.ep-exam-deck-row.selected {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+.ep-exam-deck-row.is-empty {
+  opacity: 0.52;
+  cursor: default;
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.ep-exam-deck-row.is-empty:hover {
+  background: rgba(255, 255, 255, 0.015);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.ep-exam-deck-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ep-exam-deck-meta {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

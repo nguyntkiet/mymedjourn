@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.2.271226",
+      date: "27/12/2026",
+      title: "Thêm môn Cơ xương khớp (Y3) & 59 câu Pretest Bài 1–5",
+      items: [
+        { type: "improve", title: "Tạo môn Cơ xương khớp Y3 (8 bài) và nạp 59 câu hỏi Pretest vào mục Pretest & Theo bài", detail: "Thêm môn Cơ xương khớp vào Y3 với đủ 8 bài học, biểu tượng khớp xương và 59 câu hỏi Pretest (Bài 1–5 kèm sơ đồ tái tu chỉnh xương ở Bài 1 Câu 8; Bài 6–8 ghi chú chưa có pretest) hi" },
+      ],
+    },
+    {
       version: "1.1.271226",
       date: "27/12/2026",
       title: "Hiển thị ngày giờ cập nhật câu hỏi Tab 9 ở khung dưới cùng",
@@ -4736,6 +4744,19 @@
         completed: false
       },
       {
+        id: "y3-co-xuong-khop",
+        title: "Cơ xương khớp",
+        theme: "cyan",
+        icon: "orthopedics",
+        questions: 59,
+        exams: 5,
+        slides: 8,
+        doneCount: 0,
+        unit: "câu",
+        cta: "Bắt đầu ôn",
+        completed: false
+      },
+      {
         id: "y3-dich-te",
         title: "Dịch tễ học",
         theme: "blue",
@@ -4800,6 +4821,16 @@
       { id: "nt-14", num: 14, title: "Bài 14. Dược lý – Thuốc glucocorticoid", total: 0, done: 0, correct: 0 },
       { id: "nt-15", num: 15, title: "Bài 15. Dược lý – Thuốc hạ đường huyết", total: 0, done: 0, correct: 0 },
       { id: "nt-16", num: 16, title: "Phụ lục. Ngoài slide", total: 0, done: 0, correct: 0 }
+    ],
+    "y3-co-xuong-khop": [
+      { id: "cxk-1", num: 1, title: "Bài 1. Chuyển hóa xương", total: 0, done: 0, correct: 0 },
+      { id: "cxk-2", num: 2, title: "Bài 2. Chuyển hóa sụn khớp", total: 0, done: 0, correct: 0 },
+      { id: "cxk-3", num: 3, title: "Bài 3. Dây chằng: Cơ sinh học và chức năng", total: 0, done: 0, correct: 0 },
+      { id: "cxk-4", num: 4, title: "Bài 4. Tiếp cận chấn thương cơ quan vận động", total: 0, done: 0, correct: 0 },
+      { id: "cxk-5", num: 5, title: "Bài 5. Tiếp cận đau vùng khớp không do chấn thương", total: 0, done: 0, correct: 0 },
+      { id: "cxk-6", num: 6, title: "Bài 6. Nhiễm trùng khớp", total: 0, done: 0, correct: 0 },
+      { id: "cxk-7", num: 7, title: "Bài 7. Inflammasome", total: 0, done: 0, correct: 0 },
+      { id: "cxk-8", num: 8, title: "Bài 8. Tiếp cận đau vùng thắt lưng", total: 0, done: 0, correct: 0 }
     ]
   };
 
@@ -4862,6 +4893,7 @@
   let examPrepSearch = "";
   let examPrepSelectedGland = null;
   const examPrepSelectedLessons = new Set();
+  const examPrepSelectedDecks = new Set();
   let examPrepBuilderCollapsed = false;
   let examPrepStatsSubTab = "overview"; // "overview" | "weak" | "by_exam" | "history"
   let examPrepWeakMetric = "wrong"; // "wrong" | "accuracy" | "turn_acc" | "time"
@@ -5076,7 +5108,24 @@
       return this.loadPromise;
     },
     getSubjectData(subjectId) {
-      return epBankCache.get(subjectId) || { subjectId, mcqs: [], cards: [], updatedAt: "" };
+      const stored = epBankCache.get(subjectId) || { subjectId, mcqs: [], cards: [], updatedAt: "" };
+      const builtin = (typeof window !== "undefined" && window.EXAM_PREP_BUILTIN_BANKS && window.EXAM_PREP_BUILTIN_BANKS[subjectId]) || [];
+      if (!builtin.length) return stored;
+      const seen = new Set();
+      const mergedMcqs = [];
+      (stored.mcqs || []).forEach((q) => {
+        if (q && q.id && !seen.has(q.id)) {
+          seen.add(q.id);
+          mergedMcqs.push(q);
+        }
+      });
+      builtin.forEach((q) => {
+        if (q && q.id && !seen.has(q.id)) {
+          seen.add(q.id);
+          mergedMcqs.push(q);
+        }
+      });
+      return { ...stored, mcqs: mergedMcqs };
     },
     async saveSubjectData(subjectId, data, options) {
       const rec = {
@@ -6128,6 +6177,8 @@
     let pool = bank.mcqs || [];
     if (examPrepSource === "by_lesson" && examPrepSelectedLessons.size > 0) {
       pool = pool.filter((q) => examPrepSelectedLessons.has(resolveMcqLessonNum(q, lessons)));
+    } else if (examPrepSource === "by_exam" && examPrepSelectedDecks.size > 0) {
+      pool = pool.filter((q) => examPrepSelectedDecks.has(q.deckTag || "Bộ câu hỏi khác"));
     }
     if (examPrepSearch && examPrepSearch.trim()) {
       const q = examPrepSearch.trim().toLowerCase();
@@ -6276,6 +6327,10 @@
       <path d="M7.5 24.5l11.2-11.2 4.6-6.3c.5-.7 1.5-.6 1.8.2.3.8.1 1.8-.6 2.5l-4.2 4.2-9.6 9.6-3.2 1z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
       <path d="M9.5 9.5l12 12M19 22.5a2.3 2.3 0 1 0 3.3 3.3 2.3 2.3 0 0 0-3.3-3.3z" stroke="currentColor" stroke-opacity="0.85" stroke-width="1.4" stroke-linecap="round"/>
       <path d="M12 20l2.5 2.5M14.5 17.5l2.5 2.5" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.2" stroke-linecap="round"/>
+    </svg>`,
+    orthopedics: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M11.2 6.8a2.6 2.6 0 0 1 4.4 1.6 2.6 2.6 0 0 1 4.5-1.4c1.3 1.3 1 3.4-.5 4.4l-1.4 1v7.2l1.4 1c1.5 1 1.8 3.1.5 4.4a2.6 2.6 0 0 1-4.5-1.4 2.6 2.6 0 0 1-4.4 1.6c-1.4-1.2-1.2-3.4.3-4.5l1.3-.9v-7.6l-1.3-.9c-1.5-1.1-1.7-3.3-.3-4.5z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="16" cy="16" r="2.1" fill="#ffffff" fill-opacity="0.85"/>
     </svg>`,
     cardiology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <path d="M16 26.5s-8.5-5.2-8.5-11.5a5 5 0 0 1 8.5-3.2A5 5 0 0 1 24.5 15c0 6.3-8.5 11.5-8.5 11.5z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/>
@@ -6864,7 +6919,7 @@
       return `<img${pre}src="${escapeHtml(url)}" class="ep-inline-img"${post}>`;
     });
     if (fallbackImgFile && !/<img\b/i.test(html)) {
-      const url = ExamPrepBank.getMediaUrl(subjectId, fallbackImgFile);
+      const url = ExamPrepBank.getMediaUrl(subjectId, fallbackImgFile) || (/^(?:\.\/|\/|https?:|data:)/i.test(fallbackImgFile) ? fallbackImgFile : "");
       if (url) {
         html += `<div class="ep-card-media"><img src="${escapeHtml(url)}" alt="Hình minh họa" class="ep-inline-img"/></div>`;
       }
@@ -8398,6 +8453,42 @@
       `
         : "";
 
+    const allDecksMap = new Map();
+    (bank.mcqs || []).forEach((q) => {
+      const deckName = q.deckTag || q.source || "Bộ câu hỏi khác";
+      const grp = q.examGroup || (/pretest/i.test(deckName) ? "pretest" : /slide/i.test(deckName) ? "slide" : /đề thi|cuối kỳ|giữa kỳ/i.test(deckName) ? "past" : "other");
+      const mapKey = `${grp}::${deckName}`;
+      if (!allDecksMap.has(mapKey)) {
+        allDecksMap.set(mapKey, { key: mapKey, name: deckName, group: grp, lessonNum: q.lessonNum || 0, total: 0, done: 0, correct: 0 });
+      }
+      const d = allDecksMap.get(mapKey);
+      d.total++;
+      const qp = epProgress.qProgress[q.id];
+      if (qp && qp.attempts > 0) {
+        d.done++;
+        if (qp.lastCorrect) d.correct++;
+      }
+    });
+    const allDecksList = Array.from(allDecksMap.values()).map((d) => ({
+      ...d,
+      status: d.done === 0 ? "todo" : d.done >= d.total ? "done" : "doing"
+    }));
+    const searchQ = (examPrepSearch || "").trim().toLowerCase();
+    const visibleDecks = allDecksList.filter((d) => {
+      if (examPrepFilter !== "all" && d.status !== examPrepFilter) return false;
+      if (searchQ && !d.name.toLowerCase().includes(searchQ)) return false;
+      return true;
+    });
+    const filterCounts = {
+      all: allDecksList.length,
+      todo: allDecksList.filter((d) => d.status === "todo").length,
+      doing: allDecksList.filter((d) => d.status === "doing").length,
+      done: allDecksList.filter((d) => d.status === "done").length
+    };
+    const selectedDecksTotal = allDecksList
+      .filter((d) => examPrepSelectedDecks.has(d.name))
+      .reduce((acc, d) => acc + d.total, 0);
+
     const step2Html =
       examPrepSource === "by_lesson"
         ? `
@@ -8443,7 +8534,7 @@
           </div>
         </div>
         <div class="ep-search-row">
-          <span class="ep-selection-info">Chưa chọn đề nào</span>
+          <span class="ep-selection-info num-tabular">${examPrepSelectedDecks.size > 0 ? `Đã chọn ${examPrepSelectedDecks.size} đề · ${selectedDecksTotal} câu` : `Chưa chọn đề nào (${allDecksList.length} đề khả dụng)`}</span>
           <div class="ep-search-box">
             <span aria-hidden="true">🔍</span>
             <input type="search" id="ep-ws-search" value="${escapeHtml(examPrepSearch)}" placeholder="Tìm đề..." aria-label="Tìm đề" />
@@ -8452,10 +8543,10 @@
         <div class="ep-filter-row">
           <div class="ep-filter-pills">
             ${[
-              { id: "all", label: "Tất cả", count: 0 },
-              { id: "todo", label: "Chưa làm", count: 0 },
-              { id: "doing", label: "Đang làm dở", count: 0 },
-              { id: "done", label: "Đã làm hết", count: 0 }
+              { id: "all", label: "Tất cả", count: filterCounts.all },
+              { id: "todo", label: "Chưa làm", count: filterCounts.todo },
+              { id: "doing", label: "Đang làm dở", count: filterCounts.doing },
+              { id: "done", label: "Đã làm hết", count: filterCounts.done }
             ]
               .map(
                 (f) =>
@@ -8463,28 +8554,60 @@
               )
               .join("")}
           </div>
-          <button type="button" class="ep-select-all-link" id="btn-ep-select-all">Chọn tất cả đề đang hiện</button>
+          <button type="button" class="ep-select-all-link" id="btn-ep-select-all">${visibleDecks.length > 0 && visibleDecks.every((d) => examPrepSelectedDecks.has(d.name)) ? "Bỏ chọn tất cả" : "Chọn tất cả đề đang hiện"}</button>
         </div>
         <div class="ep-exam-groups">
           ${[
-            { id: "past", label: "Đề thi các năm", count: 0 },
-            { id: "pretest", label: "Pretest", count: 0 },
-            { id: "slide", label: "Bài tập slide", count: 0 },
-            { id: "other", label: "Đề và bộ câu hỏi khác", count: 0 }
+            { id: "past", label: "Đề thi các năm" },
+            { id: "pretest", label: "Pretest" },
+            { id: "slide", label: "Bài tập slide" },
+            { id: "other", label: "Đề và bộ câu hỏi khác" }
           ]
             .map((g) => {
+              const groupDecks = visibleDecks.filter((d) => d.group === g.id);
               const isOpen = Boolean(examPrepOpenGroups[g.id]);
+              const missingPretestLessons =
+                g.id === "pretest" && lessons.length > 0
+                  ? lessons.filter((l) => !groupDecks.some((d) => d.lessonNum === l.num) && (!searchQ || l.title.toLowerCase().includes(searchQ)))
+                  : [];
+              const decksBodyHtml =
+                groupDecks.length > 0 || missingPretestLessons.length > 0
+                  ? `<div class="ep-exam-deck-list">
+                      ${groupDecks
+                        .map((d) => {
+                          const checked = examPrepSelectedDecks.has(d.name);
+                          return `
+                          <label class="ep-exam-deck-row ${checked ? "selected" : ""}">
+                            <input type="checkbox" data-ep-deck-pick="${escapeHtml(d.name)}" ${checked ? "checked" : ""} />
+                            <span class="ep-exam-deck-name">${escapeHtml(d.name)}</span>
+                            <span class="ep-exam-deck-meta num-tabular">${d.done}/${d.total} câu</span>
+                          </label>
+                        `;
+                        })
+                        .join("")}
+                      ${missingPretestLessons
+                        .map(
+                          (l) => `
+                        <div class="ep-exam-deck-row is-empty">
+                          <span class="ep-exam-deck-name">${escapeHtml(l.title)}</span>
+                          <span class="ep-exam-deck-meta">Chưa có pretest</span>
+                        </div>
+                      `
+                        )
+                        .join("")}
+                    </div>`
+                  : `Chưa có đề nào trong mục này.`;
               return `
               <div class="ep-exam-group ${isOpen ? "open" : ""}">
                 <button type="button" class="ep-exam-group-head" data-ep-group="${g.id}">
                   <span class="ep-exam-group-left">
                     <span class="ep-exam-checkbox-dummy" aria-hidden="true"></span>
                     <strong>${g.label}</strong>
-                    <span class="ep-exam-group-count mono">${g.count} đề</span>
+                    <span class="ep-exam-group-count mono">${groupDecks.length} đề</span>
                   </span>
                   <span class="ep-exam-group-chev" aria-hidden="true"></span>
                 </button>
-                ${isOpen ? `<div class="ep-exam-group-body">Chưa có đề nào trong mục này.</div>` : ""}
+                ${isOpen ? `<div class="ep-exam-group-body">${decksBodyHtml}</div>` : ""}
               </div>
             `;
             })
@@ -10061,7 +10184,16 @@
           return;
         }
         if (e.target.closest("#btn-ep-select-all")) {
-          showToast("Chưa có đề nào để chọn.");
+          const deckInputs = Array.from(examPrepRoot.querySelectorAll("[data-ep-deck-pick]"));
+          if (!deckInputs.length) {
+            showToast("Chưa có đề nào để chọn.");
+            return;
+          }
+          const names = deckInputs.map((el) => el.getAttribute("data-ep-deck-pick")).filter(Boolean);
+          const allSelected = names.every((n) => examPrepSelectedDecks.has(n));
+          if (allSelected) names.forEach((n) => examPrepSelectedDecks.delete(n));
+          else names.forEach((n) => examPrepSelectedDecks.add(n));
+          renderExamPrep();
           return;
         }
         if (e.target.closest("[data-ep-quick]")) {
@@ -10263,6 +10395,7 @@
               examPrepActiveSubjectId = subject.id;
               examPrepSelectedGland = null;
               examPrepSelectedLessons.clear();
+              examPrepSelectedDecks.clear();
               examPrepSearch = "";
               examPrepBuilderCollapsed = false;
               renderExamPrep();
@@ -10322,6 +10455,13 @@
           if (e.target.checked) examPrepSelectedLessons.add(num);
           else examPrepSelectedLessons.delete(num);
           renderExamPrep();
+        } else if (e.target.matches("[data-ep-deck-pick]")) {
+          const name = e.target.getAttribute("data-ep-deck-pick");
+          if (name) {
+            if (e.target.checked) examPrepSelectedDecks.add(name);
+            else examPrepSelectedDecks.delete(name);
+            renderExamPrep();
+          }
         } else if (e.target.matches("[data-ep-rule-select]")) {
           const key = e.target.getAttribute("data-ep-rule-select");
           if (key) {
