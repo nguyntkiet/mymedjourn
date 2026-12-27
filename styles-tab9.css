@@ -621,8 +621,6 @@
   padding: 0.82rem 0.95rem;
   border-radius: 14px;
   background: var(--glass-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-sm);
   transition: transform 0.18s var(--ease-spring), border-color 0.18s ease;
@@ -756,8 +754,6 @@
   position: relative;
   overflow: hidden;
   background: var(--glass-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--glass-border);
   border-radius: 18px;
   padding: 1.15rem 1.2rem;

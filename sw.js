@@ -1,20 +1,22 @@
-const CACHE_NAME = "mymedjourn-pwa-1.7.271226-r1";
+const CACHE_NAME = "mymedjourn-pwa-1.0.281226-r1";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=1.7.271226.1",
-  "./styles-tab9.css?v=1.7.271226.1",
+  "./styles.css?v=1.0.281226.1",
+  "./styles-tab9.css?v=1.0.281226.1",
   "./data.js",
-  "./bsnt-data.js?v=1.7.271226.1",
-  "./cxk-pretest-data.js?v=1.7.271226.1",
-  "./nt-pretest-data.js?v=1.7.271226.1",
+  "./bsnt-data.js?v=1.0.281226.1",
+  "./cxk-pretest-data.js?v=1.0.281226.1",
+  "./nt-pretest-data.js?v=1.0.281226.1",
   "./assets/cxk-bone-remodeling.jpg",
-  "./app.js?v=1.7.271226.1",
-  "./gist-sync.js?v=1.7.271226.1",
-  "./tab5-calendar.js?v=1.7.271226.1",
-  "./tab9-examprep.js?v=1.7.271226.1",
-  "./atmosphere.js?v=1.7.271226.1",
-  "./bg-yds-night.jpg?v=1.7.271226.1",
+  "./app.js?v=1.0.281226.1",
+  "./gist-sync.js?v=1.0.281226.1",
+  "./tab5-calendar.js?v=1.0.281226.1",
+  "./tab-study.js?v=1.0.281226.1",
+  "./tab9-data.js?v=1.0.281226.1",
+  "./tab9-examprep.js?v=1.0.281226.1",
+  "./atmosphere.js?v=1.0.281226.1",
+  "./bg-yds-night.webp?v=1.0.281226.1",
   "./icon.svg",
   "./apple-touch-icon.png",
   "./icon-512.png",
@@ -37,16 +39,40 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
-  if (new URL(event.request.url).origin !== self.location.origin) return;
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin !== self.location.origin) return;
+
+  const isHtmlNav =
+    event.request.mode === "navigate" ||
+    reqUrl.pathname.endsWith("/") ||
+    reqUrl.pathname.endsWith("/index.html");
+
+  if (isHtmlNav) {
+    event.respondWith(
+      fetch(event.request, { cache: "no-store" })
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request).then((cached) => cached || caches.match("./index.html")))
+    );
+    return;
+  }
+
+  // Versioned JS/CSS/data & static media: Cache-First for instant startup
   event.respondWith(
-    fetch(event.request, { cache: "no-store" })
-      .then((res) => {
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request).then((res) => {
         if (res && res.status === 200) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         }
         return res;
-      })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match("./index.html")))
+      });
+    }).catch(() => caches.match("./index.html"))
   );
 });
