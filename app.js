@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.1.271226",
+      date: "27/12/2026",
+      title: "Hiển thị ngày giờ cập nhật câu hỏi Tab 9 ở khung dưới cùng",
+      items: [
+        { type: "improve", title: "Hiển thị thời gian cập nhật câu hỏi gần nhất (dd/mm/yyyy hh:mm) ở Footer", detail: "Tự động lấy thời gian cập nhật bộ câu hỏi/thẻ Tab 9 gần nhất theo múi giờ GMT+7 (định dạng dd/mm/yyyy hh:mm 24h) và hiển thị dưới mục Câu hỏi cập nhật gần nhất ở khung dưới cùng." },
+      ],
+    },
+    {
       version: "1.0.271226",
       date: "27/12/2026",
       title: "Tự ẩn cột mốc thi & Pretest đã qua giờ thi ở Tab Tổng quan",
@@ -2556,6 +2564,48 @@
     renderDevices();
   }
 
+  function formatEpDateTime24VN(msOrIso) {
+    const ms = typeof msOrIso === "number" ? msOrIso : Date.parse(msOrIso || "");
+    if (!Number.isFinite(ms) || ms <= 0) return "";
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).formatToParts(new Date(ms));
+    const get = (t) => (parts.find((p) => p.type === t) || {}).value || "00";
+    const hh = get("hour") === "24" ? "00" : get("hour");
+    return `${get("day")}/${get("month")}/${get("year")} ${hh}:${get("minute")}`;
+  }
+
+  function updateFooterQuestionsTimestamp() {
+    let latestMs = 0;
+    let hasItems = false;
+    if (typeof epBankCache !== "undefined") {
+      epBankCache.forEach((b) => {
+        if (!b) return;
+        const cnt = (Array.isArray(b.mcqs) ? b.mcqs.length : 0) + (Array.isArray(b.cards) ? b.cards.length : 0);
+        if (cnt > 0) hasItems = true;
+        if (cnt > 0 && b.updatedAt) {
+          const t = Date.parse(b.updatedAt) || 0;
+          if (t > latestMs) latestMs = t;
+        }
+      });
+    }
+    const formatted = hasItems && latestMs > 0 ? formatEpDateTime24VN(latestMs) : "";
+    const footerTimeEl = document.getElementById("footer-questions-updated-time");
+    if (footerTimeEl) {
+      footerTimeEl.textContent = formatted || "Chưa có dữ liệu";
+    }
+    const subTimeEl = document.getElementById("footer-questions-updated");
+    if (subTimeEl) {
+      subTimeEl.textContent = formatted || "Chưa có ngày cập nhật";
+    }
+  }
+
   function renderDevices() {
     const verBadge = document.getElementById("overview-app-version");
     if (verBadge) verBadge.textContent = APP_VERSION;
@@ -2565,6 +2615,7 @@
     if (footerVer) footerVer.textContent = `Phiên bản ${APP_VERSION}`;
     const footerBottomVer = document.getElementById("footer-bottom-version");
     if (footerBottomVer) footerBottomVer.textContent = `MyMedJourn · phiên bản ${APP_VERSION}`;
+    updateFooterQuestionsTimestamp();
     const hintEl = document.getElementById("overview-devices-hint");
     if (hintEl) {
       if (!syncCfg.token || !syncCfg.gistId) {
@@ -5019,6 +5070,7 @@
             req.onerror = () => resolve();
           })
         ]);
+        if (typeof updateFooterQuestionsTimestamp === "function") updateFooterQuestionsTimestamp();
         if (typeof renderExamPrep === "function") renderExamPrep();
       })();
       return this.loadPromise;
@@ -5034,6 +5086,7 @@
         updatedAt: (options && options.updatedAt) || new Date().toISOString()
       };
       epBankCache.set(subjectId, rec);
+      if (typeof updateFooterQuestionsTimestamp === "function") updateFooterQuestionsTimestamp();
       const db = await this.open();
       if (db) {
         await new Promise((resolve) => {
