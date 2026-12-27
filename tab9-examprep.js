@@ -797,9 +797,42 @@ function scheduleEpAutoPush(scope) {
 }
 
 async function pullEpFromGist(gistObj, silent) {
-  if (!M.syncCfg.token || !M.syncCfg.gistId || !navigator.onLine) return false;
+  const hasGist = Boolean(M.syncCfg.token && M.syncCfg.gistId);
+  const hasSb = Boolean(typeof M.sbIsLoggedIn === "function" && M.sbIsLoggedIn());
+  if ((!hasGist && !hasSb) || !navigator.onLine) return false;
   try {
     await ExamPrepBank.loadAll();
+    let pulledAny = false;
+    let needPushProgress = epSyncMeta.pendingProgressPush;
+    let needPushBank = epSyncMeta.pendingBankPush;
+
+    if (hasSb) {
+      const sbRemote = await M.sbPullEpBank(true);
+      if (sbRemote) {
+        const rBankTime = sbRemote.updatedAt ? Date.parse(sbRemote.updatedAt) || 0 : 0;
+        const lBankTime = getEpOnlyBankTimestamp();
+        const rBankCount = sbRemote.banks ? Object.keys(sbRemote.banks).length : 0;
+        if (rBankTime > lBankTime || (epBankCache.size === 0 && rBankCount > 0)) {
+          await applyEpPayload({ banks: sbRemote.banks, media: sbRemote.media, updatedAt: sbRemote.updatedAt }, "merge", { skipAutoPush: true, preserveTimestamp: true });
+          pulledAny = true;
+        } else if (lBankTime > rBankTime) {
+          needPushBank = true;
+        }
+      } else if (epBankCache.size > 0) {
+        needPushBank = true;
+      }
+    }
+
+    if (!hasGist) {
+      if (needPushBank && hasSb) {
+        await M.sbPushEpBank(buildEpBankPayload(), silent);
+      }
+      if (!silent) {
+        M.showToast(pulledAny ? "Đã tải bộ câu hỏi & ảnh từ Supabase!" : "Dữ liệu trên máy đã khớp với Supabase.");
+      }
+      return true;
+    }
+
     const gist = gistObj || (await M.gistRequest(`https://api.github.com/gists/${encodeURIComponent(M.syncCfg.gistId)}`, "GET"));
     const files = (gist && gist.files) || {};
     const progFile = files[M.EP_GIST_PROGRESS_FILENAME];
@@ -807,32 +840,33 @@ async function pullEpFromGist(gistObj, silent) {
     const legacyFile = files[M.EP_GIST_FILENAME];
 
     if (!progFile && !bankFile && !legacyFile) {
-      if (getEpLatestBankTimestamp() > 0 || epBankCache.size > 0) {
+      if (!hasSb && (getEpLatestBankTimestamp() > 0 || epBankCache.size > 0)) {
         return await pushEpToGist(true, "all");
       }
-      return false;
+      if (needPushBank && hasSb) {
+        await M.sbPushEpBank(buildEpBankPayload(), silent);
+      }
+      return pulledAny;
     }
 
-    let pulledAny = false;
-    let needPushProgress = epSyncMeta.pendingProgressPush;
-    let needPushBank = epSyncMeta.pendingBankPush;
-
     if (progFile || bankFile) {
-      if (!hasSb && bankFile) {
-        const remoteBank = await readGistFileJson(bankFile);
-        if (remoteBank) {
-          const rBankTime = remoteBank.updatedAt ? Date.parse(remoteBank.updatedAt) || 0 : 0;
-          const lBankTime = getEpOnlyBankTimestamp();
-          const rBankCount = remoteBank.banks ? Object.keys(remoteBank.banks).length : 0;
-          if (rBankTime > lBankTime || (epBankCache.size === 0 && rBankCount > 0)) {
-            await applyEpPayload({ banks: remoteBank.banks, media: remoteBank.media, updatedAt: remoteBank.updatedAt }, "merge", { skipAutoPush: true, preserveTimestamp: true });
-            pulledAny = true;
-          } else if (lBankTime > rBankTime) {
-            needPushBank = true;
+      if (!hasSb) {
+        if (bankFile) {
+          const remoteBank = await readGistFileJson(bankFile);
+          if (remoteBank) {
+            const rBankTime = remoteBank.updatedAt ? Date.parse(remoteBank.updatedAt) || 0 : 0;
+            const lBankTime = getEpOnlyBankTimestamp();
+            const rBankCount = remoteBank.banks ? Object.keys(remoteBank.banks).length : 0;
+            if (rBankTime > lBankTime || (epBankCache.size === 0 && rBankCount > 0)) {
+              await applyEpPayload({ banks: remoteBank.banks, media: remoteBank.media, updatedAt: remoteBank.updatedAt }, "merge", { skipAutoPush: true, preserveTimestamp: true });
+              pulledAny = true;
+            } else if (lBankTime > rBankTime) {
+              needPushBank = true;
+            }
           }
+        } else if (epBankCache.size > 0) {
+          needPushBank = true;
         }
-      } else if (epBankCache.size > 0) {
-        needPushBank = true;
       }
 
       if (progFile) {
