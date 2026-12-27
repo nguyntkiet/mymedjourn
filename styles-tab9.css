@@ -1052,38 +1052,6 @@
   color: var(--text-muted);
 }
 
-.ep-lesson-pick-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  max-height: 310px;
-  overflow-y: auto;
-}
-.ep-lesson-pick-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.55rem 0.75rem;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface-subtle);
-  cursor: pointer;
-  font-size: 0.85rem;
-}
-.ep-lesson-pick-item.selected {
-  border-color: #6366f1;
-  background: hsla(239, 72%, 58%, 0.14);
-}
-.ep-lesson-pick-name {
-  flex: 1;
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.ep-lesson-pick-count {
-  font-size: 0.76rem;
-  color: var(--text-muted);
-}
-
 .ep-empty-box {
   padding: 1rem;
   border-radius: 12px;

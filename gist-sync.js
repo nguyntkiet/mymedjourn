@@ -248,12 +248,12 @@ function applyRemotePayload(remote) {
     M.state.devices = M.mergeDevicesList(M.state.devices, remote.devices);
   }
   M.touchCurrentDevice(true);
-  if (remote.M.gcalCfg && typeof remote.M.gcalCfg === "object" && remote.M.gcalCfg.url) {
-    M.gcalCfg.url = remote.M.gcalCfg.url;
-    M.gcalCfg.key = remote.M.gcalCfg.key || "";
-    M.gcalCfg.defaultType = remote.M.gcalCfg.defaultType === "class" ? "class" : "event";
-    M.gcalCfg.autoSync = remote.M.gcalCfg.autoSync !== false;
-    M.gcalCfg.twoWay = remote.M.gcalCfg.twoWay !== false;
+  if (remote.gcalCfg && typeof remote.gcalCfg === "object" && remote.gcalCfg.url) {
+    M.gcalCfg.url = remote.gcalCfg.url;
+    M.gcalCfg.key = remote.gcalCfg.key || "";
+    M.gcalCfg.defaultType = remote.gcalCfg.defaultType === "class" ? "class" : "event";
+    M.gcalCfg.autoSync = remote.gcalCfg.autoSync !== false;
+    M.gcalCfg.twoWay = remote.gcalCfg.twoWay !== false;
     M.saveGcalConfig();
     M.updateGcalUI();
   }

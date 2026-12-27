@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.1.281226",
+      date: "28/12/2026",
+      title: "Tối ưu hiệu năng khởi động, lazy-load dữ liệu & dựng DOM theo tab",
+      items: [
+        { type: "improve", title: "Tối ưu hiệu năng khởi động, lazy-load dữ liệu & dựng DOM theo tab", detail: "Dựng DOM theo tab đang mở (dirty-tab rendering), lazy-load dữ liệu BSNT & Pretest, nén ảnh câu hỏi sang WebP, tiết kiệm FPS canvas/spotlight và sửa lỗi đồng bộ GCal config + CardPa" },
+      ],
+    },
+    {
       version: "1.0.281226",
       date: "28/12/2026",
       title: "Cập nhật tính năng và giao diện",
@@ -3074,20 +3082,72 @@
   }
 
   let isRenderingAll = false;
+  const dirtyTabs = new Set();
+
+  function syncTopNavBadges(m) {
+    const hk2Badge = document.getElementById("nav-hk2-badge");
+    if (hk2Badge) hk2Badge.textContent = `${m.hk2Credits} TC`;
+    const hk1Badge = document.getElementById("nav-hk1-badge");
+    if (hk1Badge) hk1Badge.textContent = `${m.hk1Credits} TC`;
+    const navTasksBadge = document.getElementById("nav-tasks-badge");
+    if (navTasksBadge) {
+      let pending = 0;
+      for (let i = 0; i < state.todos.length; i++) {
+        if (!state.todos[i].done) pending++;
+      }
+      navTasksBadge.textContent = String(pending);
+    }
+  }
+
+  function renderTabById(tabId, metricsObj) {
+    dirtyTabs.delete(tabId);
+    const m = metricsObj || ((tabId === "overview" || tabId === "hk2" || tabId === "hk1") ? computeMetrics() : null);
+    switch (tabId) {
+      case "overview":
+        renderOverview(m);
+        break;
+      case "hk2":
+        renderHk2(m);
+        break;
+      case "hk1":
+        renderHk1(m);
+        break;
+      case "tasks":
+        renderTasks();
+        break;
+      case "schedule":
+        renderSchedule();
+        break;
+      case "drl":
+        renderDrl();
+        break;
+      case "curriculum":
+        renderCurriculum();
+        break;
+      case "bsnt":
+        ensureBsntDataLoaded().then(() => renderBsnt());
+        break;
+      case "exam-prep":
+        ensureExamPrepSeedDataLoaded().then(() => renderExamPrep());
+        break;
+      default:
+        break;
+    }
+  }
 
   function renderAll() {
     isRenderingAll = true;
     try {
       const metrics = computeMetrics();
-      renderOverview(metrics);
-      renderHk2(metrics);
-      renderHk1(metrics);
-      renderTasks();
-      renderSchedule();
-      renderDrl();
-      renderCurriculum();
-      renderBsnt();
-      renderExamPrep();
+      syncTopNavBadges(metrics);
+      const allMainTabs = ["overview", "hk1", "hk2", "tasks", "schedule", "drl", "curriculum", "bsnt", "exam-prep"];
+      allMainTabs.forEach((t) => dirtyTabs.add(t));
+      const cur = state.activeTab || "overview";
+      if (allMainTabs.includes(cur)) {
+        renderTabById(cur, metrics);
+      } else {
+        renderTabById("overview", metrics);
+      }
       renderFooterSubpageMeta();
     } finally {
       isRenderingAll = false;
@@ -3245,8 +3305,43 @@
     });
   }
 
+  const _lazyScripts = new Map();
+  function loadScriptOnce(src) {
+    if (_lazyScripts.has(src)) return _lazyScripts.get(src);
+    const p = new Promise((resolve) => {
+      const s = document.createElement("script");
+      s.src = `${src}?v=${encodeURIComponent(APP_VERSION)}.1`;
+      s.async = true;
+      s.onload = () => resolve(true);
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
+    _lazyScripts.set(src, p);
+    return p;
+  }
+
+  function ensureBsntDataLoaded() {
+    if (window.BSNT_HUE_SURGERY_DATA) return Promise.resolve(true);
+    return loadScriptOnce("./bsnt-data.js");
+  }
+
+  function ensureExamPrepSeedDataLoaded() {
+    if (
+      window.EXAM_PREP_BUILTIN_BANKS &&
+      window.EXAM_PREP_BUILTIN_BANKS["y3-co-xuong-khop"] &&
+      window.EXAM_PREP_BUILTIN_BANKS["y3-noi-tiet"]
+    ) {
+      return Promise.resolve(true);
+    }
+    return Promise.all([
+      loadScriptOnce("./cxk-pretest-data.js"),
+      loadScriptOnce("./nt-pretest-data.js")
+    ]);
+  }
+
   function initGlassSpotlight() {
     if (prefersReducedMotion()) return;
+    if (window.matchMedia && !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     let rafPending = false;
     let lastTarget = null;
     let lastX = 0;
@@ -3255,6 +3350,7 @@
     document.addEventListener(
       "pointermove",
       (e) => {
+        if (e.pointerType && e.pointerType !== "mouse") return;
         const card = e.target && e.target.closest
           ? e.target.closest(".surface-card, .ep-ws-card, .exam-prep-shell, .cl-card, .ep-sr-hero, .ep-stats-card")
           : null;
@@ -3304,7 +3400,7 @@
 
     if (tabId === "bsnt" && state.activeTab === "bsnt" && state.bsntActiveTopicId) {
       state.bsntActiveTopicId = null;
-      renderBsnt();
+      dirtyTabs.add("bsnt");
     }
     state.activeTab = tabId;
     lastMainTab = tabId;
@@ -3314,10 +3410,10 @@
       btn.setAttribute("aria-selected", isMatch ? "true" : "false");
     });
     syncMainTabIndicator(false);
-    activateTabPanel(`panel-${tabId}`, dir);
-    if (tabId === "exam-prep") {
-      renderExamPrep();
+    if (dirtyTabs.has(tabId) || tabId === "exam-prep" || tabId === "bsnt") {
+      renderTabById(tabId);
     }
+    activateTabPanel(`panel-${tabId}`, dir);
     if (options.scrollTop) {
       window.scrollTo(0, 0);
     }
@@ -5039,6 +5135,12 @@
     initGlassSpotlight();
     if (MMJ.ExamCountdownEngine) MMJ.ExamCountdownEngine.start();
     ExamPrepBank.loadAll();
+
+    const scheduleIdle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1200));
+    scheduleIdle(() => {
+      ensureExamPrepSeedDataLoaded();
+      ensureBsntDataLoaded();
+    });
 
     if (typeof MMJ.bindExamPrepEvents === "function") MMJ.bindExamPrepEvents();
     updateSyncUI();

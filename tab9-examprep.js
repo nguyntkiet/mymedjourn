@@ -3867,19 +3867,19 @@ const CardPageMorph = {
           ws.classList.add("ep-ws-reveal-stagger");
         }
       });
-      this.M.state.activeVT = vt;
+      this.state.activeVT = vt;
       const finishVtOpen = () => {
-        if (this.M.state.activeVT === vt) this.M.state.activeVT = null;
+        if (this.state.activeVT === vt) this.state.activeVT = null;
         document.body.classList.remove("is-morphing-page");
         delete document.documentElement.dataset.vtDir;
         const ws = document.querySelector("#exam-prep-root .ep-workspace");
         if (ws) ws.style.viewTransitionName = "";
       };
-      this.M.state.activeTimer = setTimeout(finishVtOpen, 480);
+      this.state.activeTimer = setTimeout(finishVtOpen, 480);
       vt.finished.finally(() => {
-        if (this.M.state.activeTimer) {
-          clearTimeout(this.M.state.activeTimer);
-          this.M.state.activeTimer = null;
+        if (this.state.activeTimer) {
+          clearTimeout(this.state.activeTimer);
+          this.state.activeTimer = null;
         }
         finishVtOpen();
       });
@@ -3894,7 +3894,7 @@ const CardPageMorph = {
       if (c !== cardEl) c.classList.add("is-morph-sibling-out");
     });
 
-    this.M.state.prevOverflow = document.body.style.overflow;
+    this.state.prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     document.body.classList.add("is-morphing-page");
 
@@ -3907,25 +3907,25 @@ const CardPageMorph = {
     const initTransform = `translate3d(${rect.left}px, ${rect.top}px, 0) scale(${sx}, ${sy})`;
     shell.style.transform = initTransform;
     document.body.appendChild(shell);
-    this.M.state.activeShell = shell;
+    this.state.activeShell = shell;
     void shell.offsetWidth;
 
     const cleanup = () => {
-      if (this.M.state.activeShell === shell) this.M.state.activeShell = null;
-      if (this.M.state.activeTimer) {
-        clearTimeout(this.M.state.activeTimer);
-        this.M.state.activeTimer = null;
+      if (this.state.activeShell === shell) this.state.activeShell = null;
+      if (this.state.activeTimer) {
+        clearTimeout(this.state.activeTimer);
+        this.state.activeTimer = null;
       }
       shell.style.willChange = "auto";
       shell.remove();
       document.body.classList.remove("is-morphing-page");
-      document.body.style.overflow = this.M.state.prevOverflow || "";
+      document.body.style.overflow = this.state.prevOverflow || "";
     };
-    this.M.state.activeTimer = setTimeout(cleanup, 520);
+    this.state.activeTimer = setTimeout(cleanup, 520);
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        if (this.M.state.activeShell !== shell) return;
+        if (this.state.activeShell !== shell) return;
         const anim = shell.animate(
           [
             { transform: initTransform, opacity: 0.96 },
@@ -3933,9 +3933,9 @@ const CardPageMorph = {
           ],
           { duration: 350, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
         );
-        this.M.state.activeAnim = anim;
-        this.M.state.activeRenderTimer = setTimeout(() => {
-          this.M.state.activeRenderTimer = null;
+        this.state.activeAnim = anim;
+        this.state.activeRenderTimer = setTimeout(() => {
+          this.state.activeRenderTimer = null;
           onRender();
           window.scrollTo(0, 0);
           const ws = document.querySelector("#exam-prep-root .ep-workspace");
@@ -3944,7 +3944,7 @@ const CardPageMorph = {
 
         anim.onfinish = () => {
           const fade = shell.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "ease-out" });
-          this.M.state.activeFade = fade;
+          this.state.activeFade = fade;
           fade.onfinish = cleanup;
           fade.oncancel = cleanup;
         };
@@ -3971,41 +3971,41 @@ const CardPageMorph = {
         const targetCard = targetBtn ? targetBtn.closest(".exam-prep-card") : null;
         if (targetCard) targetCard.style.viewTransitionName = "ep-morph-shell";
       });
-      this.M.state.activeVT = vt;
+      this.state.activeVT = vt;
       const finishVtClose = () => {
-        if (this.M.state.activeVT === vt) this.M.state.activeVT = null;
+        if (this.state.activeVT === vt) this.state.activeVT = null;
         document.body.classList.remove("is-morphing-page");
         delete document.documentElement.dataset.vtDir;
         document.querySelectorAll("[style*='ep-morph-shell']").forEach((el) => {
           el.style.viewTransitionName = "";
         });
       };
-      this.M.state.activeTimer = setTimeout(finishVtClose, 380);
+      this.state.activeTimer = setTimeout(finishVtClose, 380);
       vt.finished.finally(() => {
-        if (this.M.state.activeTimer) {
-          clearTimeout(this.M.state.activeTimer);
-          this.M.state.activeTimer = null;
+        if (this.state.activeTimer) {
+          clearTimeout(this.state.activeTimer);
+          this.state.activeTimer = null;
         }
         finishVtClose();
       });
       return;
     }
 
-    this.M.state.prevOverflow = document.body.style.overflow;
+    this.state.prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     document.body.classList.add("is-morphing-page");
     const fadeOut = ws.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.985)" }], {
       duration: 90,
       easing: "ease-in"
     });
-    this.M.state.activeFade = fadeOut;
+    this.state.activeFade = fadeOut;
     fadeOut.onfinish = () => {
       onRender();
       const targetBtn = document.querySelector(`#exam-prep-root button[data-ep-open="${subjectId}"]`);
       const targetCard = targetBtn ? targetBtn.closest(".exam-prep-card") : null;
       if (!targetCard) {
         document.body.classList.remove("is-morphing-page");
-        document.body.style.overflow = this.M.state.prevOverflow || "";
+        document.body.style.overflow = this.state.prevOverflow || "";
         return;
       }
       const rect = targetCard.getBoundingClientRect();
@@ -4016,25 +4016,25 @@ const CardPageMorph = {
       shell.style.willChange = "transform, opacity";
       shell.style.transform = "translate3d(0, 0, 0) scale(1, 1)";
       document.body.appendChild(shell);
-      this.M.state.activeShell = shell;
+      this.state.activeShell = shell;
       void shell.offsetWidth;
 
       const cleanup = () => {
-        if (this.M.state.activeShell === shell) this.M.state.activeShell = null;
-        if (this.M.state.activeTimer) {
-          clearTimeout(this.M.state.activeTimer);
-          this.M.state.activeTimer = null;
+        if (this.state.activeShell === shell) this.state.activeShell = null;
+        if (this.state.activeTimer) {
+          clearTimeout(this.state.activeTimer);
+          this.state.activeTimer = null;
         }
         shell.style.willChange = "auto";
         shell.remove();
         document.body.classList.remove("is-morphing-page");
-        document.body.style.overflow = this.M.state.prevOverflow || "";
+        document.body.style.overflow = this.state.prevOverflow || "";
       };
-      this.M.state.activeTimer = setTimeout(cleanup, 340);
+      this.state.activeTimer = setTimeout(cleanup, 340);
 
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          if (this.M.state.activeShell !== shell) return;
+          if (this.state.activeShell !== shell) return;
           const anim = shell.animate(
             [
               { transform: "translate3d(0, 0, 0) scale(1, 1)", opacity: 0.92 },
@@ -4042,7 +4042,7 @@ const CardPageMorph = {
             ],
             { duration: 275, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
           );
-          this.M.state.activeAnim = anim;
+          this.state.activeAnim = anim;
           anim.onfinish = cleanup;
           anim.oncancel = cleanup;
         });

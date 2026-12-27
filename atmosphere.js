@@ -353,11 +353,18 @@ function initDynamicAtmosphere() {
     }
   }
 
+  let resizeTimer = null;
   function resizeCanvas() {
     if (!canvas) return;
+    if (canvas.width === window.innerWidth && canvas.height === window.innerHeight && particles.length) return;
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     createParticlesForMood(activeMood);
+  }
+
+  function handleWindowResize() {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resizeCanvas, 160);
   }
 
   function drawParticles(nowMs) {
@@ -365,7 +372,15 @@ function initDynamicAtmosphere() {
       rafId = null;
       return;
     }
-    if (nowMs - lastFrameMs < 16) {
+    if (
+      document.body.classList.contains("ep-session-active") ||
+      document.body.classList.contains("is-morphing-page")
+    ) {
+      rafId = requestAnimationFrame(drawParticles);
+      return;
+    }
+    const minDelta = activeMood === "rain" || activeMood === "storm" || activeMood === "snow" ? 16 : 33;
+    if (nowMs - lastFrameMs < minDelta) {
       rafId = requestAnimationFrame(drawParticles);
       return;
     }
@@ -566,8 +581,8 @@ function initDynamicAtmosphere() {
       createParticlesForMood(activeMood);
     }
     syncParticleLoop();
-    if (popoverOpen && typeof LiquidTabGroup !== "undefined") {
-      requestAnimationFrame(() => LiquidTabGroup.syncAll(false));
+    if (popoverOpen && M.LiquidTabGroup) {
+      requestAnimationFrame(() => M.LiquidTabGroup.syncAll(false));
     }
   }
 
@@ -593,6 +608,10 @@ function initDynamicAtmosphere() {
           sunset: Array.isArray(daily.sunset) ? daily.sunset[0] : null,
           ts: Date.now()
         };
+        writeJson(WEATHER_KEY, weatherState);
+      } else if (res.status === 429) {
+        // Rate-limited: back off for 15 minutes without retrying on reload
+        weatherState = { ...(weatherState || {}), ts: Date.now() - WEATHER_TTL + 15 * 60 * 1000 };
         writeJson(WEATHER_KEY, weatherState);
       }
     } catch (_e) {
@@ -641,7 +660,7 @@ function initDynamicAtmosphere() {
       popover.hidden = false;
       requestAnimationFrame(() => {
         popover.classList.add("is-open");
-        if (typeof LiquidTabGroup !== "undefined") LiquidTabGroup.syncAll(true);
+        if (M.LiquidTabGroup) M.LiquidTabGroup.syncAll(true);
       });
     } else {
       popover.classList.remove("is-open");
@@ -711,9 +730,11 @@ function initDynamicAtmosphere() {
     });
   }
 
-  window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("resize", handleWindowResize, { passive: true });
   document.addEventListener("visibilitychange", syncParticleLoop);
-  setInterval(applyAtmosphere, 60 * 1000);
+  setInterval(() => {
+    if (!document.hidden) applyAtmosphere();
+  }, 60 * 1000);
 
   resizeCanvas();
   applyAtmosphere();

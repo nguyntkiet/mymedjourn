@@ -140,7 +140,7 @@
       },
       correctAnswer: "C",
       explanation: "",
-      imageFile: "./assets/cxk-bone-remodeling.jpg"
+      imageFile: "./assets/cxk-bone-remodeling.webp"
     },
     {
       id: "cxk-pretest-b1-q9",

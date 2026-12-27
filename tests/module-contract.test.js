@@ -35,9 +35,10 @@ function collectExportedMMJKeys() {
   return exported;
 }
 
-test("all MMJ/M method calls across modules are exported on window.MMJ", () => {
+test("all MMJ/M method calls across modules are exported and zero chained .M. corruptions exist", () => {
   const exported = collectExportedMMJKeys();
   const missing = [];
+  const chained = [];
   for (const file of MODULE_FILES) {
     const code = fs.readFileSync(path.join(ROOT, file), "utf8");
     for (const m of code.matchAll(/\b(?:MMJ|M)\.([A-Za-z0-9_$]+)\s*\(/g)) {
@@ -46,15 +47,24 @@ test("all MMJ/M method calls across modules are exported on window.MMJ", () => {
         missing.push(`${file}: ${sym}`);
       }
     }
+    for (const m of code.matchAll(/[A-Za-z0-9_$]\.M\.[A-Za-z0-9_$]+/g)) {
+      chained.push(`${file}: ${m[0]}`);
+    }
   }
   assert.deepEqual([...new Set(missing)], [], "Unexported MMJ methods called");
+  assert.deepEqual(chained, [], "Accidental chained .M. property accesses");
 });
 
-test("all module scripts in index.html are precached in sw.js", () => {
+test("all module & lazy-loaded scripts are precached in sw.js", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  const scriptSrcs = [...html.matchAll(/<script\s+src="(\.\/[^"?]+)(?:\?[^"]*)?"/g)].map((m) => m[1]);
-  assert.ok(scriptSrcs.length >= 9, "Expected modular scripts in index.html");
+  const scriptSrcs = [
+    ...[...html.matchAll(/<script\s+src="(\.\/[^"?]+)(?:\?[^"]*)?"/g)].map((m) => m[1]),
+    "./bsnt-data.js",
+    "./cxk-pretest-data.js",
+    "./nt-pretest-data.js"
+  ];
+  assert.ok(scriptSrcs.length >= 11, "Expected modular + lazy scripts");
   for (const src of scriptSrcs) {
     assert.ok(sw.includes(`"${src}`), `sw.js ASSETS is missing ${src}`);
   }
