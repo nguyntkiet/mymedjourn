@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.0.271226",
+      date: "27/12/2026",
+      title: "Tự ẩn cột mốc thi & Pretest đã qua giờ thi ở Tab Tổng quan",
+      items: [
+        { type: "improve", title: "Tự động ẩn lịch thi / Pretest đã thi xong khỏi mục Cột mốc thi gần nhất", detail: "Lọc bỏ các sự kiện thi hoặc Pretest đã quá giờ bắt đầu khỏi danh sách 3 cột mốc sắp tới ở Tab Tổng quan và tự động cập nhật ngay khi bộ đếm ngược kết thúc." },
+      ],
+    },
+    {
       version: "3.3.261226",
       date: "26/12/2026",
       title: "Tối ưu hiệu năng đồng bộ Gist, nén ảnh & nén Gzip Tab 9",
@@ -2503,8 +2511,13 @@
     }
 
     const upcomingExams = state.events
-      .filter((e) => (e.type === "exam" || e.type === "pretest") && e.date >= today)
-      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
+      .filter((e) => {
+        if (e.type !== "exam" && e.type !== "pretest") return false;
+        const iso = buildEventTimestampISO(e);
+        const cd = getExamCountdown(iso);
+        return cd ? !cd.isDone : e.date >= today;
+      })
+      .sort((a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")))
       .slice(0, 3);
 
     const upcomingEl = document.getElementById("overview-upcoming-exams");
@@ -6499,11 +6512,15 @@
       }
       let wantSecondTick = false;
       let hasActive = false;
+      let overviewExpired = false;
       nodes.forEach((el) => {
         const dt = el.getAttribute("data-ep-countdown");
         const start = el.getAttribute("data-ep-start") || "";
         const info = getExamCountdown(dt, start);
         if (!info) return;
+        if (info.isDone && el.closest("#overview-upcoming-exams")) {
+          overviewExpired = true;
+        }
         if (!info.isDone) hasActive = true;
         if (info.needsSecondTick) wantSecondTick = true;
         const textEl = el.querySelector(".ep-cd-text");
@@ -6515,6 +6532,10 @@
         const barEl = el.parentElement && el.parentElement.querySelector(".ep-countdown-track > span");
         if (barEl) barEl.style.width = `${info.pct}%`;
       });
+      if (overviewExpired) {
+        renderOverview(computeMetrics());
+        return;
+      }
       if (!hasActive) {
         this.stop();
         return;
