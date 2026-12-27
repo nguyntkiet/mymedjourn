@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.3.271226",
+      date: "27/12/2026",
+      title: "Thêm 40 câu Pretest Case lâm sàng cho môn Nội tiết (Y3)",
+      items: [
+        { type: "improve", title: "Nạp 4 bộ Pretest Case lâm sàng (ĐTĐ, Cường giáp, Cushing, Bướu giáp) vào môn Nội tiết", detail: "Thêm 40 câu hỏi Pretest Case lâm sàng cho môn Nội tiết (Đái tháo đường, Cường giáp, Hội chứng Cushing, Bướu giáp) vào mục Theo đề -> Pretest và tách biệt khỏi danh sách Bài 1..15." },
+      ],
+    },
+    {
       version: "1.2.271226",
       date: "27/12/2026",
       title: "Thêm môn Cơ xương khớp (Y3) & 59 câu Pretest Bài 1–5",
@@ -6123,6 +6131,7 @@
 
   function resolveMcqLessonNum(q, lessons) {
     if (typeof q.lessonNum === "number" && q.lessonNum > 0) return q.lessonNum;
+    if (q.skipLessonMatch || q.lessonNum === 0) return 0;
     const hay = `${q.source || ""} ${q.deckTag || ""} ${q.id || ""}`.toLowerCase();
     for (const l of lessons || []) {
       const m = /bài\s*(\d+)/i.exec(l.title);
@@ -8567,7 +8576,7 @@
               const groupDecks = visibleDecks.filter((d) => d.group === g.id);
               const isOpen = Boolean(examPrepOpenGroups[g.id]);
               const missingPretestLessons =
-                g.id === "pretest" && lessons.length > 0
+                g.id === "pretest" && subject.id === "y3-co-xuong-khop" && lessons.length > 0
                   ? lessons.filter((l) => !groupDecks.some((d) => d.lessonNum === l.num) && (!searchQ || l.title.toLowerCase().includes(searchQ)))
                   : [];
               const decksBodyHtml =
