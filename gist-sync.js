@@ -80,7 +80,7 @@ function updateSyncUI() {
     }
   }
 
-  if (statusText) statusText.textContent = syncStateObj.statusMsg;
+  if (statusText) statusText.textContent = syncStateObj.msg || syncStateObj.statusMsg || "";
   if (statusSub) {
     if (!M.syncCfg.token || !M.syncCfg.gistId) {
       statusSub.textContent = "Đang lưu cục bộ (localStorage). Kết nối GitHub Gist để tự động đồng bộ iPad ↔ Laptop.";
@@ -94,6 +94,7 @@ function updateSyncUI() {
 
 function setSyncState(status, msg) {
   syncStateObj.status = status;
+  syncStateObj.msg = msg;
   syncStateObj.statusMsg = msg;
   updateSyncUI();
 }

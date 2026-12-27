@@ -714,8 +714,10 @@ async function readGistFileJson(fileObj) {
 
 async function pushEpToGist(silent, scope) {
   const targetScope = scope || "all";
-  if (!M.syncCfg.token || !M.syncCfg.gistId) {
-    if (!silent) M.showToast("Chưa cấu hình GitHub Token / Gist ID ở mục Đồng bộ Cloud.");
+  const hasGist = Boolean(M.syncCfg.token && M.syncCfg.gistId);
+  const hasSb = Boolean(typeof M.sbIsLoggedIn === "function" && M.sbIsLoggedIn());
+  if (!hasGist && !hasSb) {
+    if (!silent) M.showToast("Chưa kết nối GitHub Gist hoặc Supabase Cloud.");
     return false;
   }
   if (!navigator.onLine) {
@@ -725,7 +727,7 @@ async function pushEpToGist(silent, scope) {
     epSyncState = { status: "pending", message: "Đang offline — Tab 9 sẽ tự đồng bộ khi có mạng" };
     return false;
   }
-  epSyncState = { status: "syncing", message: "Đang nén & đẩy dữ liệu Tab 9 lên Gist..." };
+  epSyncState = { status: "syncing", message: "Đang nén & đẩy dữ liệu Tab 9 lên Cloud..." };
   try {
     await ExamPrepBank.loadAll();
     const files = {};
@@ -739,9 +741,8 @@ async function pushEpToGist(silent, scope) {
     if (pushBank) {
       if (hasSb) {
         const sbOk = await M.sbPushEpBank(buildEpBankPayload(), true);
-        if (sbOk && hasGist && !epSyncMeta.cleanedGistBank) {
-          files[M.EP_GIST_BANK_FILENAME] = null;
-          files[M.EP_GIST_FILENAME] = null;
+        if (!sbOk) {
+          epSyncMeta.pendingBankPush = true;
         }
       } else if (hasGist) {
         const bContent = await M.compressEpJsonString(JSON.stringify(buildEpBankPayload()));
@@ -755,19 +756,29 @@ async function pushEpToGist(silent, scope) {
         "PATCH",
         { files }
       );
-      if (hasSb && files[M.EP_GIST_BANK_FILENAME] === null) {
-        epSyncMeta.cleanedGistBank = true;
-      }
     }
 
-    if (pushProgress) epSyncMeta.pendingProgressPush = false;
-    if (pushBank) epSyncMeta.pendingBankPush = false;
+    if (pushProgress && hasGist) epSyncMeta.pendingProgressPush = false;
+    if (pushBank && (!hasSb || (typeof M.getSbState === "function" && M.getSbState().status !== "error"))) {
+      epSyncMeta.pendingBankPush = false;
+    }
     epSyncMeta.lastSyncedAt = new Date().toISOString();
     saveEpSyncMeta();
-    epSyncState = { status: "synced", message: hasSb ? "Đã đồng bộ câu hỏi & ảnh lên Supabase" : "Đã đồng bộ Tab 9 lên Gist" };
-    if (!silent) M.showToast(hasSb ? "Đã đẩy câu hỏi & ảnh lên Supabase!" : "Đã nén & đẩy dữ liệu Tab 9 lên Cloud!");
+    epSyncState = {
+      status: hasSb && typeof M.getSbState === "function" && M.getSbState().status === "error" ? "error" : "synced",
+      message: hasSb ? "Đã đồng bộ câu hỏi & ảnh lên Supabase" : "Đã đồng bộ Tab 9 lên Gist"
+    };
+    if (!silent) {
+      M.showToast(
+        epSyncState.status === "error"
+          ? `Lỗi đẩy Supabase: ${M.getSbState().message}`
+          : hasSb
+          ? "Đã đẩy câu hỏi & ảnh lên Supabase!"
+          : "Đã nén & đẩy dữ liệu Tab 9 lên Cloud!"
+      );
+    }
     if (M.state.activeTab === "exam_prep") renderExamPrep();
-    return true;
+    return epSyncState.status !== "error";
   } catch (err) {
     if (targetScope === "progress" || targetScope === "all") epSyncMeta.pendingProgressPush = true;
     if (targetScope === "bank" || targetScope === "all") epSyncMeta.pendingBankPush = true;
@@ -781,7 +792,9 @@ async function pushEpToGist(silent, scope) {
 function scheduleEpAutoPush(scope) {
   const sc = scope || "progress";
   clearTimeout(epSyncDebounceTimer);
-  if (!M.syncCfg.token || !M.syncCfg.gistId || !M.syncCfg.autoSync) return;
+  const hasGist = Boolean(M.syncCfg.token && M.syncCfg.gistId && M.syncCfg.autoSync);
+  const hasSb = Boolean(typeof M.sbIsLoggedIn === "function" && M.sbIsLoggedIn());
+  if (!hasGist && !hasSb) return;
   if (sc === "bank") epSyncMeta.pendingBankPush = true;
   else epSyncMeta.pendingProgressPush = true;
   saveEpSyncMeta();
@@ -3040,7 +3053,11 @@ function renderEpBackupCenterHtml(subject) {
         if (isSb) {
           dotCls = sbSt.status === "error" ? "is-warn" : sbSt.status === "syncing" ? "is-pending" : "is-ok";
           const syncTime = lastGistRel ? ` · ${lastGistRel}` : "";
-          statusLabel = `<strong>Cloud Tab 9 (Supabase):</strong> ${M.escapeHtml(email || "Đã kết nối")}${hasGist ? " · Tiến độ Gist" : ""}${syncTime}`;
+          const infoText =
+            sbSt.status === "error" || sbSt.status === "syncing"
+              ? M.escapeHtml(sbSt.message || "")
+              : `${M.escapeHtml(sbSt.userEmail || email || "Đã kết nối")}${hasGist ? " · Tiến độ Gist" : ""}${syncTime}`;
+          statusLabel = `<strong>Cloud Tab 9 (Supabase):</strong> ${infoText}`;
           btnsHtml = `
             <button type="button" class="btn btn-sm btn-primary" id="btn-ep-gist-push">↑ Đẩy lên Cloud</button>
             <button type="button" class="btn btn-sm" id="btn-ep-gist-pull">↓ Tải từ Cloud</button>

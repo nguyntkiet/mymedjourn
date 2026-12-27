@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.5.281226",
+      date: "28/12/2026",
+      title: "Sửa toàn diện lỗi đồng bộ Cloud Tab 9 & trạng thái Gist",
+      items: [
+        { type: "fix", title: "Sửa toàn diện lỗi đồng bộ Cloud Tab 9 & trạng thái Gist", detail: "Sửa lỗi ReferenceError hasGist/hasSb trong pushEpToGist, sửa auto-push cho Supabase, đồng bộ syncStateObj.msg trong gist-sync.js và hiển thị đúng email/lỗi Supabase." },
+      ],
+    },
+    {
       version: "1.4.281226",
       date: "28/12/2026",
       title: "Tự động ép cập nhật PWA trên iPhone & iPad",

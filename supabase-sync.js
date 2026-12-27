@@ -14,6 +14,7 @@
   let sbClient = null;
   const sbState = {
     user: null,
+    userEmail: "",
     status: "idle", // "idle" | "syncing" | "synced" | "error"
     message: "Chưa đăng nhập Supabase",
     lastSyncedAt: ""
@@ -63,18 +64,22 @@
       const { data } = await client.auth.getSession();
       sbState.user = data && data.session ? data.session.user : null;
       if (sbState.user) {
+        sbState.userEmail = sbState.user.email || "";
         sbState.status = "synced";
-        sbState.message = `Đã kết nối: ${sbState.user.email || "Supabase"}`;
+        sbState.message = `Đã kết nối: ${sbState.userEmail || "Supabase"}`;
       } else {
+        sbState.userEmail = "";
         sbState.status = "idle";
         sbState.message = "Chưa đăng nhập Supabase";
       }
       client.auth.onAuthStateChange((_event, session) => {
         sbState.user = session ? session.user : null;
         if (sbState.user) {
+          sbState.userEmail = sbState.user.email || "";
           sbState.status = "synced";
-          sbState.message = `Đã kết nối: ${sbState.user.email || "Supabase"}`;
+          sbState.message = `Đã kết nối: ${sbState.userEmail || "Supabase"}`;
         } else {
+          sbState.userEmail = "";
           sbState.status = "idle";
           sbState.message = "Chưa đăng nhập Supabase";
         }
@@ -94,8 +99,9 @@
     const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw error;
     sbState.user = data.user;
+    sbState.userEmail = (data.user && data.user.email) || "";
     sbState.status = "synced";
-    sbState.message = `Đã kết nối: ${data.user.email || "Supabase"}`;
+    sbState.message = `Đã kết nối: ${sbState.userEmail || "Supabase"}`;
     return data.user;
   }
 
@@ -104,6 +110,7 @@
     if (!client) return;
     await client.auth.signOut();
     sbState.user = null;
+    sbState.userEmail = "";
     sbState.status = "idle";
     sbState.message = "Đã đăng xuất Supabase";
   }
@@ -206,9 +213,10 @@
 
       if (dlErr) {
         // First time: manifest doesn't exist yet on Supabase
-        if (String(dlErr.message || "").toLowerCase().includes("not found") || dlErr.statusCode === "404") {
+        const errMsg = String(dlErr.message || "").toLowerCase();
+        if (errMsg.includes("not found") || Number(dlErr.statusCode) === 404 || Number(dlErr.status) === 404) {
           sbState.status = "synced";
-          sbState.message = `Đã kết nối: ${sbState.user.email || "Supabase"} (chưa có dữ liệu trên Cloud)`;
+          sbState.message = `Đã kết nối: ${sbState.userEmail || "Supabase"} (chưa có dữ liệu trên Cloud)`;
           if (typeof M.renderExamPrepIfActive === "function") M.renderExamPrepIfActive();
           return null;
         }
