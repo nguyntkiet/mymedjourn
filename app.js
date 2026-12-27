@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.5.271226",
+      date: "27/12/2026",
+      title: "Gỡ bỏ 40 câu Case lâm sàng khỏi Bài 13 Nội tiết & chặn gán nhầm",
+      items: [
+        { type: "fix", title: "Tự động dọn 40 câu nt-cls-* khỏi Bài 13 Nội tiết và ẩn khỏi thanh Gán bài", detail: "Tự động gỡ 40 câu Case lâm sàng (nt-cls-*) vừa bị gán nhầm vào Bài 13 Nội tiết trong IndexedDB/Gist, đồng thời loại bỏ các câu có skipLessonMatch khỏi bộ đếm chưa gán bài." },
+      ],
+    },
+    {
       version: "1.4.271226",
       date: "27/12/2026",
       title: "Sửa lỗi không mở được giao diện bên trong môn ở Tab 9",
@@ -5118,6 +5126,13 @@
             req.onerror = () => resolve();
           })
         ]);
+        const ntStored = epBankCache.get("y3-noi-tiet");
+        if (ntStored && Array.isArray(ntStored.mcqs)) {
+          const cleaned = ntStored.mcqs.filter((q) => q && !String(q.id || "").startsWith("nt-cls-"));
+          if (cleaned.length !== ntStored.mcqs.length) {
+            await this.saveSubjectData("y3-noi-tiet", { mcqs: cleaned, cards: ntStored.cards || [] });
+          }
+        }
         if (typeof updateFooterQuestionsTimestamp === "function") updateFooterQuestionsTimestamp();
         if (typeof renderExamPrep === "function") renderExamPrep();
       })();
@@ -5127,10 +5142,11 @@
       const stored = epBankCache.get(subjectId) || { subjectId, mcqs: [], cards: [], updatedAt: "" };
       const builtin = (typeof window !== "undefined" && window.EXAM_PREP_BUILTIN_BANKS && window.EXAM_PREP_BUILTIN_BANKS[subjectId]) || [];
       if (!builtin.length) return stored;
+      const builtinIds = new Set(builtin.map((q) => q && q.id).filter(Boolean));
       const seen = new Set();
       const mergedMcqs = [];
       (stored.mcqs || []).forEach((q) => {
-        if (q && q.id && !seen.has(q.id)) {
+        if (q && q.id && !builtinIds.has(q.id) && !seen.has(q.id)) {
           seen.add(q.id);
           mergedMcqs.push(q);
         }
@@ -6175,6 +6191,7 @@
     if (!targetNum) return 0;
     let changed = 0;
     const nextMcqs = (bank.mcqs || []).map((q) => {
+      if (q.skipLessonMatch) return q;
       const cur = resolveMcqLessonNum(q, lessons);
       if (!onlyUnassigned || cur === 0) {
         changed++;
@@ -8451,7 +8468,7 @@
     };
 
     const bankMcqs = ExamPrepBank.getSubjectData(subject.id).mcqs || [];
-    const unassignedCount = bankMcqs.filter((q) => resolveMcqLessonNum(q, lessons) === 0).length;
+    const unassignedCount = bankMcqs.filter((q) => !q.skipLessonMatch && resolveMcqLessonNum(q, lessons) === 0).length;
     const lessonStatsMap = new Map(lessons.map((l) => [l.num, getLessonLiveStats(subject, l)]));
     const selectedLessonsTotal = lessons
       .filter((l) => examPrepSelectedLessons.has(l.num))
