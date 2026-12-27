@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.4.271226",
+      date: "27/12/2026",
+      title: "Sửa lỗi không mở được giao diện bên trong môn ở Tab 9",
+      items: [
+        { type: "fix", title: "Fix ReferenceError: bank is not defined trong renderExamPrepSubjectDetail", detail: "Sửa lỗi dùng biến bank chưa khai báo thành bankMcqs khi gom nhóm danh sách đề/Pretest ở Tab 9, giúp bấm vào mọi môn học mở vào giao diện ôn tập bình thường." },
+      ],
+    },
+    {
       version: "1.3.271226",
       date: "27/12/2026",
       title: "Thêm 40 câu Pretest Case lâm sàng cho môn Nội tiết (Y3)",
@@ -8463,7 +8471,7 @@
         : "";
 
     const allDecksMap = new Map();
-    (bank.mcqs || []).forEach((q) => {
+    bankMcqs.forEach((q) => {
       const deckName = q.deckTag || q.source || "Bộ câu hỏi khác";
       const grp = q.examGroup || (/pretest/i.test(deckName) ? "pretest" : /slide/i.test(deckName) ? "slide" : /đề thi|cuối kỳ|giữa kỳ/i.test(deckName) ? "past" : "other");
       const mapKey = `${grp}::${deckName}`;
