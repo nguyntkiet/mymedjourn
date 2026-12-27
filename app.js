@@ -12,6 +12,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.6.271226",
+      date: "27/12/2026",
+      title: "Bật chọn tất cả đề theo nhóm & giới hạn số câu ở Tab 9",
+      items: [
+        { type: "improve", title: "Kích hoạt nút chọn tất cả theo nhóm (Pretest/Đề thi) & thanh giới hạn Số câu", detail: "Thay ô vuông giả cạnh tiêu đề nhóm (Đề thi các năm, Pretest, Bài tập slide...) bằng nút chọn/bỏ chọn tất cả đề trong nhóm, đồng thời kích hoạt mục 3. SỐ CÂU hiển thị tổng số câu kh" },
+      ],
+    },
+    {
       version: "1.5.271226",
       date: "27/12/2026",
       title: "Gỡ bỏ 40 câu Case lâm sàng khỏi Bài 13 Nội tiết & chặn gán nhầm",
@@ -4918,6 +4926,7 @@
   let examPrepSelectedGland = null;
   const examPrepSelectedLessons = new Set();
   const examPrepSelectedDecks = new Set();
+  let examPrepQuestionLimit = 0; // 0 = Max (all available)
   let examPrepBuilderCollapsed = false;
   let examPrepStatsSubTab = "overview"; // "overview" | "weak" | "by_exam" | "history"
   let examPrepWeakMetric = "wrong"; // "wrong" | "accuracy" | "turn_acc" | "time"
@@ -6276,6 +6285,9 @@
         [pool[i], pool[j]] = [pool[j], pool[i]];
       }
     }
+    if (!overridePool && examPrepQuestionLimit > 0 && pool.length > examPrepQuestionLimit) {
+      pool = pool.slice(0, examPrepQuestionLimit);
+    }
     return pool;
   }
 
@@ -6285,6 +6297,7 @@
     if (!poolTotal) {
       return {
         poolTotal: 0,
+        maxAvailable: 0,
         flaggedMatch: 0,
         flaggedTake: 0,
         wrongMatch: 0,
@@ -6295,27 +6308,55 @@
       };
     }
 
+    const matchInfo = (q) => {
+      const p = epProgress.qProgress[q.id];
+      const f = examPrepOptions.flaggedRule !== "skip" && Boolean(p && p.flagged);
+      let w = false;
+      if (examPrepOptions.wrongRule === "latest_wrong" && p && p.attempts > 0 && !p.lastCorrect) w = true;
+      else if (examPrepOptions.wrongRule === "ever_wrong" && p && p.wrongCount > 0) w = true;
+      else if (examPrepOptions.wrongRule === "multi_wrong" && p && p.wrongCount >= 2) w = true;
+      const u = examPrepOptions.unseenRule === "unseen" && (!p || !p.attempts);
+      return { f, w, u };
+    };
+
     let flaggedMatch = 0;
     let wrongMatch = 0;
     let unseenMatch = 0;
     pool.forEach((q) => {
-      const p = epProgress.qProgress[q.id];
-      if (examPrepOptions.flaggedRule !== "skip" && p && p.flagged) flaggedMatch++;
-      if (examPrepOptions.wrongRule === "latest_wrong" && p && p.attempts > 0 && !p.lastCorrect) wrongMatch++;
-      else if (examPrepOptions.wrongRule === "ever_wrong" && p && p.wrongCount > 0) wrongMatch++;
-      else if (examPrepOptions.wrongRule === "multi_wrong" && p && p.wrongCount >= 2) wrongMatch++;
-      if (examPrepOptions.unseenRule === "unseen" && (!p || !p.attempts)) unseenMatch++;
+      const m = matchInfo(q);
+      if (m.f) flaggedMatch++;
+      if (m.w) wrongMatch++;
+      if (m.u) unseenMatch++;
     });
 
+    const maxAvailable =
+      examPrepOptions.prioritizeReview && examPrepOptions.onlyPriority
+        ? pool.filter((q) => {
+            const m = matchInfo(q);
+            return m.f || m.w || m.u;
+          }).length
+        : poolTotal;
+
     const queue = buildQuizQueue(subject, null);
+    let flaggedTake = 0;
+    let wrongTake = 0;
+    let unseenTake = 0;
+    queue.forEach((q) => {
+      const m = matchInfo(q);
+      if (m.f) flaggedTake++;
+      else if (m.w) wrongTake++;
+      else if (m.u) unseenTake++;
+    });
+
     return {
       poolTotal,
+      maxAvailable,
       flaggedMatch,
-      flaggedTake: flaggedMatch,
+      flaggedTake,
       wrongMatch,
-      wrongTake: wrongMatch,
+      wrongTake,
       unseenMatch,
-      unseenTake: unseenMatch,
+      unseenTake,
       selectedCount: queue.length
     };
   }
@@ -8631,16 +8672,25 @@
                         .join("")}
                     </div>`
                   : `Chưa có đề nào trong mục này.`;
+              const allGroupSelected = groupDecks.length > 0 && groupDecks.every((d) => examPrepSelectedDecks.has(d.name));
+              const someGroupSelected = groupDecks.some((d) => examPrepSelectedDecks.has(d.name));
               return `
               <div class="ep-exam-group ${isOpen ? "open" : ""}">
-                <button type="button" class="ep-exam-group-head" data-ep-group="${g.id}">
+                <div class="ep-exam-group-head" data-ep-group="${g.id}" role="button" tabindex="0" aria-expanded="${isOpen ? "true" : "false"}">
                   <span class="ep-exam-group-left">
-                    <span class="ep-exam-checkbox-dummy" aria-hidden="true"></span>
+                    <button
+                      type="button"
+                      class="ep-exam-group-check ${allGroupSelected ? "is-checked" : someGroupSelected ? "is-indeterminate" : ""}"
+                      data-ep-group-check="${g.id}"
+                      ${groupDecks.length === 0 ? "disabled" : ""}
+                      aria-label="Chọn tất cả đề trong mục ${g.label}"
+                      title="${groupDecks.length === 0 ? "Chưa có đề trong mục này" : allGroupSelected ? "Bỏ chọn tất cả đề trong mục này" : "Chọn tất cả đề trong mục này"}"
+                    ></button>
                     <strong>${g.label}</strong>
                     <span class="ep-exam-group-count mono">${groupDecks.length} đề</span>
                   </span>
                   <span class="ep-exam-group-chev" aria-hidden="true"></span>
-                </button>
+                </div>
                 ${isOpen ? `<div class="ep-exam-group-body">${decksBodyHtml}</div>` : ""}
               </div>
             `;
@@ -8900,16 +8950,28 @@
                       <span class="ep-step-title">SỐ CÂU</span>
                     </div>
                   </div>
+                  ${(() => {
+                    const maxQ = selStats.maxAvailable;
+                    const curQ = maxQ === 0 ? 0 : examPrepQuestionLimit > 0 ? Math.min(examPrepQuestionLimit, maxQ) : maxQ;
+                    const isMax = maxQ > 0 && curQ === maxQ;
+                    const countSub =
+                      maxQ === 0
+                        ? "Chưa có câu phù hợp, hãy đổi phạm vi bên trên"
+                        : isMax
+                          ? `Tất cả ${maxQ} ${unitLabel} khả dụng`
+                          : `Giới hạn ${curQ} / ${maxQ} ${unitLabel} khả dụng`;
+                    return `
                   <div class="ep-count-box">
-                    <div class="ep-count-big num-tabular">0 <small>${unitLabel}</small></div>
-                    <div class="ep-count-sub">Chưa có câu phù hợp, hãy đổi phạm vi bên trên</div>
+                    <div class="ep-count-big num-tabular" id="ep-count-big-val">${curQ} <small>${unitLabel}</small></div>
+                    <div class="ep-count-sub num-tabular" id="ep-count-sub-val">${countSub}</div>
                     <div class="ep-count-slider-row">
-                      <button type="button" class="ep-count-step-btn" disabled>−</button>
-                      <input type="range" min="0" max="0" value="0" disabled class="ep-count-range" aria-label="Số câu" />
-                      <button type="button" class="ep-count-step-btn" disabled>+</button>
+                      <button type="button" class="ep-count-step-btn" id="btn-ep-count-minus" ${maxQ === 0 || curQ <= 1 ? "disabled" : ""} aria-label="Giảm số câu">−</button>
+                      <input type="range" id="ep-count-range" min="${maxQ > 0 ? 1 : 0}" max="${maxQ}" value="${curQ}" ${maxQ === 0 ? "disabled" : ""} class="ep-count-range" aria-label="Số câu" />
+                      <button type="button" class="ep-count-step-btn" id="btn-ep-count-plus" ${maxQ === 0 || curQ >= maxQ ? "disabled" : ""} aria-label="Tăng số câu">+</button>
                     </div>
-                    <button type="button" class="ep-max-pill" disabled>Max</button>
-                  </div>
+                    <button type="button" class="ep-max-pill ${isMax ? "active" : ""}" id="btn-ep-count-max" ${maxQ === 0 ? "disabled" : ""}>Max (${maxQ})</button>
+                  </div>`;
+                  })()}
                 </div>
 
                 <div class="ep-step-block">
@@ -10230,6 +10292,47 @@
           renderExamPrep();
           return;
         }
+        const groupCheckBtn = e.target.closest("[data-ep-group-check]");
+        if (groupCheckBtn) {
+          e.stopPropagation();
+          const gid = groupCheckBtn.getAttribute("data-ep-group-check");
+          const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === examPrepActiveSubjectId);
+          if (subject && gid) {
+            const bank = ExamPrepBank.getSubjectData(subject.id);
+            const groupDeckNames = new Set();
+            (bank.mcqs || []).forEach((q) => {
+              const deckName = q.deckTag || q.source || "Bộ câu hỏi khác";
+              const grp = q.examGroup || (/pretest/i.test(deckName) ? "pretest" : /slide/i.test(deckName) ? "slide" : /đề thi|cuối kỳ|giữa kỳ/i.test(deckName) ? "past" : "other");
+              if (grp === gid) groupDeckNames.add(deckName);
+            });
+            const allSelected = groupDeckNames.size > 0 && Array.from(groupDeckNames).every((n) => examPrepSelectedDecks.has(n));
+            if (allSelected) groupDeckNames.forEach((n) => examPrepSelectedDecks.delete(n));
+            else groupDeckNames.forEach((n) => examPrepSelectedDecks.add(n));
+            renderExamPrep();
+          }
+          return;
+        }
+        if (e.target.closest("#btn-ep-count-minus") || e.target.closest("#btn-ep-count-plus") || e.target.closest("#btn-ep-count-max")) {
+          const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === examPrepActiveSubjectId);
+          if (subject) {
+            const st = computeExamPrepSelectionStats(subject);
+            const maxQ = st.maxAvailable;
+            if (maxQ > 0) {
+              const curQ = examPrepQuestionLimit > 0 ? Math.min(examPrepQuestionLimit, maxQ) : maxQ;
+              if (e.target.closest("#btn-ep-count-max")) {
+                examPrepQuestionLimit = 0;
+              } else if (e.target.closest("#btn-ep-count-minus")) {
+                const next = Math.max(1, curQ - 1);
+                examPrepQuestionLimit = next >= maxQ ? 0 : next;
+              } else {
+                const next = Math.min(maxQ, curQ + 1);
+                examPrepQuestionLimit = next >= maxQ ? 0 : next;
+              }
+              renderExamPrep();
+            }
+          }
+          return;
+        }
         if (e.target.closest("[data-ep-quick]")) {
           showToast("Chưa có câu hỏi nào trong mục này.");
           return;
@@ -10430,6 +10533,7 @@
               examPrepSelectedGland = null;
               examPrepSelectedLessons.clear();
               examPrepSelectedDecks.clear();
+              examPrepQuestionLimit = 0;
               examPrepSearch = "";
               examPrepBuilderCollapsed = false;
               renderExamPrep();
@@ -10476,11 +10580,34 @@
           if (sub) {
             sub.textContent = `${examPrepMode === "exam" ? "Thi thử" : "Luyện tập"} · ${examPrepOptions.timeLimit > 0 ? `${examPrepOptions.timeLimit} phút` : "Không giới hạn"}`;
           }
+        } else if (e.target.id === "ep-count-range") {
+          const maxQ = Number(e.target.max) || 0;
+          const val = Math.max(1, Math.min(maxQ, Number(e.target.value) || 1));
+          examPrepQuestionLimit = val >= maxQ ? 0 : val;
+          const bigEl = document.getElementById("ep-count-big-val");
+          if (bigEl) {
+            const small = bigEl.querySelector("small");
+            bigEl.innerHTML = `${val} <small>${small ? small.textContent : "câu"}</small>`;
+          }
+          const subEl = document.getElementById("ep-count-sub-val");
+          if (subEl) {
+            subEl.textContent = val >= maxQ ? `Tất cả ${maxQ} câu khả dụng` : `Giới hạn ${val} / ${maxQ} câu khả dụng`;
+          }
+          const startStrong = examPrepRoot.querySelector(".ep-start-info strong");
+          if (startStrong) startStrong.textContent = String(val);
+          const maxBtn = document.getElementById("btn-ep-count-max");
+          if (maxBtn) maxBtn.classList.toggle("active", val >= maxQ);
+          const minusBtn = document.getElementById("btn-ep-count-minus");
+          if (minusBtn) minusBtn.disabled = val <= 1;
+          const plusBtn = document.getElementById("btn-ep-count-plus");
+          if (plusBtn) plusBtn.disabled = val >= maxQ;
         }
       });
 
       examPrepRoot.addEventListener("change", (e) => {
-        if (e.target.id === "ep-json-import-input") {
+        if (e.target.id === "ep-count-range") {
+          renderExamPrep();
+        } else if (e.target.id === "ep-json-import-input") {
           const file = e.target.files && e.target.files[0];
           e.target.value = "";
           handleEpJsonFile(file);
