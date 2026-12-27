@@ -732,29 +732,40 @@ async function pushEpToGist(silent, scope) {
     const pushProgress = targetScope === "progress" || targetScope === "all" || epSyncMeta.pendingProgressPush;
     const pushBank = targetScope === "bank" || targetScope === "all" || epSyncMeta.pendingBankPush;
 
-    if (pushProgress) {
+    if (pushProgress && hasGist) {
       const pContent = await M.compressEpJsonString(JSON.stringify(buildEpProgressPayload()));
       files[M.EP_GIST_PROGRESS_FILENAME] = { content: pContent };
     }
     if (pushBank) {
-      const bContent = await M.compressEpJsonString(JSON.stringify(buildEpBankPayload()));
-      files[M.EP_GIST_BANK_FILENAME] = { content: bContent };
+      if (hasSb) {
+        const sbOk = await M.sbPushEpBank(buildEpBankPayload(), true);
+        if (sbOk && hasGist && !epSyncMeta.cleanedGistBank) {
+          files[M.EP_GIST_BANK_FILENAME] = null;
+          files[M.EP_GIST_FILENAME] = null;
+        }
+      } else if (hasGist) {
+        const bContent = await M.compressEpJsonString(JSON.stringify(buildEpBankPayload()));
+        files[M.EP_GIST_BANK_FILENAME] = { content: bContent };
+      }
     }
 
-    if (Object.keys(files).length > 0) {
+    if (hasGist && Object.keys(files).length > 0) {
       await M.gistRequest(
         `https://api.github.com/gists/${encodeURIComponent(M.syncCfg.gistId)}`,
         "PATCH",
         { files }
       );
+      if (hasSb && files[M.EP_GIST_BANK_FILENAME] === null) {
+        epSyncMeta.cleanedGistBank = true;
+      }
     }
 
     if (pushProgress) epSyncMeta.pendingProgressPush = false;
     if (pushBank) epSyncMeta.pendingBankPush = false;
     epSyncMeta.lastSyncedAt = new Date().toISOString();
     saveEpSyncMeta();
-    epSyncState = { status: "synced", message: "Đã đồng bộ Tab 9 lên Gist" };
-    if (!silent) M.showToast("Đã nén & đẩy dữ liệu Tab 9 lên Cloud!");
+    epSyncState = { status: "synced", message: hasSb ? "Đã đồng bộ câu hỏi & ảnh lên Supabase" : "Đã đồng bộ Tab 9 lên Gist" };
+    if (!silent) M.showToast(hasSb ? "Đã đẩy câu hỏi & ảnh lên Supabase!" : "Đã nén & đẩy dữ liệu Tab 9 lên Cloud!");
     if (M.state.activeTab === "exam_prep") renderExamPrep();
     return true;
   } catch (err) {
@@ -2968,40 +2979,46 @@ function renderEpBackupCenterHtml(subject) {
         </span>
       </div>
 
-      <div class="ep-backup-gist-strip">
-        <div class="ep-backup-gist-info">
-          <span class="ep-backup-gist-dot ${hasGist ? (epSyncMeta.pendingPush ? "is-pending" : "is-ok") : ""}" aria-hidden="true"></span>
-          <span class="num-tabular">${M.escapeHtml(gistStatusText)}</span>
-        </div>
-        ${
-          hasGist
-            ? `<div class="ep-backup-gist-btns">
-                 <button type="button" class="btn btn-sm" id="btn-ep-gist-push">↑ Đẩy Tab 9 lên Cloud</button>
-                 <button type="button" class="btn btn-sm" id="btn-ep-gist-pull">↓ Tải Tab 9 từ Cloud</button>
-               </div>`
-            : ""
-        }
-      </div>
-
       ${(() => {
-        const sbSt = typeof M.getSbState === "function" ? M.getSbState() : { status: "idle", message: "Chưa kết nối Supabase" };
+        const sbSt = typeof M.getSbState === "function" ? M.getSbState() : { status: "idle", message: "" };
         const isSb = typeof M.sbIsLoggedIn === "function" && M.sbIsLoggedIn();
-        const dotCls = isSb ? (sbSt.status === "error" ? "is-warn" : sbSt.status === "syncing" ? "is-pending" : "is-ok") : "";
+        const email = sbSt.userEmail || (isSb ? sbSt.message.replace(/^Đã kết nối:\s*/i, "") : "");
+        let dotCls = "";
+        let statusLabel = "";
+        let btnsHtml = "";
+
+        if (isSb) {
+          dotCls = sbSt.status === "error" ? "is-warn" : sbSt.status === "syncing" ? "is-pending" : "is-ok";
+          const syncTime = lastGistRel ? ` · ${lastGistRel}` : "";
+          statusLabel = `<strong>Cloud Tab 9 (Supabase):</strong> ${M.escapeHtml(email || "Đã kết nối")}${hasGist ? " · Tiến độ Gist" : ""}${syncTime}`;
+          btnsHtml = `
+            <button type="button" class="btn btn-sm btn-primary" id="btn-ep-gist-push">↑ Đẩy lên Cloud</button>
+            <button type="button" class="btn btn-sm" id="btn-ep-gist-pull">↓ Tải từ Cloud</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-ep-sb-logout">Đăng xuất</button>
+          `;
+        } else {
+          dotCls = hasGist ? (epSyncMeta.pendingPush ? "is-pending" : "is-ok") : "";
+          statusLabel = hasGist
+            ? `${M.escapeHtml(gistStatusText)} · Khuyên dùng Supabase cho ảnh`
+            : "Chưa kết nối Cloud (Supabase / Gist)";
+          btnsHtml = `
+            <button type="button" class="btn btn-sm btn-primary" id="btn-ep-sb-login">☁ Đăng nhập Supabase</button>
+            ${
+              hasGist
+                ? `<button type="button" class="btn btn-sm" id="btn-ep-gist-push">↑ Đẩy Gist</button>
+                   <button type="button" class="btn btn-sm" id="btn-ep-gist-pull">↓ Tải Gist</button>`
+                : ""
+            }
+          `;
+        }
+
         return `
-          <div class="ep-backup-gist-strip" style="margin-top: 0.55rem;">
+          <div class="ep-backup-gist-strip">
             <div class="ep-backup-gist-info">
               <span class="ep-backup-gist-dot ${dotCls}" aria-hidden="true"></span>
-              <span class="num-tabular"><strong>Supabase (Câu hỏi &amp; Ảnh):</strong> ${M.escapeHtml(sbSt.message || "Chưa đăng nhập")}</span>
+              <span class="num-tabular">${statusLabel}</span>
             </div>
-            <div class="ep-backup-gist-btns">
-              ${
-                isSb
-                  ? `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-sb-push">↑ Đẩy câu hỏi &amp; ảnh</button>
-                     <button type="button" class="btn btn-sm" id="btn-ep-sb-pull">↓ Tải từ Supabase</button>
-                     <button type="button" class="btn btn-sm btn-ghost" id="btn-ep-sb-logout">Đăng xuất</button>`
-                  : `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-sb-login">☁ Đăng nhập Supabase</button>`
-              }
-            </div>
+            <div class="ep-backup-gist-btns">${btnsHtml}</div>
           </div>
         `;
       })()}
