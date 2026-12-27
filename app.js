@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.4.281226",
+      date: "28/12/2026",
+      title: "Tự động ép cập nhật PWA trên iPhone & iPad",
+      items: [
+        { type: "fix", title: "Tự động ép cập nhật PWA trên iPhone & iPad", detail: "Kích hoạt ngay Service Worker đang chờ (SKIP_WAITING) và tự đối chiếu phiên bản trực tiếp để iPhone/iPad không bị kẹt cache cũ." },
+      ],
+    },
+    {
       version: "1.3.281226",
       date: "28/12/2026",
       title: "Sửa lỗi đồng bộ Gist khi dọn file cũ",
@@ -5055,21 +5063,62 @@
         }
       });
 
+      const activateWaiting = (reg) => {
+        if (reg && reg.waiting) {
+          reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        }
+      };
+
+      const watchReg = (reg) => {
+        activateWaiting(reg);
+        reg.addEventListener("updatefound", () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener("statechange", () => {
+            if (nw.state === "installed" && navigator.serviceWorker.controller) {
+              nw.postMessage({ type: "SKIP_WAITING" });
+            }
+          });
+        });
+      };
+
       window.addEventListener("load", () => {
         navigator.serviceWorker
           .register("./sw.js", { updateViaCache: "none" })
           .then((reg) => {
+            watchReg(reg);
             reg.update().catch(() => {});
             document.addEventListener("visibilitychange", () => {
               if (document.visibilityState === "visible" && navigator.onLine) {
-                reg.update().catch(() => {});
+                reg.update().then(() => activateWaiting(reg)).catch(() => {});
               }
             });
             window.addEventListener("online", () => {
-              reg.update().catch(() => {});
+              reg.update().then(() => activateWaiting(reg)).catch(() => {});
             });
           })
           .catch(() => {});
+
+        // Fallback for iOS/iPadOS PWAs with stubborn caches: compare live HTML version
+        if (navigator.onLine) {
+          fetch(`./index.html?_v=${Date.now()}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.text() : ""))
+            .then(async (html) => {
+              const m = html && html.match(/id="overview-app-version">([^<]+)</);
+              const liveVer = m ? m[1].trim() : "";
+              if (liveVer && liveVer !== APP_VERSION && sessionStorage.getItem("mmj_ver_reloaded") !== liveVer) {
+                sessionStorage.setItem("mmj_ver_reloaded", liveVer);
+                if ("caches" in window) {
+                  const keys = await caches.keys();
+                  await Promise.all(keys.map((k) => caches.delete(k)));
+                }
+                const regs = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(regs.map((r) => r.update().catch(() => {})));
+                window.location.reload();
+              }
+            })
+            .catch(() => {});
+        }
       });
     }
   }
