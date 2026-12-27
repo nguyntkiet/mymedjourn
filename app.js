@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.3.281226",
+      date: "28/12/2026",
+      title: "Sửa lỗi đồng bộ Gist khi dọn file cũ",
+      items: [
+        { type: "fix", title: "Sửa lỗi đồng bộ Gist khi dọn file cũ", detail: "Chỉ xóa file câu hỏi cũ trên Gist khi file thực sự tồn tại để tránh lỗi HTTP 422 khi đồng bộ." },
+      ],
+    },
+    {
       version: "1.2.281226",
       date: "28/12/2026",
       title: "Đồng bộ câu hỏi & ảnh qua Supabase Storage",

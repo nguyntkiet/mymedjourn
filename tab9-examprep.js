@@ -839,6 +839,22 @@ async function pullEpFromGist(gistObj, silent) {
     const bankFile = files[M.EP_GIST_BANK_FILENAME];
     const legacyFile = files[M.EP_GIST_FILENAME];
 
+    if (hasSb && (bankFile || legacyFile) && !epSyncMeta.cleanedGistBank) {
+      const cleanupFiles = {};
+      if (bankFile) cleanupFiles[M.EP_GIST_BANK_FILENAME] = null;
+      if (legacyFile) cleanupFiles[M.EP_GIST_FILENAME] = null;
+      M.gistRequest(
+        `https://api.github.com/gists/${encodeURIComponent(M.syncCfg.gistId)}`,
+        "PATCH",
+        { files: cleanupFiles }
+      )
+        .then(() => {
+          epSyncMeta.cleanedGistBank = true;
+          saveEpSyncMeta();
+        })
+        .catch(() => {});
+    }
+
     if (!progFile && !bankFile && !legacyFile) {
       if (!hasSb && (getEpLatestBankTimestamp() > 0 || epBankCache.size > 0)) {
         return await pushEpToGist(true, "all");
