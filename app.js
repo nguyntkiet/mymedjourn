@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.2.281226",
+      date: "28/12/2026",
+      title: "Đồng bộ câu hỏi & ảnh qua Supabase Storage",
+      items: [
+        { type: "new", title: "Đồng bộ câu hỏi & ảnh qua Supabase Storage", detail: "Tách bộ câu hỏi và hình ảnh Tab 9 sang Supabase Storage, gộp gọn thanh đồng bộ Cloud, tự dọn file Gist cũ và sửa lỗi tải trên điện thoại." },
+      ],
+    },
+    {
       version: "1.1.281226",
       date: "28/12/2026",
       title: "Tối ưu hiệu năng khởi động, lazy-load dữ liệu & dựng DOM theo tab",
