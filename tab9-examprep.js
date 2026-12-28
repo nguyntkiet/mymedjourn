@@ -1427,7 +1427,7 @@ function renderExamPrepCard(item) {
 
   const metaText = item.isOsce
     ? `<strong>${item.cases}</strong> ca &nbsp;<strong>${item.practicedCases}</strong> ca đã luyện<br/><strong>${item.stationTurns}</strong> lượt trạm`
-    : `<strong>${live.totalMcq}</strong> câu hỏi &nbsp;<strong>${item.exams || 0}</strong> đề &nbsp;<strong>${live.totalCards}</strong> thẻ Anki`;
+    : `<strong>${live.totalMcq}</strong> câu hỏi &nbsp;<strong>${item.exams || 0}</strong> đề`;
 
   const sched = M.resolveSubjectSchedule(item);
   const cd = !item.completed ? sched.countdown : null;
@@ -1656,7 +1656,7 @@ async function commitEpImport() {
   await ExamPrepBank.saveMediaBatch(sid, epImportState.mediaEntries);
   await ExamPrepBank.saveSubjectData(sid, { mcqs: nextMcqs, cards: nextCards });
 
-  const addedMsg = `Đã nạp ${epImportState.mcqs.length} câu MCQ, ${epImportState.cards.length} thẻ Anki, ${epImportState.mediaEntries.length} ảnh.`;
+  const addedMsg = `Đã nạp ${epImportState.mcqs.length} câu MCQ, ${epImportState.mediaEntries.length} ảnh.`;
   epImportState.open = false;
   renderEpOverlayModal();
   renderExamPrep();
@@ -1689,200 +1689,6 @@ function formatClozeText(rawHtml, revealed) {
     const placeholder = hint ? `[${hint}]` : "[ ... ]";
     return `<span class="ep-cloze-blank">${placeholder}</span>`;
   });
-}
-
-// ---- Anki Cloze Player State ----
-let epAnkiSession = null; // { subjectId, subjectTitle, queue: [], idx, revealed, noteDraft, doneCount }
-
-function startAnkiSession(subject, filterTag, mode) {
-  const bank = ExamPrepBank.getSubjectData(subject.id);
-  const nowMs = Date.now();
-  let cards = bank.cards || [];
-  if (filterTag && filterTag !== "__all__") {
-    cards = cards.filter((c) => (c.deckTag || "Tất cả") === filterTag);
-  }
-  if (mode === "due") {
-    const due = cards.filter((c) => {
-      const cp = epProgress.cProgress[c.id];
-      return !cp || !cp.dueAt || cp.dueAt <= nowMs;
-    });
-    if (due.length > 0) cards = due;
-  }
-  if (!cards.length) {
-    M.showToast("Chưa có thẻ Anki nào trong bộ này.");
-    return;
-  }
-  epAnkiSession = {
-    subjectId: subject.id,
-    subjectTitle: subject.title,
-    queue: [...cards],
-    idx: 0,
-    revealed: false,
-    doneCount: 0
-  };
-  renderEpOverlayModal();
-}
-
-function gradeAnkiCard(rating) {
-  if (!epAnkiSession) return;
-  const card = epAnkiSession.queue[epAnkiSession.idx];
-  if (!card) return;
-  const prev = epProgress.cProgress[card.id] || { reps: 0, lapses: 0, intervalDays: 0, ease: 2.5, dueAt: 0, note: "" };
-  let nextInterval = 1;
-  let nextEase = prev.ease || 2.5;
-  let nextReps = (prev.reps || 0) + 1;
-  let nextLapses = prev.lapses || 0;
-  let dueMs = Date.now();
-
-  if (rating === 1) {
-    // Quên (<10p)
-    nextReps = 0;
-    nextLapses += 1;
-    nextInterval = 0;
-    nextEase = Math.max(1.3, nextEase - 0.2);
-    dueMs += 10 * 60 * 1000;
-  } else if (rating === 2) {
-    // Khó
-    nextInterval = prev.intervalDays ? Math.max(1, Math.round(prev.intervalDays * 1.2)) : 1;
-    nextEase = Math.max(1.3, nextEase - 0.15);
-    dueMs += nextInterval * 86400000;
-  } else if (rating === 3) {
-    // Tốt
-    nextInterval = prev.intervalDays === 0 ? 1 : prev.intervalDays === 1 ? 4 : Math.round(prev.intervalDays * nextEase);
-    dueMs += nextInterval * 86400000;
-  } else {
-    // Dễ
-    nextInterval = prev.intervalDays === 0 ? 4 : Math.round((prev.intervalDays || 1) * nextEase * 1.3);
-    nextEase = Math.min(3.0, nextEase + 0.15);
-    dueMs += nextInterval * 86400000;
-  }
-
-  epProgress.cProgress[card.id] = {
-    ...prev,
-    reps: nextReps,
-    lapses: nextLapses,
-    intervalDays: nextInterval,
-    ease: nextEase,
-    dueAt: dueMs,
-    updatedAt: new Date().toISOString()
-  };
-  saveExamPrepProgress();
-
-  epAnkiSession.doneCount++;
-  if (rating === 1 && epAnkiSession.queue.length > 1) {
-    // Re-queue forgotten card later in session
-    epAnkiSession.queue.push(card);
-  }
-  if (epAnkiSession.idx + 1 >= epAnkiSession.queue.length) {
-    const finished = epAnkiSession.doneCount;
-    epAnkiSession = null;
-    renderEpOverlayModal();
-    renderExamPrep();
-    M.showToast(`Hoàn thành phiên Anki (${finished} lượt thẻ)!`);
-    return;
-  }
-  epAnkiSession.idx++;
-  epAnkiSession.revealed = false;
-  renderEpOverlayModal();
-}
-
-function renderExamPrepAnkiView(subject) {
-  const bank = ExamPrepBank.getSubjectData(subject.id);
-  const cards = bank.cards || [];
-  const nowMs = Date.now();
-  let dueCount = 0;
-  let masteredCount = 0;
-  const deckMap = new Map();
-
-  cards.forEach((c) => {
-    const cp = epProgress.cProgress[c.id];
-    const isDue = !cp || !cp.dueAt || cp.dueAt <= nowMs;
-    if (isDue) dueCount++;
-    if (cp && cp.intervalDays >= 7) masteredCount++;
-    const tag = c.deckTag || "Bộ thẻ chung";
-    if (!deckMap.has(tag)) deckMap.set(tag, { tag, total: 0, due: 0 });
-    const d = deckMap.get(tag);
-    d.total++;
-    if (isDue) d.due++;
-  });
-
-  const decksHtml = Array.from(deckMap.values())
-    .map(
-      (d) => `
-    <div class="ep-anki-deck-row">
-      <div class="ep-anki-deck-info">
-        <div class="ep-anki-deck-name">${M.escapeHtml(d.tag)}</div>
-        <div class="ep-anki-deck-meta mono">${d.total} thẻ · ${d.due} đến hạn</div>
-      </div>
-      <button type="button" class="btn btn-sm btn-primary" data-ep-anki-start="${M.escapeHtml(d.tag)}">Học bộ này →</button>
-    </div>
-  `
-    )
-    .join("");
-
-  return `
-    <div class="ep-anki-wrap">
-      <div class="ep-ws-card ep-anki-dropzone" id="ep-anki-dropzone">
-        <div class="ep-anki-drop-inner">
-          <div class="ep-anki-drop-icon" aria-hidden="true">📥</div>
-          <div class="ep-anki-drop-copy">
-            <strong>Nhập bộ thẻ từ Notion-to-Anki (.tsv hoặc .zip)</strong>
-            <span>Kéo–thả file <code>.tsv</code> rời hoặc file <code>.zip</code> (chứa <code>.tsv</code> + thư mục <code>media/</code>) vào đây</span>
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-ep-open-import">Chọn file .tsv / .zip</button>
-        </div>
-      </div>
-
-      ${
-        cards.length > 0
-          ? `
-        <div class="ep-ws-card">
-          <div class="ep-sr-hero-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
-            <div style="display:flex;gap:1.5rem;flex-wrap:wrap;">
-              <div>
-                <div class="ep-ws-card-title">TỔNG THẺ</div>
-                <div class="ep-ws-kpi-val mono">${cards.length}</div>
-              </div>
-              <div>
-                <div class="ep-ws-card-title">ĐẾN HẠN ÔN</div>
-                <div class="ep-ws-kpi-val mono" style="color:#fbbf24;">${dueCount}</div>
-              </div>
-              <div>
-                <div class="ep-ws-card-title">ĐÃ THUỘC (≥7 NGÀY)</div>
-                <div class="ep-ws-kpi-val mono" style="color:#4ade80;">${masteredCount}</div>
-              </div>
-            </div>
-            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary ep-start-btn" data-ep-anki-start="__all__" ${dueCount === 0 && cards.length === 0 ? "disabled" : ""}>
-                ▶ Học ${dueCount > 0 ? `${dueCount} thẻ đến hạn` : `tất cả (${cards.length})`}
-              </button>
-              <button type="button" class="btn btn-sm" id="btn-ep-clear-cards" title="Xóa toàn bộ thẻ Anki của môn này">Xóa thẻ</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="ep-ws-card">
-          <div class="ep-ws-card-head">
-            <h3 class="ep-ws-card-title">BỘ THẺ THEO BÀI / NGUỒN (${deckMap.size})</h3>
-          </div>
-          <div class="ep-anki-deck-list">${decksHtml}</div>
-        </div>
-      `
-          : `
-        <div class="ep-ws-card" style="text-align:center;padding:28px 20px;">
-          ${
-            (bank.mcqs || []).length > 0
-              ? `<div style="font-size:15px;font-weight:700;margin-bottom:6px;">Đã nạp ${(bank.mcqs || []).length} câu trắc nghiệm (MCQ - KIET)</div>
-                 <div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px;">File bạn vừa nhập là bộ câu hỏi trắc nghiệm nên nằm ở mục <strong>Luyện tập</strong> và <strong>Thi thử</strong>. Mục <strong>Anki</strong> dùng cho thẻ điền khuyết (<code>Cloze card - KIET</code>).</div>
-                 <button type="button" class="btn btn-primary btn-sm" data-ep-mode="practice">Mở Luyện tập (${(bank.mcqs || []).length} câu) →</button>`
-              : `<div style="font-size:15px;font-weight:700;margin-bottom:6px;">Chưa có thẻ Cloze Anki cho ${M.escapeHtml(subject.title)}</div>
-                 <div style="font-size:13px;color:var(--text-secondary);">Xuất file <code>.tsv</code> (<code>Cloze card - KIET</code>) hoặc nén kèm thư mục <code>media/</code> thành <code>.zip</code> từ repo <strong>notion-to-anki</strong> rồi thả vào khung phía trên.</div>`
-          }
-        </div>
-      `
-      }
-    </div>
-  `;
 }
 
 // ---- Quiz Player State (Practice / Exam / Wrong Review) ----
@@ -2281,7 +2087,7 @@ function renderEpOverlayModal() {
         <div class="ep-modal-card">
           <div class="ep-modal-head">
             <div>
-              <div class="ep-ws-card-title">NHẬP DỮ LIỆU NOTION-TO-ANKI</div>
+              <div class="ep-ws-card-title">NHẬP DỮ LIỆU CÂU HỎI (.TSV / .ZIP)</div>
               <h3 style="margin:0.15rem 0 0;font-size:1.08rem;">${M.escapeHtml(subj.title)}</h3>
             </div>
             <button type="button" class="btn btn-icon btn-sm" id="btn-ep-import-close" aria-label="Đóng">✕</button>
@@ -2291,7 +2097,7 @@ function renderEpOverlayModal() {
             <input type="file" id="input-ep-import-files" accept=".tsv,.txt,.zip,image/*" multiple hidden />
             <div style="font-size:1.6rem;">📂</div>
             <div style="font-weight:700;font-size:0.9rem;">Kéo–thả hoặc bấm để chọn file <code>.tsv</code> / <code>.zip</code></div>
-            <div style="font-size:0.78rem;color:var(--text-secondary);">Hỗ trợ cả <code>MCQ - KIET</code> (12 cột), <code>Cloze card - KIET</code> (10 cột) và thư mục <code>media/</code> nén trong <code>.zip</code></div>
+            <div style="font-size:0.78rem;color:var(--text-secondary);">Hỗ trợ file <code>.tsv</code> (12 cột MCQ) và thư mục <code>media/</code> nén trong <code>.zip</code></div>
           </label>
 
           ${epImportState.loading ? `<div class="ep-import-status">⏳ Đang đọc và giải nén file…</div>` : ""}
@@ -2307,7 +2113,6 @@ function renderEpOverlayModal() {
               </ul>
               <div class="ep-import-stats-row">
                 <span class="pill pill-blue mono">${epImportState.mcqs.length} câu MCQ</span>
-                <span class="pill pill-amber mono">${epImportState.cards.length} thẻ Anki Cloze</span>
                 <span class="pill pill-emerald mono">${epImportState.mediaEntries.length} ảnh media</span>
               </div>
               ${
@@ -2336,62 +2141,6 @@ function renderEpOverlayModal() {
             <button type="button" class="btn btn-sm" id="btn-ep-import-cancel">Hủy</button>
             <button type="button" class="btn btn-sm btn-primary" id="btn-ep-import-commit" ${hasData && !epImportState.loading ? "" : "disabled"}>Xác nhận nhập</button>
           </div>
-        </div>
-      </div>
-    `;
-    return;
-  }
-
-  if (epAnkiSession) {
-    const card = epAnkiSession.queue[epAnkiSession.idx];
-    const cp = epProgress.cProgress[card.id] || {};
-    const frontHtml = renderRichHtmlWithMedia(formatClozeText(card.question, epAnkiSession.revealed), epAnkiSession.subjectId, card.imageFile);
-    root.innerHTML = `
-      <div class="ep-modal-backdrop" role="dialog" aria-modal="true" aria-label="Học thẻ Anki">
-        <div class="ep-player-card">
-          <div class="ep-player-head">
-            <div>
-              <div class="ep-ws-card-title">ANKI CLOZE · ${M.escapeHtml(epAnkiSession.subjectTitle)}</div>
-              <div class="mono" style="font-size:0.82rem;color:var(--text-secondary);">Thẻ ${epAnkiSession.idx + 1} / ${epAnkiSession.queue.length}${card.deckTag ? ` · ${M.escapeHtml(card.deckTag)}` : ""}</div>
-            </div>
-            <button type="button" class="btn btn-sm" id="btn-ep-anki-exit">✕ Thoát</button>
-          </div>
-
-          <div class="ep-anki-stage">
-            <div class="ep-anki-question">${frontHtml}</div>
-
-            ${
-              epAnkiSession.revealed
-                ? `
-              <div class="ep-anki-back">
-                ${card.answer ? `<div class="ep-anki-answer-box"><strong>Đáp án:</strong> ${M.escapeHtml(card.answer)}</div>` : ""}
-                ${card.clinicalNote ? `<div class="ep-anki-meta-box is-clinical"><strong>🩺 Clinical Note:</strong><div>${card.clinicalNote}</div></div>` : ""}
-                ${card.explanation ? `<div class="ep-anki-meta-box"><strong>💡 Giải thích:</strong><div>${card.explanation}</div></div>` : ""}
-                ${card.mechanism ? `<div class="ep-anki-meta-box"><strong>⚙️ Cơ chế:</strong><div>${card.mechanism}</div></div>` : ""}
-                ${card.note ? `<div class="ep-anki-meta-box"><strong>📌 Lưu ý:</strong><div>${card.note}</div></div>` : ""}
-                ${card.source ? `<div class="ep-anki-source">📚 Nguồn: ${M.escapeHtml(card.source)}</div>` : ""}
-                <div class="ep-anki-note-edit">
-                  <label class="ep-ws-card-title" for="ep-anki-mynote">GHI CHÚ CÁ NHÂN (MY NOTE)</label>
-                  <textarea id="ep-anki-mynote" class="input-control" rows="2" placeholder="Ghi chú riêng cho thẻ này...">${M.escapeHtml(cp.note !== undefined ? cp.note : card.myNote || "")}</textarea>
-                </div>
-              </div>
-            `
-                : `<div style="text-align:center;margin-top:1.25rem;"><button type="button" class="btn btn-primary" id="btn-ep-anki-reveal">Hiện đáp án (Space)</button></div>`
-            }
-          </div>
-
-          ${
-            epAnkiSession.revealed
-              ? `
-            <div class="ep-anki-grade-bar">
-              <button type="button" class="ep-grade-btn is-again" data-anki-grade="1"><strong>Quên</strong><span>&lt;10 phút</span></button>
-              <button type="button" class="ep-grade-btn is-hard" data-anki-grade="2"><strong>Khó</strong><span>1 ngày</span></button>
-              <button type="button" class="ep-grade-btn is-good" data-anki-grade="3"><strong>Tốt</strong><span>4 ngày</span></button>
-              <button type="button" class="ep-grade-btn is-easy" data-anki-grade="4"><strong>Dễ</strong><span>7+ ngày</span></button>
-            </div>
-          `
-              : ""
-          }
         </div>
       </div>
     `;
@@ -3138,6 +2887,7 @@ function renderEpBackupCenterHtml(subject) {
 }
 
 function renderExamPrepSubjectDetail(subject) {
+  if (examPrepMode === "anki") examPrepMode = "practice";
   const lessons = EXAM_PREP_LESSONS[subject.id] || [];
   const glands = EXAM_PREP_GLANDS[subject.id] || [];
   const live = getSubjectLiveSummary(subject);
@@ -3147,7 +2897,7 @@ function renderExamPrepSubjectDetail(subject) {
 
   const subtitleText = subject.isOsce
     ? `${examPrepYear} · 0 ca · 0 trạm`
-    : `${examPrepYear} · ${totalQuestions} câu · ${totalExams} đề · ${live.totalCards} thẻ Anki`;
+    : `${examPrepYear} · ${totalQuestions} câu · ${totalExams} đề`;
 
   const schedDetail = M.resolveSubjectSchedule(subject);
   const cdDetail = !subject.completed ? schedDetail.countdown : null;
@@ -3183,7 +2933,6 @@ function renderExamPrepSubjectDetail(subject) {
 
   const modeTabs = [
     { id: "practice", icon: "◫", label: "Luyện tập" },
-    { id: "anki", icon: "❏", label: "Anki", badge: live.totalCards > 0 ? live.dueCardsCount : undefined },
     { id: "wrong", icon: "↺", label: "Ôn tập câu sai", badge: live.dueWrongCount },
     { id: "exam", icon: "⏱", label: "Thi thử" },
     { id: "stats", icon: "📊", label: "Thống kê" }
@@ -3191,7 +2940,6 @@ function renderExamPrepSubjectDetail(subject) {
 
   const modeDescMap = {
     practice: "Luyện tập: chọn xong là hiện đáp án, giải thích và nguồn slide ngay. Đổi chế độ ở thanh tab phía trên.",
-    anki: "Anki: ôn thẻ ghi nhớ theo thuật toán lặp lại ngắt quãng.",
     wrong: "Ôn tập câu sai: tập trung các câu làm sai hoặc đã đánh dấu gần đây.",
     exam: "Thi thử: làm hết rồi nộp bài, đáp án hiện một lần lúc chấm điểm. Đổi chế độ ở thanh tab phía trên.",
     stats: "Thống kê: theo dõi tỷ lệ đúng, tốc độ làm bài và tiến độ từng chuyên đề."
@@ -3473,7 +3221,7 @@ function renderExamPrepSubjectDetail(subject) {
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
-          ${examPrepMode === "anki" ? `<button type="button" class="btn btn-sm" id="btn-ep-header-import" title="Nhập file .tsv hoặc .zip từ Notion-to-Anki">📥 Nhập .tsv / .zip</button>` : ""}
+          ${!subject.isOsce ? `<button type="button" class="btn btn-sm" id="btn-ep-header-import" title="Nhập file .tsv hoặc .zip câu hỏi">📥 Nhập .tsv / .zip</button>` : ""}
           ${countdownPillHtml}
         </div>
       </div>
@@ -3521,9 +3269,7 @@ function renderExamPrepSubjectDetail(subject) {
           ? renderExamPrepWrongReviewView(subject, lessons)
           : examPrepMode === "stats"
             ? renderExamPrepStatsView(subject, lessons)
-            : examPrepMode === "anki"
-              ? renderExamPrepAnkiView(subject)
-              : `
+            : `
 
       ${
         examPrepMode === "practice"
@@ -4406,21 +4152,6 @@ const CardPageMorph = {
         if (examPrepActiveSubjectId) openEpImportModal(examPrepActiveSubjectId);
         return;
       }
-      const ankiStartBtn = e.target.closest("[data-ep-anki-start]");
-      if (ankiStartBtn) {
-        const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === examPrepActiveSubjectId);
-        if (subject) startAnkiSession(subject, ankiStartBtn.getAttribute("data-ep-anki-start") || "__all__", "due");
-        return;
-      }
-      if (e.target.closest("#btn-ep-clear-cards")) {
-        if (examPrepActiveSubjectId && confirm("Xóa toàn bộ thẻ Anki của môn này?")) {
-          ExamPrepBank.clearSubject(examPrepActiveSubjectId, "cards").then(() => {
-            renderExamPrep();
-            M.showToast("Đã xóa thẻ Anki của môn này.");
-          });
-        }
-        return;
-      }
       if (e.target.closest("#btn-ep-start-sr")) {
         const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === examPrepActiveSubjectId);
         if (subject) {
@@ -4772,24 +4503,6 @@ const CardPageMorph = {
       commitEpImport();
       return;
     }
-    if (e.target.closest("#btn-ep-anki-exit")) {
-      epAnkiSession = null;
-      renderEpOverlayModal();
-      renderExamPrep();
-      return;
-    }
-    if (e.target.closest("#btn-ep-anki-reveal")) {
-      if (epAnkiSession) {
-        epAnkiSession.revealed = true;
-        renderEpOverlayModal();
-      }
-      return;
-    }
-    const gradeBtn = e.target.closest("[data-anki-grade]");
-    if (gradeBtn) {
-      gradeAnkiCard(Number(gradeBtn.getAttribute("data-anki-grade")));
-      return;
-    }
     if (e.target.closest("#btn-ep-quiz-exit")) {
       closeQuizSession();
       return;
@@ -4889,14 +4602,7 @@ const CardPageMorph = {
   });
 
   document.addEventListener("input", (e) => {
-    if (e.target.id === "ep-anki-mynote" && epAnkiSession) {
-      const card = epAnkiSession.queue[epAnkiSession.idx];
-      if (card) {
-        const prev = epProgress.cProgress[card.id] || { reps: 0, lapses: 0, intervalDays: 0, ease: 2.5, dueAt: 0 };
-        epProgress.cProgress[card.id] = { ...prev, note: e.target.value, updatedAt: new Date().toISOString() };
-        saveExamPrepProgress();
-      }
-    } else if (e.target.id === "ep-quiz-mynote" && epQuizSession) {
+    if (e.target.id === "ep-quiz-mynote" && epQuizSession) {
       const q = epQuizSession.items[epQuizSession.idx]?.q;
       if (q) {
         const prev = epProgress.qProgress[q.id] || { attempts: 0, correctCount: 0, wrongCount: 0, lastCorrect: false, flagged: false };
@@ -4907,7 +4613,7 @@ const CardPageMorph = {
   });
 
   document.addEventListener("dragover", (e) => {
-    const drop = e.target.closest("#ep-anki-dropzone, #ep-modal-dropzone");
+    const drop = e.target.closest("#ep-modal-dropzone");
     if (drop) {
       e.preventDefault();
       drop.classList.add("is-dragover");
@@ -4915,20 +4621,17 @@ const CardPageMorph = {
   });
 
   document.addEventListener("dragleave", (e) => {
-    const drop = e.target.closest("#ep-anki-dropzone, #ep-modal-dropzone");
+    const drop = e.target.closest("#ep-modal-dropzone");
     if (drop) drop.classList.remove("is-dragover");
   });
 
   document.addEventListener("drop", (e) => {
-    const drop = e.target.closest("#ep-anki-dropzone, #ep-modal-dropzone");
+    const drop = e.target.closest("#ep-modal-dropzone");
     if (!drop) return;
     e.preventDefault();
     drop.classList.remove("is-dragover");
     const files = e.dataTransfer ? e.dataTransfer.files : null;
     if (!files || !files.length) return;
-    if (drop.id === "ep-anki-dropzone" && examPrepActiveSubjectId) {
-      openEpImportModal(examPrepActiveSubjectId);
-    }
     processEpImportFiles(files);
   });
 
@@ -4938,27 +4641,6 @@ const CardPageMorph = {
     if (epImportState.open && e.key === "Escape") {
       epImportState.open = false;
       renderEpOverlayModal();
-      return;
-    }
-    if (epAnkiSession) {
-      if (e.key === "Escape") {
-        epAnkiSession = null;
-        renderEpOverlayModal();
-        renderExamPrep();
-        return;
-      }
-      if (isTyping) return;
-      if (e.key === " " || e.key === "Enter") {
-        e.preventDefault();
-        if (!epAnkiSession.revealed) {
-          epAnkiSession.revealed = true;
-          renderEpOverlayModal();
-        }
-        return;
-      }
-      if (epAnkiSession.revealed && ["1", "2", "3", "4"].includes(e.key)) {
-        gradeAnkiCard(Number(e.key));
-      }
       return;
     }
     if (epQuizSession) {

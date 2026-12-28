@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.7.281226",
+      date: "28/12/2026",
+      title: "Xóa giao diện Anki & làm mới thanh tab ôn tập",
+      items: [
+        { type: "improve", title: "Xóa giao diện Anki & làm mới thanh tab ôn tập", detail: "Gỡ bỏ toàn bộ code và giao diện Anki trong Tab 9 để dùng app Anki riêng, đồng thời thiết kế lại thanh 4 tab (Luyện tập, Ôn tập câu sai, Thi thử, Thống kê) cân đối trên mọi môn học." },
+      ],
+    },
+    {
       version: "1.6.281226",
       date: "28/12/2026",
       title: "Tối ưu tốc độ đồng bộ & sửa lỗi nháy Lỗi đồng bộ",
