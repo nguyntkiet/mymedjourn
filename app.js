@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.8.281226",
+      date: "28/12/2026",
+      title: "Sửa lỗi thống kê Tab 9 hiển thị 0% và đồng bộ nguồn dữ liệu duy nhất",
+      items: [
+        { type: "fix", title: "Sửa lỗi thống kê Tab 9 hiển thị 0% và đồng bộ nguồn dữ liệu duy nhất", detail: "Tạo hàm computeTab9Stats(subjectId) dùng chung cho cả thanh KPI trên cùng và Thống kê → Tổng quan, bổ sung lịch sử từng lượt chọn theo giờ GMT+7 và thời gian trả lời từng câu (dura" },
+      ],
+    },
+    {
       version: "1.7.281226",
       date: "28/12/2026",
       title: "Xóa giao diện Anki & làm mới thanh tab ôn tập",

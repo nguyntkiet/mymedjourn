@@ -1077,60 +1077,222 @@ async function readZipArchive(arrayBuffer) {
   return out;
 }
 
-function getSubjectLiveSummary(subject) {
-  const sid = typeof subject === "string" ? subject : subject.id;
+function toGmt7DateKey(input) {
+  const dt = input ? new Date(input) : new Date();
+  if (Number.isNaN(dt.getTime())) return "";
+  const shifted = new Date(dt.getTime() + 7 * 3600 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+function getLast7Gmt7DateKeys(todayKey) {
+  const keys = new Set();
+  if (!todayKey) return keys;
+  const [y, m, d] = todayKey.split("-").map(Number);
+  const baseMs = Date.UTC(y, m - 1, d);
+  for (let i = 0; i < 7; i++) {
+    keys.add(new Date(baseMs - i * 86400000).toISOString().slice(0, 10));
+  }
+  return keys;
+}
+
+function formatDurationMs(avgMs) {
+  if (!Number.isFinite(avgMs) || avgMs <= 0) return "0 giây";
+  const sec = Math.round(avgMs / 1000);
+  if (sec >= 60) {
+    const mins = Math.floor(sec / 60);
+    const remSec = sec % 60;
+    return `${mins}m ${remSec}s`;
+  }
+  return `${sec} giây`;
+}
+
+function computeTab9Stats(subjectId) {
+  const sid = typeof subjectId === "string" ? subjectId : subjectId && subjectId.id ? subjectId.id : "";
+  const allSubjects = Object.values(EXAM_PREP_CATALOG).flat();
+  const subject = allSubjects.find((s) => s.id === sid) || null;
+  const lessons = EXAM_PREP_LESSONS[sid] || [];
   const bank = ExamPrepBank.getSubjectData(sid);
   const mcqs = bank.mcqs || [];
   const cards = bank.cards || [];
   const today = M.getTodayISO();
 
-  let doneMcq = 0;
-  let correctMcq = 0;
-  let wrongMcq = 0;
-  let flaggedMcq = 0;
-  let notedMcq = 0;
+  let attemptedCount = 0;
+  let correctLatestCount = 0;
+  let wrongLatestCount = 0;
+  let flaggedCount = 0;
+  let notedCount = 0;
   let dueWrongCount = 0;
+
+  const lessonMap = new Map();
+  lessons.forEach((l) => {
+    lessonMap.set(l.num, {
+      num: l.num,
+      title: l.title,
+      total: 0,
+      attempted: 0,
+      correctLatest: 0,
+      wrongLatest: 0,
+      latestAccuracyPct: null
+    });
+  });
+
+  const allAttempts = [];
+  const todayGmt7 = toGmt7DateKey(Date.now());
+  const last7Gmt7 = getLast7Gmt7DateKeys(todayGmt7);
 
   mcqs.forEach((q) => {
     const p = epProgress.qProgress[q.id];
     const hasNote = Boolean((p && p.note) || q.myNote);
-    if (hasNote) notedMcq++;
-    if (p) {
-      if (p.attempts > 0) {
-        doneMcq++;
-        if (p.lastCorrect) correctMcq++;
-        else wrongMcq++;
+    if (hasNote) notedCount++;
+
+    const hist = p && Array.isArray(p.history) ? p.history : null;
+    const hasHist = Boolean(hist && hist.length > 0);
+    const totalAttemptsForQ = p ? Math.max(Number(p.attempts) || 0, hasHist ? hist.length : 0) : 0;
+
+    let isAttempted = false;
+    let isLatestCorrect = false;
+    if (p && totalAttemptsForQ > 0) {
+      isAttempted = true;
+      attemptedCount++;
+      isLatestCorrect = hasHist ? Boolean(hist[hist.length - 1].ok) : Boolean(p.lastCorrect);
+      if (isLatestCorrect) correctLatestCount++;
+      else wrongLatestCount++;
+    }
+
+    if (p && p.flagged) flaggedCount++;
+    if (p && ((!isLatestCorrect && isAttempted) || p.flagged)) {
+      if (!p.srs || !p.srs.dueDate || p.srs.dueDate <= today) {
+        dueWrongCount++;
       }
-      if (p.flagged) flaggedMcq++;
-      if ((!p.lastCorrect && p.attempts > 0) || p.flagged) {
-        if (!p.srs || !p.srs.dueDate || p.srs.dueDate <= today) {
-          dueWrongCount++;
+    }
+
+    const lNum = resolveMcqLessonNum(q, lessons);
+    if (lNum > 0 && lessonMap.has(lNum)) {
+      const lb = lessonMap.get(lNum);
+      lb.total++;
+      if (isAttempted) {
+        lb.attempted++;
+        if (isLatestCorrect) lb.correctLatest++;
+        else lb.wrongLatest++;
+      }
+    }
+
+    if (hasHist) {
+      let histCorrect = 0;
+      hist.forEach((h) => {
+        const ok = Boolean(h && h.ok);
+        if (ok) histCorrect++;
+        allAttempts.push({
+          ts: h && h.ts ? h.ts : p.updatedAt || "",
+          ok,
+          durationMs: h && typeof h.durationMs === "number" && Number.isFinite(h.durationMs) ? h.durationMs : null
+        });
+      });
+      const legacyCount = Math.max(0, totalAttemptsForQ - hist.length);
+      if (legacyCount > 0) {
+        const legacyCorrect = Math.max(0, Math.min(legacyCount, (Number(p.correctCount) || 0) - histCorrect));
+        for (let i = 0; i < legacyCount; i++) {
+          allAttempts.push({ ts: p.updatedAt || "", ok: i < legacyCorrect, durationMs: null });
         }
+      }
+    } else if (isAttempted) {
+      const legacyCorrect = Math.max(0, Math.min(totalAttemptsForQ, Number(p.correctCount) || (isLatestCorrect ? totalAttemptsForQ : 0)));
+      for (let i = 0; i < totalAttemptsForQ; i++) {
+        allAttempts.push({ ts: p.updatedAt || "", ok: i < legacyCorrect, durationMs: null });
       }
     }
   });
 
-  const nowMs = Date.now();
-  let dueCardsCount = 0;
-  cards.forEach((c) => {
-    const cp = epProgress.cProgress[c.id];
-    if (!cp || !cp.dueAt || cp.dueAt <= nowMs) dueCardsCount++;
+  const totalQuestions = mcqs.length;
+  const remainingCount = Math.max(0, totalQuestions - attemptedCount);
+  const progressPct = totalQuestions > 0 ? Math.round((attemptedCount / totalQuestions) * 100) : 0;
+  const latestAccuracyPct = attemptedCount > 0 ? Math.round((correctLatestCount / attemptedCount) * 100) : null;
+
+  const submittedExams = (epProgress.sessions || [])
+    .filter((s) => s && s.subjectId === sid && s.mode === "exam" && !s.incomplete)
+    .sort((a, b) => (Date.parse(b.dateISO) || 0) - (Date.parse(a.dateISO) || 0));
+  const recentExams = submittedExams.slice(0, 5);
+  const examAvg5 = recentExams.length > 0
+    ? Number((recentExams.reduce((acc, s) => acc + (Number(s.score10) || 0), 0) / recentExams.length).toFixed(1))
+    : null;
+
+  const weakestLessons = Array.from(lessonMap.values())
+    .map((lb) => ({
+      ...lb,
+      latestAccuracyPct: lb.attempted > 0 ? Math.round((lb.correctLatest / lb.attempted) * 100) : null
+    }))
+    .filter((lb) => lb.wrongLatest > 0)
+    .sort((a, b) => {
+      if (b.wrongLatest !== a.wrongLatest) return b.wrongLatest - a.wrongLatest;
+      return (a.latestAccuracyPct ?? 101) - (b.latestAccuracyPct ?? 101);
+    });
+
+  const bucketStats = (arr) => {
+    const total = arr.length;
+    const correct = arr.filter((a) => a.ok).length;
+    return { correct, total, pct: total > 0 ? Math.round((correct / total) * 100) : null };
+  };
+  const todayAttempts = [];
+  const last7Attempts = [];
+  allAttempts.forEach((a) => {
+    const dk = a.ts ? toGmt7DateKey(a.ts) : "";
+    if (dk && dk === todayGmt7) todayAttempts.push(a);
+    if (dk && last7Gmt7.has(dk)) last7Attempts.push(a);
   });
 
-  const avgAcc = doneMcq > 0 ? Math.round((correctMcq / doneMcq) * 100) : 0;
+  const timingStats = (arr) => {
+    const valid = arr.filter((a) => typeof a.durationMs === "number" && Number.isFinite(a.durationMs) && a.durationMs >= 300 && a.durationMs <= 600000);
+    const count = valid.length;
+    const avgMs = count > 0 ? valid.reduce((sum, a) => sum + a.durationMs, 0) / count : 0;
+    return { count, avgMs, label: formatDurationMs(avgMs) };
+  };
+
   const sourcesSet = new Set(mcqs.map((q) => q.deckTag).filter(Boolean));
   return {
-    totalMcq: mcqs.length,
+    subjectId: sid,
+    totalQuestions,
+    attemptedCount,
+    remainingCount,
+    progressPct,
+    correctLatestCount,
+    wrongLatestCount,
+    latestAccuracyPct,
+    flaggedCount,
+    notedCount,
+    dueWrongCount,
+    examAvg5,
+    weakestLessons,
+    attemptAccuracy: {
+      today: bucketStats(todayAttempts),
+      last7d: bucketStats(last7Attempts),
+      allTime: bucketStats(allAttempts)
+    },
+    timing: {
+      avg: timingStats(allAttempts),
+      correct: timingStats(allAttempts.filter((a) => a.ok)),
+      wrong: timingStats(allAttempts.filter((a) => !a.ok))
+    },
     totalCards: cards.length,
     totalDecks: sourcesSet.size,
-    doneMcq,
-    correctMcq,
-    wrongMcq,
-    flaggedMcq,
-    notedMcq,
-    dueWrongCount,
-    dueCardsCount,
-    avgAcc
+    subjectQuestionsFallback: subject && subject.questions ? Number(subject.questions) || 0 : 0
+  };
+}
+
+function getSubjectLiveSummary(subject) {
+  const sid = typeof subject === "string" ? subject : subject.id;
+  const s = computeTab9Stats(sid);
+  return {
+    totalMcq: s.totalQuestions,
+    totalCards: s.totalCards,
+    totalDecks: s.totalDecks,
+    doneMcq: s.attemptedCount,
+    correctMcq: s.correctLatestCount,
+    wrongMcq: s.wrongLatestCount,
+    flaggedMcq: s.flaggedCount,
+    notedMcq: s.notedCount,
+    dueWrongCount: s.dueWrongCount,
+    dueCardsCount: 0,
+    avgAcc: s.latestAccuracyPct !== null ? s.latestAccuracyPct : 0
   };
 }
 
@@ -1874,8 +2036,9 @@ function startQuizSession(subject, mode, overridePool) {
   });
 }
 
-function recordQuestionAnswer(q, chosenOrigKey, timeSec) {
+function recordQuestionAnswer(q, chosenOrigKey, timeSec, durationMs, mode) {
   const isCorrect = chosenOrigKey === q.correctAnswer;
+  const nowIso = new Date().toISOString();
   const prev = epProgress.qProgress[q.id] || {
     attempts: 0,
     correctCount: 0,
@@ -1886,6 +2049,7 @@ function recordQuestionAnswer(q, chosenOrigKey, timeSec) {
     note: q.myNote || "",
     errorTag: "",
     lastTimeSec: 0,
+    history: [],
     srs: { intervalDays: 0, ease: 2.5, dueDate: M.getTodayISO(), reps: 0, lapses: 0 }
   };
   const nextSrs = { ...(prev.srs || { intervalDays: 0, ease: 2.5, reps: 0, lapses: 0 }) };
@@ -1901,6 +2065,14 @@ function recordQuestionAnswer(q, chosenOrigKey, timeSec) {
   dueDt.setDate(dueDt.getDate() + nextSrs.intervalDays);
   nextSrs.dueDate = M.toISO(dueDt);
 
+  const prevHistory = Array.isArray(prev.history) ? prev.history.slice(-99) : [];
+  const attemptEntry = { ts: nowIso, ok: isCorrect };
+  if (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0) {
+    attemptEntry.durationMs = Math.round(durationMs);
+  }
+  if (mode) attemptEntry.mode = mode;
+  prevHistory.push(attemptEntry);
+
   epProgress.qProgress[q.id] = {
     ...prev,
     attempts: (prev.attempts || 0) + 1,
@@ -1909,7 +2081,8 @@ function recordQuestionAnswer(q, chosenOrigKey, timeSec) {
     lastCorrect: isCorrect,
     lastAnswer: chosenOrigKey,
     lastTimeSec: Math.max(1, Math.round(timeSec || 1)),
-    updatedAt: new Date().toISOString(),
+    updatedAt: nowIso,
+    history: prevHistory,
     srs: nextSrs
   };
   saveExamPrepProgress();
@@ -1928,14 +2101,17 @@ function selectQuizOption(origKey) {
     return;
   }
 
-  const elapsed = Math.max(1, Math.round((Date.now() - epQuizSession.questionEnterMs) / 1000));
+  const rawElapsedMs = epQuizSession.questionEnterMs ? Math.max(0, Date.now() - epQuizSession.questionEnterMs) : 0;
+  const elapsed = Math.max(1, Math.round(rawElapsedMs / 1000));
   item.timeSec += elapsed;
+  item.durationMs = (item.durationMs || 0) + rawElapsedMs;
   epQuizSession.questionEnterMs = Date.now();
   item.chosenOrigKey = origKey;
 
   if (epQuizSession.mode !== "exam") {
     item.revealed = true;
-    recordQuestionAnswer(item.q, origKey, item.timeSec);
+    recordQuestionAnswer(item.q, origKey, item.timeSec, item.durationMs, epQuizSession.mode);
+    renderExamPrep();
   }
   saveQuizDraft();
   renderEpOverlayModal();
@@ -1981,7 +2157,7 @@ function submitQuizSession(closeAfterSave) {
       if (it.chosenOrigKey) {
         answered++;
         const ok = epQuizSession.mode === "exam"
-          ? recordQuestionAnswer(it.q, it.chosenOrigKey, it.timeSec || 10)
+          ? recordQuestionAnswer(it.q, it.chosenOrigKey, it.timeSec || 10, it.durationMs, "exam")
           : it.chosenOrigKey === it.q.correctAnswer;
         if (ok) correct++;
         sessItems.push({ qid: it.q.id, chosen: it.chosenOrigKey, isCorrect: ok, timeSec: it.timeSec || 10 });
@@ -2553,11 +2729,29 @@ function renderExamPrepStatsView(subject, lessons) {
     { id: "by_exam", label: "Theo đề" },
     { id: "history", label: "Lịch sử" }
   ];
-  const totalQ = Number(subject.questions) || 0;
+  const stats = computeTab9Stats(subject.id);
+  const totalQ = stats.totalQuestions;
   const circumference = 276.46;
+  const ringOffset = Number((circumference * (1 - stats.progressPct / 100)).toFixed(2));
 
   let bodyHtml = "";
   if (examPrepStatsSubTab === "overview") {
+    const accToday = stats.attemptAccuracy.today;
+    const acc7d = stats.attemptAccuracy.last7d;
+    const accAll = stats.attemptAccuracy.allTime;
+    const weakLessonsHtml = stats.weakestLessons.length > 0
+      ? `<div class="ep-lesson-list" style="margin-top:0.55rem;">
+          ${stats.weakestLessons.slice(0, 4).map((l) => `
+            <button type="button" class="ep-lesson-row" data-ep-weak-lesson="${l.num}" style="width:100%;text-align:left;cursor:pointer;background:transparent;border:none;color:inherit;font:inherit;">
+              <div class="ep-lesson-row-title">${M.escapeHtml(l.title)}</div>
+              <div class="ep-lesson-row-bar"><span style="width:${l.latestAccuracyPct ?? 0}%"></span></div>
+              <div class="ep-lesson-row-num num-tabular" style="color:var(--rose-accent);">${l.wrongLatest} sai</div>
+              <div class="ep-lesson-row-pct num-tabular">${l.latestAccuracyPct !== null ? `${l.latestAccuracyPct}%` : "—"}</div>
+            </button>
+          `).join("")}
+        </div>`
+      : `<div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.45rem;">Chưa có dữ liệu làm bài. Bấm một bài sau khi làm để luyện ngay các câu chưa đúng.</div>`;
+
     bodyHtml = `
       <p class="ep-stats-caption">Tính theo lần làm gần nhất của mỗi câu. Thi thử được ghi điểm sau khi nộp bài, luyện tập được ghi ngay khi chọn đáp án.</p>
       <div class="ep-stats-hero-grid">
@@ -2565,36 +2759,36 @@ function renderExamPrepStatsView(subject, lessons) {
           <div class="ep-sr-ring-wrap">
             <svg viewBox="0 0 100 100" aria-hidden="true">
               <circle class="ep-sr-ring-track" cx="50" cy="50" r="44"></circle>
-              <circle class="ep-sr-ring-fill" cx="50" cy="50" r="44" stroke-dasharray="${circumference}" stroke-dashoffset="${circumference}"></circle>
+              <circle class="ep-sr-ring-fill" cx="50" cy="50" r="44" stroke-dasharray="${circumference}" stroke-dashoffset="${ringOffset}"></circle>
             </svg>
-            <div class="ep-sr-ring-center"><strong>0%</strong></div>
+            <div class="ep-sr-ring-center"><strong>${stats.progressPct}%</strong></div>
           </div>
           <div>
-            <div class="num-tabular" style="font-size:1.85rem;color:var(--text-primary);">0 <span style="font-size:1rem;color:var(--text-muted);font-weight:600;">/ ${totalQ}</span></div>
+            <div class="num-tabular" style="font-size:1.85rem;color:var(--text-primary);">${stats.attemptedCount} <span style="font-size:1rem;color:var(--text-muted);font-weight:600;">/ ${totalQ}</span></div>
             <div style="font-size:0.84rem;color:var(--text-secondary);">câu đã làm</div>
-            <div class="num-tabular" style="font-size:0.8rem;color:var(--text-muted);margin-top:0.2rem;font-weight:500;">còn ${totalQ} câu chưa làm</div>
+            <div class="num-tabular" style="font-size:0.8rem;color:var(--text-muted);margin-top:0.2rem;font-weight:500;">còn ${stats.remainingCount} câu chưa làm</div>
           </div>
         </section>
 
         <div style="display:flex;flex-direction:column;gap:0.85rem;">
           <div class="ep-stats-mini-grid">
             <div class="ep-stats-mini-card">
-              <div class="ep-stats-mini-val" style="color:var(--brand-primary);">0%</div>
+              <div class="ep-stats-mini-val" style="color:var(--brand-primary);">${stats.latestAccuracyPct !== null ? `${stats.latestAccuracyPct}%` : "—"}</div>
               <div class="ep-ws-kpi-label">đúng ở lần gần nhất</div>
             </div>
             <div class="ep-stats-mini-card">
-              <div class="ep-stats-mini-val" style="color:var(--rose-accent);">0</div>
+              <div class="ep-stats-mini-val" style="color:var(--rose-accent);">${stats.wrongLatestCount}</div>
               <div class="ep-ws-kpi-label">câu đang sai</div>
             </div>
             <div class="ep-stats-mini-card">
-              <div class="ep-stats-mini-val">—</div>
+              <div class="ep-stats-mini-val">${stats.examAvg5 !== null ? stats.examAvg5 : "—"}</div>
               <div class="ep-ws-kpi-label">điểm TB 5 lần thi gần nhất</div>
             </div>
           </div>
 
           <section class="ep-ws-card" style="padding:0.95rem 1.1rem;">
             <h3 class="ep-ws-card-title">BÀI CẦN ÔN NHẤT</h3>
-            <div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.45rem;">Chưa có dữ liệu làm bài. Bấm một bài sau khi làm để luyện ngay các câu chưa đúng.</div>
+            ${weakLessonsHtml}
           </section>
         </div>
       </div>
@@ -2603,9 +2797,9 @@ function renderExamPrepStatsView(subject, lessons) {
         <section class="ep-ws-card">
           <h3 class="ep-ws-card-title">ĐỘ CHÍNH XÁC MỖI LƯỢT CHỌN</h3>
           <div class="ep-stats-3col">
-            <div class="ep-stats-subbox"><strong class="num-tabular">-</strong><div class="ep-ws-kpi-label">Hôm nay · đúng 0/0 lượt</div></div>
-            <div class="ep-stats-subbox"><strong class="num-tabular">-</strong><div class="ep-ws-kpi-label">7 ngày qua · đúng 0/0 lượt</div></div>
-            <div class="ep-stats-subbox"><strong class="num-tabular">-</strong><div class="ep-ws-kpi-label">Từ trước đến nay · 0/0 lượt</div></div>
+            <div class="ep-stats-subbox"><strong class="num-tabular">${accToday.pct !== null ? `${accToday.pct}%` : "—"}</strong><div class="ep-ws-kpi-label">Hôm nay · đúng ${accToday.correct}/${accToday.total} lượt</div></div>
+            <div class="ep-stats-subbox"><strong class="num-tabular">${acc7d.pct !== null ? `${acc7d.pct}%` : "—"}</strong><div class="ep-ws-kpi-label">7 ngày qua · đúng ${acc7d.correct}/${acc7d.total} lượt</div></div>
+            <div class="ep-stats-subbox"><strong class="num-tabular">${accAll.pct !== null ? `${accAll.pct}%` : "—"}</strong><div class="ep-ws-kpi-label">Từ trước đến nay · ${accAll.correct}/${accAll.total} lượt</div></div>
           </div>
           <div class="ep-lesson-footnote" style="margin-top:0.6rem;">Tính mọi lượt chọn, kể cả làm lại. Theo từng bài: xem mục Chỗ yếu.</div>
         </section>
@@ -2613,9 +2807,9 @@ function renderExamPrepStatsView(subject, lessons) {
         <section class="ep-ws-card">
           <h3 class="ep-ws-card-title">THỜI GIAN MỖI CÂU</h3>
           <div class="ep-stats-3col">
-            <div class="ep-stats-subbox"><strong class="num-tabular">0 giây</strong><div class="ep-ws-kpi-label">Trung bình · 0 lượt</div></div>
-            <div class="ep-stats-subbox"><strong class="num-tabular">0 giây</strong><div class="ep-ws-kpi-label">Khi làm đúng · 0 lượt</div></div>
-            <div class="ep-stats-subbox"><strong class="num-tabular">0 giây</strong><div class="ep-ws-kpi-label">Khi làm sai · 0 lượt</div></div>
+            <div class="ep-stats-subbox"><strong class="num-tabular">${stats.timing.avg.label}</strong><div class="ep-ws-kpi-label">Trung bình · ${stats.timing.avg.count} lượt</div></div>
+            <div class="ep-stats-subbox"><strong class="num-tabular">${stats.timing.correct.label}</strong><div class="ep-ws-kpi-label">Khi làm đúng · ${stats.timing.correct.count} lượt</div></div>
+            <div class="ep-stats-subbox"><strong class="num-tabular">${stats.timing.wrong.label}</strong><div class="ep-ws-kpi-label">Khi làm sai · ${stats.timing.wrong.count} lượt</div></div>
           </div>
           <div class="ep-lesson-footnote" style="margin-top:0.6rem;">Từ lúc câu hiện ra đến khi chọn đáp án.</div>
         </section>
@@ -4134,6 +4328,28 @@ const CardPageMorph = {
       if (histFilterBtn) {
         examPrepHistoryFilter = histFilterBtn.getAttribute("data-ep-hist-filter") || "all";
         renderExamPrep();
+        return;
+      }
+      const weakLessonBtn = e.target.closest("[data-ep-weak-lesson]");
+      if (weakLessonBtn) {
+        const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === examPrepActiveSubjectId);
+        const lessonNum = Number(weakLessonBtn.getAttribute("data-ep-weak-lesson")) || 0;
+        if (subject && lessonNum > 0) {
+          const lessons = EXAM_PREP_LESSONS[subject.id] || [];
+          const bank = ExamPrepBank.getSubjectData(subject.id);
+          const lessonMcqs = (bank.mcqs || []).filter((q) => resolveMcqLessonNum(q, lessons) === lessonNum);
+          const wrongPool = lessonMcqs.filter((q) => {
+            const p = epProgress.qProgress[q.id];
+            return p && p.attempts > 0 && !p.lastCorrect;
+          });
+          const unmasteredPool = wrongPool.length > 0
+            ? wrongPool
+            : lessonMcqs.filter((q) => {
+                const p = epProgress.qProgress[q.id];
+                return !p || p.attempts === 0 || !p.lastCorrect;
+              });
+          startQuizSession(subject, "practice", unmasteredPool);
+        }
         return;
       }
       if (e.target.closest("#btn-ep-assign-lesson")) {
