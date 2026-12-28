@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "2.0.281226",
+      date: "28/12/2026",
+      title: "Sửa lỗi mất nút sửa/xóa lịch khi đưa chuột qua ở Tab 5",
+      items: [
+        { type: "fix", title: "Sửa lỗi mất nút sửa/xóa lịch khi đưa chuột qua ở Tab 5", detail: "Khôi phục CSS @media hover bị lỗi cú pháp dấu phẩy treo ở .event-row:hover .event-row-actions và các selector nhóm khác trong styles.css, giúp nút chỉnh sửa (✎) và xóa (✕) lịch hiệ" },
+      ],
+    },
+    {
       version: "1.9.281226",
       date: "28/12/2026",
       title: "Sửa phân loại bộ câu hỏi trùng & đổi luồng nhập TSV/ZIP chọn đích trước",

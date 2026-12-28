@@ -165,7 +165,7 @@ summary,
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: url("./bg-yds-night.webp?v=1.9.281226.1") center / cover no-repeat;
+  background: url("./bg-yds-night.webp?v=2.0.281226.1") center / cover no-repeat;
   transform: translateZ(0);
   contain: strict;
   pointer-events: none;
@@ -236,9 +236,6 @@ summary,
   text-decoration: none;
   color: var(--text-primary);
   transition: transform 0.18s var(--ease-spring), opacity 0.18s ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .brand:hover {
@@ -326,9 +323,6 @@ summary,
   transition: background-color 0.18s var(--ease-spring), color 0.18s ease, transform 0.16s var(--ease-spring);
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .tab-btn:hover {
     color: var(--text-primary);
     background: hsla(165, 25%, 50%, 0.08);
@@ -388,9 +382,6 @@ summary,
   white-space: nowrap;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .btn:hover {
     background: var(--bg-surface-hover);
     border-color: var(--glass-border-hover);
@@ -415,9 +406,6 @@ summary,
   border-color: rgba(20, 184, 138, 0.45);
   color: #ffffff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px -4px rgba(2, 6, 23, 0.42);
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover {
@@ -459,12 +447,7 @@ summary,
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .input-control:hover,
-}
-@media (hover: hover) and (pointer: fine) {
   .select-control:hover {
     border-color: var(--border-strong);
   }
@@ -568,50 +551,19 @@ button,
   z-index: 1;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .surface-card:hover::before,
-}
-@media (hover: hover) and (pointer: fine) {
   .ep-ws-card:hover::before,
-}
-@media (hover: hover) and (pointer: fine) {
   .exam-prep-shell:hover::before,
-}
-@media (hover: hover) and (pointer: fine) {
   .cl-card:hover::before,
-}
-@media (hover: hover) and (pointer: fine) {
   .ep-sr-hero:hover::before,
-}
-@media (hover: hover) and (pointer: fine) {
   .ep-stats-card:hover::before {
     opacity: 1;
   }
-}
-@media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
+
   .ep-ws-card:hover,
-}
-@media (hover: hover) and (pointer: fine) {
   .cl-card:hover,
-}
-@media (hover: hover) and (pointer: fine) {
   .ep-sr-hero:hover,
-}
-@media (hover: hover) and (pointer: fine) {
-  .ep-stats-card:hover {
-    transform: translate3d(0, -2px, 0);
-    border-color: rgba(255, 255, 255, 0.22);
-  }
-}
-@media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
+  .ep-stats-card:hover,
   .kpi-grid > .surface-card:hover {
     transform: translate3d(0, -2px, 0);
     border-color: rgba(255, 255, 255, 0.22);
@@ -861,9 +813,6 @@ button,
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .filter-pill:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
@@ -1011,9 +960,6 @@ button,
   border-bottom: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .course-table tbody tr:hover {
     background: var(--bg-surface-subtle);
   }
@@ -1131,9 +1077,6 @@ button,
   background: var(--purple-text);
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .event-row:hover {
     background: rgba(255, 255, 255, 0.035);
   }
@@ -1141,9 +1084,6 @@ button,
 
 [data-theme="light"] .event-row {
   border-bottom-color: var(--border-subtle);
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   [data-theme="light"] .event-row:hover {
@@ -1202,11 +1142,12 @@ button,
   transition: opacity 160ms ease, transform 160ms var(--ease-spring);
 }
 @media (hover: hover) and (pointer: fine) {
-  
+  .event-row:hover .event-row-actions {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
-@media (hover: hover) and (pointer: fine) {
-  .event-row:hover .event-row-actions,
-}
+
 .event-row:focus-within .event-row-actions {
   opacity: 1;
   transform: translateX(0);
@@ -1506,9 +1447,6 @@ button,
   transition: background-color 0.16s ease, color 0.16s ease, transform 0.15s var(--ease-spring);
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .view-switch-btn:hover {
     color: var(--text-primary);
   }
@@ -1595,9 +1533,6 @@ button,
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface-subtle);
   transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .task-item:hover {
@@ -1780,9 +1715,6 @@ button,
   transition: transform 0.14s var(--ease-spring);
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .cal-event-chip:hover {
     transform: translateY(-1px);
   }
@@ -1869,9 +1801,6 @@ button,
   overflow: hidden;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .cal-month-day-cell:hover {
@@ -2143,9 +2072,6 @@ button,
   transition: border-color 0.16s ease, transform 0.12s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .kpi-grid.is-locked .kpi-card-lockable:hover {
     border-color: var(--brand-primary);
     transform: translateY(-1px);
@@ -2205,9 +2131,6 @@ button,
   cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   transition: transform 180ms var(--ease-spring), border-color 180ms ease, background-color 180ms ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .btn-atm-pill:hover {
@@ -2304,9 +2227,6 @@ button,
   color: var(--text-secondary);
   cursor: pointer;
   transition: transform 180ms var(--ease-spring), color 160ms ease, border-color 160ms ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .atm-refresh-btn:hover {
@@ -2439,9 +2359,6 @@ button,
   transition: transform 160ms var(--ease-spring), border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .atm-chip:hover {
     transform: translateY(-1px);
     border-color: rgba(255, 255, 255, 0.2);
@@ -2570,9 +2487,6 @@ button,
   background: var(--bg-surface-subtle);
   border: 1px solid var(--border-subtle);
   transition: border-color 0.15s ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .drl-item:hover {
@@ -2773,9 +2687,6 @@ button,
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .bsnt-topic-item:hover {
     background: rgba(255, 255, 255, 0.06);
     border-color: var(--border-subtle);
@@ -2805,9 +2716,6 @@ button,
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .bsnt-topic-item-row:hover {
     background: rgba(255, 255, 255, 0.06);
     border-color: var(--border-subtle);
@@ -2831,9 +2739,6 @@ button,
   color: var(--text-primary);
   line-height: 1.45;
   cursor: pointer;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .bsnt-topic-open-btn:hover {
@@ -2867,9 +2772,6 @@ button,
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .bsnt-stage-btn:hover {
@@ -2981,9 +2883,6 @@ button,
   white-space: nowrap;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .bsnt-link-anchor:hover {
     text-decoration: underline;
   }
@@ -3003,9 +2902,6 @@ button,
 
 .bsnt-note-card .btn-ghost {
   color: #713f12;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .bsnt-note-card .btn-ghost:hover {
@@ -3219,9 +3115,6 @@ button,
   transition: color 0.12s ease, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .app-footer-link:hover {
     color: #f8fafc;
     transform: translate3d(3px, 0, 0);
@@ -3237,9 +3130,6 @@ button,
 
 [data-theme="light"] .app-footer-link {
   color: var(--text-secondary);
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   [data-theme="light"] .app-footer-link:hover {
@@ -3273,9 +3163,6 @@ button,
   cursor: default;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .app-footer-bottom > div:hover {
     color: #f8fafc;
     text-decoration: underline;
@@ -3287,9 +3174,6 @@ button,
 [data-theme="light"] .app-footer-bottom {
   border-top-color: var(--border-subtle);
   color: var(--text-muted);
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   [data-theme="light"] .app-footer-bottom > div:hover {
@@ -3340,9 +3224,6 @@ button,
   transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.12s ease, border-color 0.12s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .subpage-back-btn:hover {
     transform: translate3d(-2px, 0, 0);
   }
@@ -3377,9 +3258,6 @@ button,
   cursor: pointer;
   touch-action: manipulation;
   transition: background-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .subpage-nav-pill:hover {
@@ -3701,12 +3579,7 @@ button,
   transition: transform 0.16s var(--ease-spring), opacity 0.16s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   [data-theme="dark"] .ep-start-btn:not(:disabled):hover,
-}
-@media (hover: hover) and (pointer: fine) {
   [data-theme="dark"] .ep-sr-cta:not(:disabled):hover {
     transform: translate3d(0, -1px, 0);
   }
@@ -4115,9 +3988,6 @@ body.is-morphing-page .exam-prep-shell {
   transition: transform 0.18s var(--ease-spring), border-color 0.18s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .tasks-kpi-chip:hover {
     transform: translate3d(0, -2px, 0);
     border-color: var(--glass-border-hover);
@@ -4223,9 +4093,6 @@ body.is-morphing-page .exam-prep-shell {
   transition: border-color 0.16s ease, transform 0.16s var(--ease-spring);
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .tasks-focus-item:hover {
     border-color: var(--glass-border-hover);
     transform: translate3d(0, -1px, 0);
@@ -4294,11 +4161,14 @@ body.is-morphing-page .exam-prep-shell {
   transition: background-color 0.16s ease, color 0.16s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
+  .ep-ws-date-edit-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
-@media (hover: hover) and (pointer: fine) {
-  .ep-ws-date-edit-btn:hover,
-}
+
 .ep-ws-date-edit-btn:focus-visible {
   background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
@@ -4435,9 +4305,6 @@ body.is-morphing-page .exam-prep-shell {
   margin: 0 -0.48rem;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s var(--ease-spring);
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .block-progress-item.is-clickable:hover {
@@ -4577,9 +4444,6 @@ body.is-morphing-page .exam-prep-shell {
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .sched-mini-btn:hover {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.22);
@@ -4625,9 +4489,6 @@ body.is-morphing-page .exam-prep-shell {
   transition: background-color 140ms ease, border-color 140ms ease, transform 140ms var(--ease-spring);
 }
 @media (hover: hover) and (pointer: fine) {
-  
-}
-@media (hover: hover) and (pointer: fine) {
   .sched-mini-day:hover {
     background: rgba(255, 255, 255, 0.08);
   }
@@ -4647,9 +4508,6 @@ body.is-morphing-page .exam-prep-shell {
   background: rgba(99, 102, 241, 0.24);
   border-color: rgba(129, 140, 248, 0.55);
   color: #ffffff;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   [data-theme="light"] .sched-mini-day:hover {
@@ -4717,9 +4575,6 @@ body.is-morphing-page .exam-prep-shell {
   color: var(--text-primary);
   cursor: pointer;
   transition: transform 150ms var(--ease-spring), border-color 150ms ease, background-color 150ms ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  
 }
 @media (hover: hover) and (pointer: fine) {
   .sched-upcoming-item:hover {
