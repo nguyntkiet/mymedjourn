@@ -3229,7 +3229,7 @@
             { transform: `translate3d(${midX}px, 0, 0) scaleX(${midScale})`, opacity: 1, offset: 0.45 },
             { transform: targetTransform, opacity: 1 }
           ],
-          { duration: 320, easing: "cubic-bezier(0.22, 1.15, 0.36, 1)", fill: "forwards" }
+          { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
         );
         anim.onfinish = () => {
           ind.style.opacity = "1";
