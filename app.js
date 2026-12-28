@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.9.281226",
+      date: "28/12/2026",
+      title: "Sửa phân loại bộ câu hỏi trùng & đổi luồng nhập TSV/ZIP chọn đích trước",
+      items: [
+        { type: "fix", title: "Sửa phân loại bộ câu hỏi trùng & đổi luồng nhập TSV/ZIP chọn đích trước", detail: "Loại bỏ bộ câu hỏi đã gán bài học khỏi mục Đề và bộ câu hỏi khác, bổ sung nhận diện tên file tiếng Việt chuẩn hóa vào đúng bài (vd Bài 13), và đổi hộp thoại nhập .tsv/.zip sang chọ" },
+      ],
+    },
+    {
       version: "1.8.281226",
       date: "28/12/2026",
       title: "Sửa lỗi thống kê Tab 9 hiển thị 0% và đồng bộ nguồn dữ liệu duy nhất",

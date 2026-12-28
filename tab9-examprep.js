@@ -1296,6 +1296,37 @@ function getSubjectLiveSummary(subject) {
   };
 }
 
+function normalizeViTitle(str) {
+  return String(str || "")
+    .replace(/\.(md|tsv|txt|zip)$/i, "")
+    .replace(/[đĐ]/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[–—\-_:.,/\\()[\]]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function matchLessonNumByFilename(filename, lessons) {
+  const hayNorm = normalizeViTitle(filename);
+  if (!hayNorm || hayNorm.length < 4) return 0;
+  for (const l of lessons || []) {
+    const m = /bài\s*(\d+)/i.exec(l.title);
+    if (m && new RegExp(`\\bbai\\s*0?${m[1]}\\b`, "i").test(hayNorm)) return l.num;
+    const stripped = l.title.replace(/^Bài\s*\d+\.\s*/i, "").trim();
+    const strippedNorm = normalizeViTitle(stripped);
+    if (strippedNorm && strippedNorm.length >= 6 && (hayNorm.includes(strippedNorm) || strippedNorm.includes(hayNorm))) {
+      return l.num;
+    }
+    const parts = stripped.split(/[–—\-:]/).map((p) => normalizeViTitle(p)).filter((p) => p.length >= 6);
+    if (parts.some((p) => hayNorm.includes(p) || (hayNorm.length >= 8 && p.includes(hayNorm)))) {
+      return l.num;
+    }
+  }
+  return 0;
+}
+
 function resolveMcqLessonNum(q, lessons) {
   if (typeof q.lessonNum === "number" && q.lessonNum > 0) return q.lessonNum;
   if (q.skipLessonMatch || q.lessonNum === 0) return 0;
@@ -1306,7 +1337,26 @@ function resolveMcqLessonNum(q, lessons) {
     const shortTitle = l.title.replace(/^Bài\s*\d+\.\s*/i, "").trim().toLowerCase();
     if (shortTitle && shortTitle.length >= 6 && hay.includes(shortTitle)) return l.num;
   }
+  const byDeck = matchLessonNumByFilename(q.deckTag || "", lessons);
+  if (byDeck > 0) return byDeck;
+  const bySource = matchLessonNumByFilename(q.source || "", lessons);
+  if (bySource > 0) return bySource;
   return 0;
+}
+
+function resolveMcqDeckGroup(q, lessons) {
+  const deckName = q.deckTag || q.source || "Bộ câu hỏi khác";
+  if (q.examGroup === "past" || q.examGroup === "pretest" || q.examGroup === "slide") {
+    return q.examGroup;
+  }
+  if (q.examGroup === "by_lesson" || resolveMcqLessonNum(q, lessons) > 0) {
+    return null;
+  }
+  if (q.examGroup === "other") return "other";
+  if (/pretest/i.test(deckName)) return "pretest";
+  if (/slide/i.test(deckName)) return "slide";
+  if (/đề thi|cuối kỳ|giữa kỳ/i.test(deckName)) return "past";
+  return "other";
 }
 
 function getLessonLiveStats(subject, lesson) {
@@ -1338,7 +1388,7 @@ async function assignUnassignedMcqsToLesson(subjectId, lessonNum, onlyUnassigned
     const cur = resolveMcqLessonNum(q, lessons);
     if (!onlyUnassigned || cur === 0) {
       changed++;
-      return { ...q, lessonNum: targetNum };
+      return { ...q, lessonNum: targetNum, examGroup: "by_lesson" };
     }
     return q;
   });
@@ -1355,7 +1405,7 @@ function getFilteredMcqPool(subject) {
   if (examPrepSource === "by_lesson" && examPrepSelectedLessons.size > 0) {
     pool = pool.filter((q) => examPrepSelectedLessons.has(resolveMcqLessonNum(q, lessons)));
   } else if (examPrepSource === "by_exam" && examPrepSelectedDecks.size > 0) {
-    pool = pool.filter((q) => examPrepSelectedDecks.has(q.deckTag || "Bộ câu hỏi khác"));
+    pool = pool.filter((q) => resolveMcqDeckGroup(q, lessons) !== null && examPrepSelectedDecks.has(q.deckTag || q.source || "Bộ câu hỏi khác"));
   }
   if (examPrepSearch && examPrepSearch.trim()) {
     const q = examPrepSearch.trim().toLowerCase();
@@ -1705,7 +1755,10 @@ function renderEndocrineMapSvg(selectedGland) {
 let epImportState = {
   open: false,
   subjectId: null,
-  mergeMode: "merge", // "merge" | "replace"
+  sourceGroup: "by_lesson", // "by_lesson" | "slide" | "pretest" | "past" | "other"
+  targetLessonNum: 0,
+  mergeMode: "merge", // "merge" | "replace_file" | "replace"
+  conflictInfo: null,
   loading: false,
   error: "",
   filesSummary: [],
@@ -1714,11 +1767,17 @@ let epImportState = {
   mediaEntries: [] // { filename, dataUrl }
 };
 
-function openEpImportModal(subjectId) {
+function openEpImportModal(subjectId, presetLessonNum) {
+  const preselectedLesson = Number(presetLessonNum || 0) > 0
+    ? Number(presetLessonNum)
+    : (examPrepSelectedLessons.size === 1 ? Number(Array.from(examPrepSelectedLessons)[0]) || 0 : 0);
   epImportState = {
     open: true,
     subjectId,
+    sourceGroup: "by_lesson",
+    targetLessonNum: preselectedLesson,
     mergeMode: "merge",
+    conflictInfo: null,
     loading: false,
     error: "",
     filesSummary: [],
@@ -1729,10 +1788,41 @@ function openEpImportModal(subjectId) {
   renderEpOverlayModal();
 }
 
+function getImportFileConflict(subjectId, sourceGroup, targetLessonNum, incomingMcqs) {
+  if (!subjectId || !incomingMcqs || !incomingMcqs.length) return null;
+  const cur = ExamPrepBank.getSubjectData(subjectId);
+  const lessons = EXAM_PREP_LESSONS[subjectId] || [];
+  const incomingNames = new Set(
+    incomingMcqs.map((q) => normalizeViTitle(q.deckTag || q.source || "")).filter(Boolean)
+  );
+  if (!incomingNames.size) return null;
+  let existingCount = 0;
+  const matchedNames = new Set();
+  (cur.mcqs || []).forEach((q) => {
+    const qName = normalizeViTitle(q.deckTag || q.source || "");
+    if (!qName || !incomingNames.has(qName)) return;
+    if (sourceGroup === "by_lesson") {
+      const qLesson = resolveMcqLessonNum(q, lessons);
+      if (targetLessonNum > 0 ? qLesson === targetLessonNum : qLesson > 0) {
+        existingCount++;
+        matchedNames.add(q.deckTag || q.source || qName);
+      }
+    } else {
+      const qGrp = resolveMcqDeckGroup(q, lessons);
+      if (qGrp === sourceGroup) {
+        existingCount++;
+        matchedNames.add(q.deckTag || q.source || qName);
+      }
+    }
+  });
+  return existingCount > 0 ? { existingCount, filenames: Array.from(matchedNames) } : null;
+}
+
 async function processEpImportFiles(fileList) {
   if (!fileList || !fileList.length) return;
   epImportState.loading = true;
   epImportState.error = "";
+  epImportState.conflictInfo = null;
   epImportState.filesSummary = [];
   epImportState.mcqs = [];
   epImportState.cards = [];
@@ -1742,6 +1832,7 @@ async function processEpImportFiles(fileList) {
   const decoder = new TextDecoder("utf-8");
   const imgExts = /\.(png|jpe?g|webp|gif|svg)$/i;
   const tsvExts = /\.(tsv|txt)$/i;
+  const parsedFilenames = [];
 
   try {
     for (const file of Array.from(fileList)) {
@@ -1757,6 +1848,7 @@ async function processEpImportFiles(fileList) {
             const parsed = parseAnkiTsv(txt, entry.basename);
             epImportState.mcqs.push(...parsed.mcqs);
             epImportState.cards.push(...parsed.cards);
+            parsedFilenames.push(entry.basename);
             zipTsvCount++;
           } else if (imgExts.test(entry.basename)) {
             const dataUrl = await bytesToDataUrl(entry.bytes, entry.basename);
@@ -1772,7 +1864,8 @@ async function processEpImportFiles(fileList) {
         const parsed = parseAnkiTsv(txt, file.name);
         epImportState.mcqs.push(...parsed.mcqs);
         epImportState.cards.push(...parsed.cards);
-        epImportState.filesSummary.push(`📄 ${file.name} (${parsed.noteType}: ${parsed.mcqs.length} MCQ, ${parsed.cards.length} thẻ)`);
+        parsedFilenames.push(file.name);
+        epImportState.filesSummary.push(`📄 ${file.name} (${parsed.noteType}: ${parsed.mcqs.length} MCQ)`);
       } else if (imgExts.test(lower)) {
         const ab = await file.arrayBuffer();
         const dataUrl = await bytesToDataUrl(new Uint8Array(ab), file.name);
@@ -1784,12 +1877,29 @@ async function processEpImportFiles(fileList) {
     }
     if (!epImportState.mcqs.length && !epImportState.cards.length && !epImportState.mediaEntries.length) {
       epImportState.error = "Không tìm thấy dữ liệu .tsv hoặc ảnh hợp lệ trong file đã chọn.";
+    } else {
+      const lessons = EXAM_PREP_LESSONS[epImportState.subjectId] || [];
+      if (epImportState.sourceGroup === "by_lesson" && Number(epImportState.targetLessonNum || 0) === 0 && parsedFilenames.length > 0) {
+        const autoLesson = matchLessonNumByFilename(parsedFilenames[0], lessons);
+        if (autoLesson > 0) epImportState.targetLessonNum = autoLesson;
+      }
+      epImportState.conflictInfo = getImportFileConflict(
+        epImportState.subjectId,
+        epImportState.sourceGroup,
+        Number(epImportState.targetLessonNum || 0),
+        epImportState.mcqs
+      );
+      if (!epImportState.conflictInfo) {
+        epImportState.loading = false;
+        await commitEpImport();
+        return;
+      }
     }
   } catch (err) {
     epImportState.error = err && err.message ? err.message : "Không thể đọc file vừa chọn.";
   } finally {
     epImportState.loading = false;
-    renderEpOverlayModal();
+    if (epImportState.open) renderEpOverlayModal();
   }
 }
 
@@ -1797,8 +1907,27 @@ async function commitEpImport() {
   const sid = epImportState.subjectId;
   if (!sid) return;
   const cur = ExamPrepBank.getSubjectData(sid);
+  const lessons = EXAM_PREP_LESSONS[sid] || [];
+  const group = epImportState.sourceGroup || "by_lesson";
+  const targetLesson = group === "by_lesson" ? Number(epImportState.targetLessonNum || 0) : 0;
+
   let nextMcqs = epImportState.mergeMode === "replace" && epImportState.mcqs.length ? [] : [...cur.mcqs];
   let nextCards = epImportState.mergeMode === "replace" && epImportState.cards.length ? [] : [...cur.cards];
+
+  if (epImportState.mergeMode === "replace_file" && epImportState.mcqs.length) {
+    const incomingNames = new Set(
+      epImportState.mcqs.map((q) => normalizeViTitle(q.deckTag || q.source || "")).filter(Boolean)
+    );
+    nextMcqs = nextMcqs.filter((q) => {
+      const qName = normalizeViTitle(q.deckTag || q.source || "");
+      if (!qName || !incomingNames.has(qName)) return true;
+      if (group === "by_lesson") {
+        const qLesson = resolveMcqLessonNum(q, lessons);
+        return targetLesson > 0 ? qLesson !== targetLesson : qLesson === 0;
+      }
+      return resolveMcqDeckGroup(q, lessons) !== group;
+    });
+  }
 
   const mergeById = (base, incoming) => {
     const map = new Map(base.map((item) => [item.id, item]));
@@ -1807,10 +1936,18 @@ async function commitEpImport() {
   };
 
   if (epImportState.mcqs.length) {
-    const targetLesson = Number(epImportState.targetLessonNum || 0);
-    const taggedMcqs = targetLesson > 0
-      ? epImportState.mcqs.map((q) => ({ ...q, lessonNum: targetLesson }))
-      : epImportState.mcqs;
+    const taggedMcqs = epImportState.mcqs.map((q) => {
+      if (group !== "by_lesson") {
+        return { ...q, examGroup: group, lessonNum: 0, skipLessonMatch: true };
+      }
+      const resolvedLesson = targetLesson > 0 ? targetLesson : resolveMcqLessonNum(q, lessons);
+      return {
+        ...q,
+        examGroup: resolvedLesson > 0 ? "by_lesson" : "other",
+        lessonNum: resolvedLesson,
+        skipLessonMatch: false
+      };
+    });
     nextMcqs = mergeById(nextMcqs, taggedMcqs);
   }
   if (epImportState.cards.length) nextCards = mergeById(nextCards, epImportState.cards);
@@ -2257,7 +2394,15 @@ function renderEpOverlayModal() {
 
   if (epImportState.open) {
     const subj = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === epImportState.subjectId) || { title: "Môn học" };
-    const hasData = epImportState.mcqs.length > 0 || epImportState.cards.length > 0;
+    const lessons = EXAM_PREP_LESSONS[epImportState.subjectId] || [];
+    const hasData = epImportState.mcqs.length > 0 || epImportState.cards.length > 0 || epImportState.mediaEntries.length > 0;
+    const sourceGroups = [
+      { id: "by_lesson", label: "Theo bài" },
+      { id: "slide", label: "Bài tập slide" },
+      { id: "pretest", label: "Pretest" },
+      { id: "past", label: "Đề thi các năm" },
+      { id: "other", label: "Khác" }
+    ];
     root.innerHTML = `
       <div class="ep-modal-backdrop" id="ep-import-backdrop" role="dialog" aria-modal="true" aria-label="Nhập file TSV hoặc ZIP">
         <div class="ep-modal-card">
@@ -2269,11 +2414,33 @@ function renderEpOverlayModal() {
             <button type="button" class="btn btn-icon btn-sm" id="btn-ep-import-close" aria-label="Đóng">✕</button>
           </div>
 
+          <div style="display:flex;flex-direction:column;gap:0.7rem;margin-bottom:0.85rem;">
+            <div>
+              <label class="ep-ws-card-title" for="select-ep-import-group" style="display:block;margin-bottom:0.3rem;">1. NHÓM NGUỒN / LOẠI ĐỀ</label>
+              <select id="select-ep-import-group" class="select-control" style="width:100%;">
+                ${sourceGroups.map((g) => `<option value="${g.id}" ${epImportState.sourceGroup === g.id ? "selected" : ""}>${g.label}</option>`).join("")}
+              </select>
+            </div>
+            ${
+              epImportState.sourceGroup === "by_lesson" && lessons.length > 0
+                ? `<div>
+                     <label class="ep-ws-card-title" for="select-ep-import-lesson" style="display:block;margin-bottom:0.3rem;">2. BÀI HỌC ĐÍCH</label>
+                     <select id="select-ep-import-lesson" class="select-control" style="width:100%;">
+                       <option value="0">Tự động nhận diện theo tên file / Source</option>
+                       ${lessons
+                         .map((l) => `<option value="${l.num}" ${Number(epImportState.targetLessonNum || 0) === l.num ? "selected" : ""}>${M.escapeHtml(l.title)}</option>`)
+                         .join("")}
+                     </select>
+                   </div>`
+                : ""
+            }
+          </div>
+
           <label class="ep-import-drop" id="ep-modal-dropzone" for="input-ep-import-files">
             <input type="file" id="input-ep-import-files" accept=".tsv,.txt,.zip,image/*" multiple hidden />
             <div style="font-size:1.6rem;">📂</div>
-            <div style="font-weight:700;font-size:0.9rem;">Kéo–thả hoặc bấm để chọn file <code>.tsv</code> / <code>.zip</code></div>
-            <div style="font-size:0.78rem;color:var(--text-secondary);">Hỗ trợ file <code>.tsv</code> (12 cột MCQ) và thư mục <code>media/</code> nén trong <code>.zip</code></div>
+            <div style="font-weight:700;font-size:0.9rem;">${epImportState.sourceGroup === "by_lesson" && lessons.length > 0 ? "3." : "2."} Kéo–thả hoặc bấm để chọn file <code>.tsv</code> / <code>.zip</code></div>
+            <div style="font-size:0.78rem;color:var(--text-secondary);">Chọn xong sẽ tự động nạp thẳng vào đích đã chọn (trừ khi trùng tên file cần xác nhận)</div>
           </label>
 
           ${epImportState.loading ? `<div class="ep-import-status">⏳ Đang đọc và giải nén file…</div>` : ""}
@@ -2292,21 +2459,19 @@ function renderEpOverlayModal() {
                 <span class="pill pill-emerald mono">${epImportState.mediaEntries.length} ảnh media</span>
               </div>
               ${
-                (EXAM_PREP_LESSONS[epImportState.subjectId] || []).length > 0 && epImportState.mcqs.length > 0
-                  ? `<div style="margin-bottom:0.7rem;">
-                       <label class="ep-ws-card-title" for="select-ep-import-lesson" style="display:block;margin-bottom:0.3rem;">GÁN VÀO BÀI HỌC</label>
-                       <select id="select-ep-import-lesson" class="select-control" style="width:100%;">
-                         <option value="0">Tự động nhận diện theo cột Source</option>
-                         ${(EXAM_PREP_LESSONS[epImportState.subjectId] || [])
-                           .map((l) => `<option value="${l.num}" ${Number(epImportState.targetLessonNum || 0) === l.num ? "selected" : ""}>${M.escapeHtml(l.title)}</option>`)
-                           .join("")}
-                       </select>
+                epImportState.conflictInfo
+                  ? `<div style="margin:0.6rem 0;padding:0.65rem 0.8rem;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.32);font-size:0.82rem;color:var(--text-primary);">
+                       Đã có <strong>${epImportState.conflictInfo.existingCount} câu</strong> từ file <code>${M.escapeHtml(epImportState.conflictInfo.filenames.join(", "))}</code> trong mục đích. Chọn cách xử lý:
                      </div>`
                   : ""
               }
               <div class="ep-import-mode-row">
-                <label><input type="radio" name="ep-import-mode" value="merge" ${epImportState.mergeMode === "merge" ? "checked" : ""} /> Gộp thông minh (giữ câu cũ, cập nhật trùng ID)</label>
-                <label><input type="radio" name="ep-import-mode" value="replace" ${epImportState.mergeMode === "replace" ? "checked" : ""} /> Thay thế bộ cũ của môn này</label>
+                <label><input type="radio" name="ep-import-mode" value="merge" ${epImportState.mergeMode === "merge" ? "checked" : ""} /> Gộp thêm câu mới (giữ câu cũ, cập nhật trùng ID)</label>
+                ${
+                  epImportState.conflictInfo
+                    ? `<label><input type="radio" name="ep-import-mode" value="replace_file" ${epImportState.mergeMode === "replace_file" ? "checked" : ""} /> Thay thế bộ câu hỏi cũ của file này</label>`
+                    : `<label><input type="radio" name="ep-import-mode" value="replace" ${epImportState.mergeMode === "replace" ? "checked" : ""} /> Thay thế toàn bộ câu hỏi của môn này</label>`
+                }
               </div>
             </div>
           `
@@ -2315,7 +2480,11 @@ function renderEpOverlayModal() {
 
           <div class="ep-modal-foot">
             <button type="button" class="btn btn-sm" id="btn-ep-import-cancel">Hủy</button>
-            <button type="button" class="btn btn-sm btn-primary" id="btn-ep-import-commit" ${hasData && !epImportState.loading ? "" : "disabled"}>Xác nhận nhập</button>
+            ${
+              hasData
+                ? `<button type="button" class="btn btn-sm btn-primary" id="btn-ep-import-commit" ${!epImportState.loading ? "" : "disabled"}>Xác nhận nhập</button>`
+                : ""
+            }
           </div>
         </div>
       </div>
@@ -3183,8 +3352,9 @@ function renderExamPrepSubjectDetail(subject) {
 
   const allDecksMap = new Map();
   bankMcqs.forEach((q) => {
+    const grp = resolveMcqDeckGroup(q, lessons);
+    if (!grp) return;
     const deckName = q.deckTag || q.source || "Bộ câu hỏi khác";
-    const grp = q.examGroup || (/pretest/i.test(deckName) ? "pretest" : /slide/i.test(deckName) ? "slide" : /đề thi|cuối kỳ|giữa kỳ/i.test(deckName) ? "past" : "other");
     const mapKey = `${grp}::${deckName}`;
     if (!allDecksMap.has(mapKey)) {
       allDecksMap.set(mapKey, { key: mapKey, name: deckName, group: grp, lessonNum: q.lessonNum || 0, total: 0, done: 0, correct: 0 });
@@ -4264,11 +4434,13 @@ const CardPageMorph = {
         const subject = (EXAM_PREP_CATALOG[examPrepYear] || []).find((s) => s.id === examPrepActiveSubjectId);
         if (subject && gid) {
           const bank = ExamPrepBank.getSubjectData(subject.id);
+          const lessons = EXAM_PREP_LESSONS[subject.id] || [];
           const groupDeckNames = new Set();
           (bank.mcqs || []).forEach((q) => {
-            const deckName = q.deckTag || q.source || "Bộ câu hỏi khác";
-            const grp = q.examGroup || (/pretest/i.test(deckName) ? "pretest" : /slide/i.test(deckName) ? "slide" : /đề thi|cuối kỳ|giữa kỳ/i.test(deckName) ? "past" : "other");
-            if (grp === gid) groupDeckNames.add(deckName);
+            const grp = resolveMcqDeckGroup(q, lessons);
+            if (grp === gid) {
+              groupDeckNames.add(q.deckTag || q.source || "Bộ câu hỏi khác");
+            }
           });
           const allSelected = groupDeckNames.size > 0 && Array.from(groupDeckNames).every((n) => examPrepSelectedDecks.has(n));
           if (allSelected) groupDeckNames.forEach((n) => examPrepSelectedDecks.delete(n));
@@ -4811,9 +4983,30 @@ const CardPageMorph = {
     if (e.target.id === "input-ep-import-files") {
       processEpImportFiles(e.target.files);
     } else if (e.target.name === "ep-import-mode") {
-      epImportState.mergeMode = e.target.value === "replace" ? "replace" : "merge";
+      const val = e.target.value;
+      epImportState.mergeMode = val === "replace" || val === "replace_file" ? val : "merge";
+    } else if (e.target.id === "select-ep-import-group") {
+      epImportState.sourceGroup = e.target.value || "by_lesson";
+      if (epImportState.mcqs.length) {
+        epImportState.conflictInfo = getImportFileConflict(
+          epImportState.subjectId,
+          epImportState.sourceGroup,
+          Number(epImportState.targetLessonNum || 0),
+          epImportState.mcqs
+        );
+      }
+      renderEpOverlayModal();
     } else if (e.target.id === "select-ep-import-lesson") {
       epImportState.targetLessonNum = Number(e.target.value) || 0;
+      if (epImportState.mcqs.length) {
+        epImportState.conflictInfo = getImportFileConflict(
+          epImportState.subjectId,
+          epImportState.sourceGroup,
+          epImportState.targetLessonNum,
+          epImportState.mcqs
+        );
+        renderEpOverlayModal();
+      }
     }
   });
 
