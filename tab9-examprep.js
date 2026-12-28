@@ -616,7 +616,11 @@ async function applyEpPayload(remote, mode, options) {
       });
       const lTime = lb.updatedAt ? Date.parse(lb.updatedAt) || 0 : 0;
       const rTime = rb.updatedAt ? Date.parse(rb.updatedAt) || 0 : 0;
-      const newerAt = new Date(Math.max(lTime, rTime, Date.now())).toISOString();
+      const preserveTs = Boolean(options && options.preserveTimestamp);
+      const maxTs = Math.max(lTime, rTime);
+      const newerAt = preserveTs && maxTs > 0
+        ? new Date(maxTs).toISOString()
+        : new Date(Math.max(maxTs, Date.now())).toISOString();
       await ExamPrepBank.saveSubjectData(sid, { mcqs: mergedMcqs, cards: mergedCards }, { skipAutoPush: true, updatedAt: newerAt });
     }
 
@@ -809,32 +813,37 @@ function scheduleEpAutoPush(scope) {
   }, sc === "bank" ? 900 : 1800);
 }
 
+let epPullInFlightPromise = null;
+
 async function pullEpFromGist(gistObj, silent) {
   const hasGist = Boolean(M.syncCfg.token && M.syncCfg.gistId);
   const hasSb = Boolean(typeof M.sbIsLoggedIn === "function" && M.sbIsLoggedIn());
   if ((!hasGist && !hasSb) || !navigator.onLine) return false;
-  try {
-    await ExamPrepBank.loadAll();
-    let pulledAny = false;
-    let needPushProgress = epSyncMeta.pendingProgressPush;
-    let needPushBank = epSyncMeta.pendingBankPush;
+  if (epPullInFlightPromise) return epPullInFlightPromise;
 
-    if (hasSb) {
-      const sbRemote = await M.sbPullEpBank(true);
-      if (sbRemote) {
-        const rBankTime = sbRemote.updatedAt ? Date.parse(sbRemote.updatedAt) || 0 : 0;
-        const lBankTime = getEpOnlyBankTimestamp();
-        const rBankCount = sbRemote.banks ? Object.keys(sbRemote.banks).length : 0;
-        if (rBankTime > lBankTime || (epBankCache.size === 0 && rBankCount > 0)) {
-          await applyEpPayload({ banks: sbRemote.banks, media: sbRemote.media, updatedAt: sbRemote.updatedAt }, "merge", { skipAutoPush: true, preserveTimestamp: true });
-          pulledAny = true;
-        } else if (lBankTime > rBankTime) {
+  epPullInFlightPromise = (async () => {
+    try {
+      await ExamPrepBank.loadAll();
+      let pulledAny = false;
+      let needPushProgress = epSyncMeta.pendingProgressPush;
+      let needPushBank = epSyncMeta.pendingBankPush;
+
+      if (hasSb) {
+        const localBankTs = getEpOnlyBankTimestamp();
+        const sbRemote = await M.sbPullEpBank(true, { localBankTs, force: false });
+        if (sbRemote) {
+          const rBankTime = sbRemote.updatedAt ? Date.parse(sbRemote.updatedAt) || 0 : 0;
+          const rBankCount = sbRemote.banks ? Object.keys(sbRemote.banks).length : 0;
+          if (!sbRemote.skippedMedia && (rBankTime > localBankTs || (epBankCache.size === 0 && rBankCount > 0) || Object.keys(sbRemote.media || {}).length > 0)) {
+            await applyEpPayload({ banks: sbRemote.banks, media: sbRemote.media, updatedAt: sbRemote.updatedAt }, "merge", { skipAutoPush: true, preserveTimestamp: true });
+            pulledAny = true;
+          } else if (localBankTs > rBankTime) {
+            needPushBank = true;
+          }
+        } else if (epBankCache.size > 0) {
           needPushBank = true;
         }
-      } else if (epBankCache.size > 0) {
-        needPushBank = true;
       }
-    }
 
     if (!hasGist) {
       if (needPushBank && hasSb) {
@@ -941,11 +950,18 @@ async function pullEpFromGist(gistObj, silent) {
     if (!silent) {
       M.showToast(pulledAny ? "Đã tải bộ câu hỏi & tiến độ Tab 9 từ Cloud!" : "Dữ liệu Tab 9 trên máy đã là bản mới nhất.");
     }
-    return true;
-  } catch (err) {
-    epSyncState = { status: "error", message: `Lỗi tải Tab 9: ${err.message}` };
-    if (!silent) M.showToast(`Không thể tải Tab 9 từ Cloud: ${err.message}`);
-    return false;
+      return true;
+    } catch (err) {
+      epSyncState = { status: "error", message: `Lỗi tải Tab 9: ${err.message}` };
+      if (!silent) M.showToast(`Không thể tải Tab 9 từ Cloud: ${err.message}`);
+      return false;
+    }
+  })();
+
+  try {
+    return await epPullInFlightPromise;
+  } finally {
+    epPullInFlightPromise = null;
   }
 }
 
@@ -5055,4 +5071,13 @@ const CardPageMorph = {
   M.bindExamPrepEvents = bindExamPrepEvents;
   M.getExamPrepCustomDates = () => examPrepCustomDates;
   M.getEpBankCache = () => epBankCache;
+  M.hasEpMediaKey = (key) => {
+    if (!key) return false;
+    if (epMediaCache.has(key)) return true;
+    const sep = String(key).indexOf("::");
+    if (sep > 0) {
+      return epMediaCache.has(`${key.slice(0, sep)}::${key.slice(sep + 2).toLowerCase()}`);
+    }
+    return false;
+  };
 })(window.MMJ = window.MMJ || {});

@@ -99,37 +99,110 @@ function setSyncState(status, msg) {
   updateSyncUI();
 }
 
+const GIST_TIMEOUT_MS = 15000;
+let gistWriteQueue = Promise.resolve();
+let pullInFlightPromise = null;
+let pushInFlightPromise = null;
+let pushQueuedAfterInFlight = false;
+
+function isAbortLikeError(err) {
+  if (!err) return false;
+  if (err.name === "AbortError") return true;
+  const msg = String(err.message || "").toLowerCase();
+  return msg.includes("aborted") || msg.includes("cancelled") || msg.includes("load failed");
+}
+
+function isTransientHttpStatus(status) {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+async function fetchWithTimeout(url, opts, timeoutMs) {
+  if (typeof AbortController === "undefined") {
+    return fetch(url, opts);
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || GIST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...opts, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function enqueueGistWrite(fn) {
+  const next = gistWriteQueue.then(fn, fn);
+  gistWriteQueue = next.catch(() => {});
+  return next;
+}
+
 async function gistRequest(url, method, body, extraOpts) {
-  let finalUrl = url;
-  if (method === "GET") {
-    const sep = finalUrl.includes("?") ? "&" : "?";
-    finalUrl += `${sep}_t=${Date.now()}`;
-  }
-  const bodyStr = body ? JSON.stringify(body) : undefined;
-  // Browsers reject fetch keepalive if body exceeds 64KB
-  const canKeepalive = Boolean(extraOpts && extraOpts.keepalive && (!bodyStr || bodyStr.length < 60000));
-  const res = await fetch(finalUrl, {
-    method,
-    cache: "no-store",
-    keepalive: canKeepalive,
-    headers: {
-      Authorization: `Bearer ${M.syncCfg.token}`,
-      Accept: "application/vnd.github+json",
-      "Content-Type": "application/json"
-    },
-    body: bodyStr
-  });
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const errJson = await res.json();
-      if (errJson && errJson.message) detail = errJson.message;
-    } catch (e) {
-      // ignore
+  const doRequest = async () => {
+    let finalUrl = url;
+    if (method === "GET") {
+      const sep = finalUrl.includes("?") ? "&" : "?";
+      finalUrl += `${sep}_t=${Date.now()}`;
     }
-    throw new Error(detail);
+    const bodyStr = body ? JSON.stringify(body) : undefined;
+    // Browsers reject fetch keepalive if body exceeds 64KB
+    const canKeepalive = Boolean(extraOpts && extraOpts.keepalive && (!bodyStr || bodyStr.length < 60000));
+    const maxAttempts = method === "GET" || !canKeepalive ? 2 : 1;
+
+    let lastErr = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await fetchWithTimeout(
+          finalUrl,
+          {
+            method,
+            cache: "no-store",
+            keepalive: canKeepalive,
+            headers: {
+              Authorization: `Bearer ${M.syncCfg.token}`,
+              Accept: "application/vnd.github+json",
+              "Content-Type": "application/json"
+            },
+            body: bodyStr
+          },
+          canKeepalive ? 8000 : GIST_TIMEOUT_MS
+        );
+        if (!res.ok) {
+          let detail = `HTTP ${res.status}`;
+          try {
+            const errJson = await res.json();
+            if (errJson && errJson.message) detail = errJson.message;
+          } catch (e) {
+            // ignore
+          }
+          const err = new Error(detail);
+          err.status = res.status;
+          if (attempt < maxAttempts && isTransientHttpStatus(res.status)) {
+            lastErr = err;
+            await new Promise((r) => setTimeout(r, 900 * attempt));
+            continue;
+          }
+          throw err;
+        }
+        return await res.json();
+      } catch (err) {
+        lastErr = err;
+        const canRetry =
+          attempt < maxAttempts &&
+          (!err.status || isTransientHttpStatus(err.status)) &&
+          !(extraOpts && extraOpts.quietOnAbort && document.visibilityState === "hidden");
+        if (canRetry && navigator.onLine) {
+          await new Promise((r) => setTimeout(r, 900 * attempt));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr || new Error("Yêu cầu GitHub Gist thất bại.");
+  };
+
+  if (method === "PATCH" || method === "POST" || method === "DELETE") {
+    return enqueueGistWrite(doRequest);
   }
-  return res.json();
+  return doRequest();
 }
 
 async function pushToGist(silent, extraOpts) {
@@ -142,55 +215,89 @@ async function pushToGist(silent, extraOpts) {
     return false;
   }
 
-  setSyncState("syncing", "Đang đẩy dữ liệu lên GitHub Gist...");
-  try {
-    M.touchCurrentDevice({ markSynced: true, online: true });
-    const content = JSON.stringify(M.buildPersistPayload());
-    if (!M.syncCfg.gistId) {
-      const created = await gistRequest("https://api.github.com/gists", "POST", {
-        description: "MyMedJourn Auto-Sync Data (Private)",
-        public: false,
-        files: {
-          [M.GIST_FILENAME]: { content }
-        }
-      });
-      M.syncCfg.gistId = created.id;
-      const gistInput = document.getElementById("sync-gist-id-input");
-      if (gistInput) gistInput.value = created.id;
-    } else {
-      await gistRequest(
-        `https://api.github.com/gists/${encodeURIComponent(M.syncCfg.gistId)}`,
-        "PATCH",
-        {
-          files: {
-            [M.GIST_FILENAME]: { content }
-          }
-        },
-        extraOpts
-      );
-    }
+  if (pushInFlightPromise) {
+    pushQueuedAfterInFlight = true;
+    return pushInFlightPromise;
+  }
 
-    M.syncCfg.lastSyncedAt = new Date().toISOString();
-    M.syncCfg.baseUpdatedAt = M.state.updatedAt || M.syncCfg.lastSyncedAt;
-    M.syncCfg.pendingPush = false;
-    M.saveSyncConfig();
-    setSyncState("synced", "Đã đồng bộ thành công với GitHub Gist");
-    if (!silent) M.showToast("Đã đẩy dữ liệu lên Cloud thành công!");
-    return true;
-  } catch (err) {
-    M.syncCfg.pendingPush = true;
-    M.saveSyncConfig();
-    setSyncState("error", `Lỗi đẩy Cloud: ${err.message}`);
-    if (!silent) M.showToast(`Lỗi đồng bộ: ${err.message}`);
-    return false;
+  const quietOnAbort = Boolean(extraOpts && extraOpts.quietOnAbort);
+  setSyncState("syncing", "Đang đẩy dữ liệu lên GitHub Gist...");
+
+  pushInFlightPromise = (async () => {
+    try {
+      M.touchCurrentDevice({ markSynced: true, online: true });
+      const content = JSON.stringify(M.buildPersistPayload());
+      if (!M.syncCfg.gistId) {
+        const created = await gistRequest(
+          "https://api.github.com/gists",
+          "POST",
+          {
+            description: "MyMedJourn Auto-Sync Data (Private)",
+            public: false,
+            files: {
+              [M.GIST_FILENAME]: { content }
+            }
+          },
+          extraOpts
+        );
+        M.syncCfg.gistId = created.id;
+        const gistInput = document.getElementById("sync-gist-id-input");
+        if (gistInput) gistInput.value = created.id;
+      } else {
+        await gistRequest(
+          `https://api.github.com/gists/${encodeURIComponent(M.syncCfg.gistId)}`,
+          "PATCH",
+          {
+            files: {
+              [M.GIST_FILENAME]: { content }
+            }
+          },
+          extraOpts
+        );
+      }
+
+      lastDeviceHeartbeatMs = Date.now();
+      M.syncCfg.lastSyncedAt = new Date().toISOString();
+      M.syncCfg.baseUpdatedAt = M.state.updatedAt || M.syncCfg.lastSyncedAt;
+      M.syncCfg.pendingPush = false;
+      M.saveSyncConfig();
+      setSyncState("synced", "Đã đồng bộ thành công với GitHub Gist");
+      if (!silent) M.showToast("Đã đẩy dữ liệu lên Cloud thành công!");
+      return true;
+    } catch (err) {
+      M.syncCfg.pendingPush = true;
+      M.saveSyncConfig();
+      // Background tab / pagehide abort is normal on mobile/desktop; keep pending quietly
+      if (quietOnAbort && (isAbortLikeError(err) || document.visibilityState === "hidden")) {
+        setSyncState("pending", "Chờ đồng bộ lại khi mở ứng dụng");
+        return false;
+      }
+      setSyncState("error", `Lỗi đẩy Cloud: ${err.message}`);
+      if (!silent) M.showToast(`Lỗi đồng bộ: ${err.message}`);
+      return false;
+    }
+  })();
+
+  try {
+    return await pushInFlightPromise;
+  } finally {
+    pushInFlightPromise = null;
+    if (pushQueuedAfterInFlight && navigator.onLine) {
+      pushQueuedAfterInFlight = false;
+      syncDebounceTimer = setTimeout(() => {
+        pushToGist(true);
+      }, 350);
+    }
   }
 }
 
 let lastDeviceHeartbeatMs = 0;
 async function syncDeviceHeartbeatToGist(forceHeartbeat) {
   if (!M.syncCfg.token || !M.syncCfg.gistId || !M.syncCfg.autoSync || !navigator.onLine) return false;
+  if (pushInFlightPromise || pullInFlightPromise) return false;
   const now = Date.now();
-  if (!forceHeartbeat && now - lastDeviceHeartbeatMs < 60000) return false;
+  // Throttle heartbeats to 5 min to avoid GitHub Gist secondary rate limits
+  if (!forceHeartbeat && now - lastDeviceHeartbeatMs < 300000) return false;
   lastDeviceHeartbeatMs = now;
   M.touchCurrentDevice({ markSynced: true, online: true });
   M.renderDevices();
@@ -283,77 +390,95 @@ function openSyncConflictModal(remote) {
   modal.classList.add("open");
 }
 
+let lastAutoEpPullMs = 0;
+
 async function pullFromGist(options) {
-  const force = options && options.force;
-  const silent = options && options.silent;
+  const force = Boolean(options && options.force);
+  const silent = Boolean(options && options.silent);
   if (!M.syncCfg.token || !M.syncCfg.gistId) return false;
   if (!navigator.onLine) {
     setSyncState(M.syncCfg.pendingPush ? "pending" : "idle", "Đang dùng dữ liệu offline trên thiết bị");
     return false;
   }
 
+  if (pullInFlightPromise) {
+    return pullInFlightPromise;
+  }
+
   setSyncState("syncing", "Đang kiểm tra dữ liệu từ GitHub Gist...");
-  try {
-    const gist = await gistRequest(
-      `https://api.github.com/gists/${encodeURIComponent(M.syncCfg.gistId)}`,
-      "GET"
-    );
-    const fileObj = gist.files && (gist.files[M.GIST_FILENAME] || Object.values(gist.files)[0]);
-    if (!fileObj || !fileObj.content) {
-      throw new Error("Không tìm thấy file dữ liệu trong Gist.");
-    }
-    if (typeof M.pullEpFromGist === "function") {
-      M.pullEpFromGist(gist, true).catch(() => {});
-    }
+  pullInFlightPromise = (async () => {
+    try {
+      const gist = await gistRequest(
+        `https://api.github.com/gists/${encodeURIComponent(M.syncCfg.gistId)}`,
+        "GET"
+      );
+      const fileObj = gist.files && (gist.files[M.GIST_FILENAME] || Object.values(gist.files)[0]);
+      if (!fileObj || !fileObj.content) {
+        throw new Error("Không tìm thấy file dữ liệu trong Gist.");
+      }
+      if (typeof M.pullEpFromGist === "function") {
+        const nowMs = Date.now();
+        if (force || !silent || nowMs - lastAutoEpPullMs > 45000) {
+          lastAutoEpPullMs = nowMs;
+          M.pullEpFromGist(gist, true).catch(() => {});
+        }
+      }
 
-    const remote = JSON.parse(fileObj.content);
-    const remoteTime = remote.updatedAt ? Date.parse(remote.updatedAt) : 0;
-    const localTime = M.state.updatedAt ? Date.parse(M.state.updatedAt) : 0;
-    const baseTime = M.syncCfg.baseUpdatedAt ? Date.parse(M.syncCfg.baseUpdatedAt) : 0;
+      const remote = JSON.parse(fileObj.content);
+      const remoteTime = remote.updatedAt ? Date.parse(remote.updatedAt) : 0;
+      const localTime = M.state.updatedAt ? Date.parse(M.state.updatedAt) : 0;
+      const baseTime = M.syncCfg.baseUpdatedAt ? Date.parse(M.syncCfg.baseUpdatedAt) : 0;
 
-    // True conflict: both local (pending offline edits) and remote changed since last agreed sync
-    const isConflict =
-      !force &&
-      M.syncCfg.pendingPush &&
-      baseTime > 0 &&
-      remoteTime > baseTime &&
-      remote.updatedAt !== M.state.updatedAt;
+      // True conflict: both local (pending offline edits) and remote changed since last agreed sync
+      const isConflict =
+        !force &&
+        M.syncCfg.pendingPush &&
+        baseTime > 0 &&
+        remoteTime > baseTime &&
+        remote.updatedAt !== M.state.updatedAt;
 
-    if (isConflict) {
-      setSyncState("pending", "Phát hiện xung đột đồng bộ — chờ bạn chọn bản giữ lại");
-      openSyncConflictModal(remote);
+      if (isConflict) {
+        setSyncState("pending", "Phát hiện xung đột đồng bộ — chờ bạn chọn bản giữ lại");
+        openSyncConflictModal(remote);
+        return false;
+      }
+
+      if (force || remoteTime > localTime) {
+        applyRemotePayload(remote);
+        if (!silent) M.showToast("Đã cập nhật dữ liệu mới nhất từ Cloud!");
+        return true;
+      } else if (M.syncCfg.pendingPush) {
+        return await pushToGist(silent);
+      } else if (localTime > remoteTime && (!remoteTime || remoteTime <= baseTime)) {
+        return await pushToGist(silent);
+      } else if (localTime > remoteTime && remoteTime > baseTime) {
+        applyRemotePayload(remote);
+        if (!silent) M.showToast("Đã cập nhật dữ liệu mới nhất từ Cloud!");
+        return true;
+      } else {
+        if (Array.isArray(remote.devices)) {
+          M.state.devices = M.mergeDevicesList(M.state.devices, remote.devices);
+        }
+        M.touchCurrentDevice({ markSynced: true, online: true });
+        M.renderDevices();
+        M.syncCfg.lastSyncedAt = new Date().toISOString();
+        M.syncCfg.baseUpdatedAt = M.state.updatedAt || M.syncCfg.baseUpdatedAt;
+        M.saveSyncConfig();
+        setSyncState("synced", "Dữ liệu đã khớp với Cloud");
+        if (!silent) M.showToast("Dữ liệu trên máy đã là bản mới nhất.");
+        return true;
+      }
+    } catch (err) {
+      setSyncState("error", `Lỗi tải Cloud: ${err.message}`);
+      if (!silent) M.showToast(`Không thể tải từ Cloud: ${err.message}`);
       return false;
     }
+  })();
 
-    if (force || remoteTime > localTime) {
-      applyRemotePayload(remote);
-      if (!silent) M.showToast("Đã cập nhật dữ liệu mới nhất từ Cloud!");
-      return true;
-    } else if (M.syncCfg.pendingPush) {
-      return await pushToGist(silent);
-    } else if (localTime > remoteTime && (!remoteTime || remoteTime <= baseTime)) {
-      return await pushToGist(silent);
-    } else if (localTime > remoteTime && remoteTime > baseTime) {
-      applyRemotePayload(remote);
-      if (!silent) M.showToast("Đã cập nhật dữ liệu mới nhất từ Cloud!");
-      return true;
-    } else {
-      if (Array.isArray(remote.devices)) {
-        M.state.devices = M.mergeDevicesList(M.state.devices, remote.devices);
-      }
-      M.touchCurrentDevice({ markSynced: true, online: true });
-      M.renderDevices();
-      M.syncCfg.lastSyncedAt = new Date().toISOString();
-      M.syncCfg.baseUpdatedAt = M.state.updatedAt || M.syncCfg.baseUpdatedAt;
-      M.saveSyncConfig();
-      setSyncState("synced", "Dữ liệu đã khớp với Cloud");
-      if (!silent) M.showToast("Dữ liệu trên máy đã là bản mới nhất.");
-      return true;
-    }
-  } catch (err) {
-    setSyncState("error", `Lỗi tải Cloud: ${err.message}`);
-    if (!silent) M.showToast(`Không thể tải từ Cloud: ${err.message}`);
-    return false;
+  try {
+    return await pullInFlightPromise;
+  } finally {
+    pullInFlightPromise = null;
   }
 }
 

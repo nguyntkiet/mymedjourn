@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.6.281226",
+      date: "28/12/2026",
+      title: "Tối ưu tốc độ đồng bộ & sửa lỗi nháy Lỗi đồng bộ",
+      items: [
+        { type: "fix", title: "Tối ưu tốc độ đồng bộ & sửa lỗi nháy Lỗi đồng bộ", detail: "Sửa lỗi sai định dạng map ảnh Supabase, chỉ tải ảnh mới/thiếu theo nhóm song song, sửa vòng lặp timestamp Tab 9, thêm hàng đợi chống đụng độ request + retry/timeout cho Gist và giả" },
+      ],
+    },
+    {
       version: "1.5.281226",
       date: "28/12/2026",
       title: "Sửa toàn diện lỗi đồng bộ Cloud Tab 9 & trạng thái Gist",
@@ -5000,7 +5008,7 @@
     window.addEventListener("online", () => {
       touchCurrentDevice({ online: true });
       renderDevices();
-      runAutoSyncSequence().then(() => syncDeviceHeartbeatToGist(true));
+      runAutoSyncSequence().then(() => syncDeviceHeartbeatToGist(false));
     });
 
     window.addEventListener("offline", () => {
@@ -5014,7 +5022,7 @@
         hiddenSinceMs = Date.now();
         touchCurrentDevice({ online: false });
         if (syncCfg.pendingPush && syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
-          pushToGist(true);
+          pushToGist(true, { keepalive: true, quietOnAbort: true });
         }
         return;
       }
@@ -5026,8 +5034,8 @@
           lockKpi(true);
         }
         const now = Date.now();
-        const shouldPullGist = syncCfg.token && syncCfg.gistId && syncCfg.autoSync && now - lastPullAttemptMs > 30000;
-        const shouldPullGcal = gcalCfg.url && gcalCfg.autoSync && now - lastGcalPullMs > 20000;
+        const shouldPullGist = syncCfg.token && syncCfg.gistId && syncCfg.autoSync && now - lastPullAttemptMs > 60000;
+        const shouldPullGcal = gcalCfg.url && gcalCfg.autoSync && now - lastGcalPullMs > 30000;
         if (shouldPullGist) {
           lastPullAttemptMs = now;
           pullFromGist({ force: false, silent: true }).then((pullOk) => {
@@ -5047,7 +5055,7 @@
     window.addEventListener("pagehide", () => {
       touchCurrentDevice({ online: false });
       if (syncCfg.pendingPush && syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
-        pushToGist(true);
+        pushToGist(true, { keepalive: true, quietOnAbort: true });
       }
     });
 
@@ -5055,7 +5063,7 @@
       if (document.visibilityState === "visible" && navigator.onLine) {
         syncDeviceHeartbeatToGist(false);
       }
-    }, 90000);
+    }, 300000);
   }
 
   // Register Service Worker for offline iPad & Laptop PWA support + auto-update
@@ -5223,18 +5231,22 @@
     }
     updateGcalUI();
 
-    if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
-      lastPullAttemptMs = Date.now();
-      pullFromGist({ force: false, silent: true }).then((pullOk) => {
-        if (pullOk) syncDeviceHeartbeatToGist(true);
-        if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
-          lastGcalPullMs = Date.now();
-          syncFromGoogleCalendar(true);
-        }
-      });
-    } else if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
-      lastGcalPullMs = Date.now();
-      syncFromGoogleCalendar(true);
-    }
+    const runInitialCloudSync = async () => {
+      if (typeof MMJ.initSupabaseAuth === "function") {
+        await Promise.race([
+          MMJ.initSupabaseAuth().catch(() => {}),
+          new Promise((r) => setTimeout(r, 1500))
+        ]);
+      }
+      if (syncCfg.token && syncCfg.gistId && syncCfg.autoSync && navigator.onLine) {
+        lastPullAttemptMs = Date.now();
+        await pullFromGist({ force: false, silent: true });
+      }
+      if (gcalCfg.url && gcalCfg.autoSync && navigator.onLine) {
+        lastGcalPullMs = Date.now();
+        syncFromGoogleCalendar(true);
+      }
+    };
+    runInitialCloudSync();
   });
 })();
