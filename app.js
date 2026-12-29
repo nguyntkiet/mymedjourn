@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.2.291226",
+      date: "29/12/2026",
+      title: "Sửa thiếu export T9.renderExamPrep và T9.renderEpBackupCenterHtml",
+      items: [
+        { type: "fix", title: "Sửa thiếu export T9.renderExamPrep và T9.renderEpBackupCenterHtml", detail: "Xuất đầy đủ renderExamPrep và renderEpBackupCenterHtml trên T9 để chuyển tab Thống kê và thoát phiên làm bài cập nhật tức thì." },
+      ],
+    },
+    {
       version: "1.1.291226",
       date: "29/12/2026",
       title: "Tách 5 module Tab 9 & hoàn thiện dữ liệu thật Luyện nhanh, Thống kê, SRS, Sửa/Xó",

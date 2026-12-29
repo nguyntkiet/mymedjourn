@@ -2226,6 +2226,14 @@ const CardPageMorph = {
     }
   }
 
+  Object.assign(T9, {
+    renderExamPrepCard,
+    renderEpBackupCenterHtml,
+    renderExamPrepSubjectDetail,
+    renderExamPrep,
+    CardPageMorph
+  });
+
   M.EXAM_PREP_CATALOG = EXAM_PREP_CATALOG;
   M.EXAM_PREP_LESSONS = EXAM_PREP_LESSONS;
   M.CardPageMorph = CardPageMorph;

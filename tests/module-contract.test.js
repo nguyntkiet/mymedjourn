@@ -126,3 +126,25 @@ test("tab5-calendar.js getExamCountdown computes GMT+7 countdown accurately", ()
   assert.match(futureCd.label, /3 ngày/);
   assert.equal(futureCd.tier, "is-urgent");
 });
+
+test("all T9.* method calls across Tab 9 modules are exported on T9", () => {
+  const t9Files = ["tab9-assets.js", "tab9-storage.js", "tab9-stats.js", "tab9-player.js", "tab9-examprep.js"];
+  const exported = new Set();
+  const missing = [];
+  for (const file of t9Files) {
+    const code = fs.readFileSync(path.join(ROOT, file), "utf8");
+    for (const m of code.matchAll(/Object\.assign\(\s*T9\s*,\s*\{([\s\S]*?)\}\s*\)/g)) {
+      for (const tok of m[1].split(/[,\s]+/)) if (tok) exported.add(tok.trim());
+    }
+    for (const m of code.matchAll(/\bT9\.([A-Za-z0-9_$]+)\s*=/g)) {
+      exported.add(m[1]);
+    }
+  }
+  for (const file of t9Files) {
+    const code = fs.readFileSync(path.join(ROOT, file), "utf8");
+    for (const m of code.matchAll(/\bT9\.([A-Za-z0-9_$]+)\s*\(/g)) {
+      if (!exported.has(m[1])) missing.push(`${file}: T9.${m[1]}()`);
+    }
+  }
+  assert.deepEqual(missing, [], `Missing T9 exports: ${missing.join(", ")}`);
+});
