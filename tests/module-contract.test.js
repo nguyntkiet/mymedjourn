@@ -12,6 +12,10 @@ const MODULE_FILES = [
   "tab5-calendar.js",
   "tab-study.js",
   "tab9-data.js",
+  "tab9-assets.js",
+  "tab9-storage.js",
+  "tab9-stats.js",
+  "tab9-player.js",
   "tab9-examprep.js",
   "atmosphere.js"
 ];

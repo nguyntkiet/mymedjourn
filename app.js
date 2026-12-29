@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.1.291226",
+      date: "29/12/2026",
+      title: "Tách 5 module Tab 9 & hoàn thiện dữ liệu thật Luyện nhanh, Thống kê, SRS, Sửa/Xó",
+      items: [
+        { type: "improve", title: "Tách 5 module Tab 9 & hoàn thiện dữ liệu thật Luyện nhanh, Thống kê, SRS, Sửa/Xó", detail: "Tách tab9-examprep.js thành 5 module, nối dữ liệu thật cho Luyện nhanh, Lộ trình ngày thi, Chỗ yếu, Theo đề, Lịch sử xem lại bài, Lịch ôn 14 ngày, Mức độ nhớ, và thêm sửa/xóa câu h" },
+      ],
+    },
+    {
       version: "1.0.291226",
       date: "29/12/2026",
       title: "Nâng cấp biểu tượng y khoa 3D không viền cho Tab 9",
