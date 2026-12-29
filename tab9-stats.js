@@ -177,7 +177,13 @@ function computeTab9Stats(subjectId) {
     return { count, avgMs, label: formatDurationMs(avgMs) };
   };
 
-  const sourcesSet = new Set(mcqs.map((q) => q.deckTag).filter(Boolean));
+  const sourcesSet = new Set();
+  mcqs.forEach((q) => {
+    const grp = resolveMcqDeckGroup(q, lessons);
+    if (!grp) return;
+    const deckName = q.deckTag || q.source || "Bộ câu hỏi khác";
+    sourcesSet.add(`${grp}::${deckName}`);
+  });
   return {
     subjectId: sid,
     totalQuestions,

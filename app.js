@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.4.291226",
+      date: "29/12/2026",
+      title: "Tự động cập nhật số đề ở Tab 9 theo các đề trong mục Theo đề",
+      items: [
+        { type: "fix", title: "Tự động cập nhật số đề ở Tab 9 theo các đề trong mục Theo đề", detail: "Tính tổng số đề (totalDecks) động từ các đề nằm trong mục Theo đề (Pretest, Bài tập slide, Đề thi các năm, Khác) thay vì đọc số tĩnh cũ." },
+      ],
+    },
+    {
       version: "1.3.291226",
       date: "29/12/2026",
       title: "Sửa lỗi T9.epBankCache ở tab Thống kê Tab 9",

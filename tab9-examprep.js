@@ -23,7 +23,7 @@ function renderExamPrepCard(item) {
 
   const metaText = item.isOsce
     ? `<strong>${item.cases}</strong> ca &nbsp;<strong>${item.practicedCases}</strong> ca đã luyện<br/><strong>${item.stationTurns}</strong> lượt trạm`
-    : `<strong>${live.totalMcq}</strong> câu hỏi &nbsp;<strong>${item.exams || 0}</strong> đề`;
+    : `<strong>${live.totalMcq}</strong> câu hỏi &nbsp;<strong>${live.totalDecks}</strong> đề`;
 
   const sched = M.resolveSubjectSchedule(item);
   const cd = !item.completed ? sched.countdown : null;
@@ -244,7 +244,7 @@ function renderExamPrepSubjectDetail(subject) {
   const glands = EXAM_PREP_GLANDS[subject.id] || [];
   const live = T9.getSubjectLiveSummary(subject);
   const totalQuestions = subject.isOsce ? subject.cases || 0 : live.totalMcq || subject.questions || 0;
-  const totalExams = subject.exams || 0;
+  const totalExams = live.totalDecks;
   const unitLabel = subject.isOsce ? "ca" : "câu";
 
   const subtitleText = subject.isOsce
