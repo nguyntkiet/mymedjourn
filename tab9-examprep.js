@@ -95,7 +95,7 @@ function renderEpBackupCenterHtml(subject) {
   const daysSinceBackup = T9.s.epSyncMeta.lastBackupAt
     ? (Date.now() - Date.parse(T9.s.epSyncMeta.lastBackupAt)) / 86400000
     : Infinity;
-  const hasAnyData = epBankCache.size > 0 || (T9.s.epProgress.sessions || []).length > 0 || Object.keys(T9.s.epProgress.qProgress || {}).length > 0;
+  const hasAnyData = T9.epBankCache.size > 0 || (T9.s.epProgress.sessions || []).length > 0 || Object.keys(T9.s.epProgress.qProgress || {}).length > 0;
   const needsBackupWarn = hasAnyData && (!T9.s.epSyncMeta.lastBackupAt || daysSinceBackup >= 3 || (T9.s.epSyncMeta.sessionsSinceBackup || 0) >= 5);
 
   const hasGist = Boolean(M.syncCfg.token && M.syncCfg.gistId);

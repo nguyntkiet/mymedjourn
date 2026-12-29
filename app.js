@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.3.291226",
+      date: "29/12/2026",
+      title: "Sửa lỗi T9.epBankCache ở tab Thống kê Tab 9",
+      items: [
+        { type: "fix", title: "Sửa lỗi T9.epBankCache ở tab Thống kê Tab 9", detail: "Sửa tham chiếu T9.epBankCache trong renderEpBackupCenterHtml để tab Thống kê (Tổng quan, Chỗ yếu, Theo đề, Lịch sử) hiển thị và chuyển tab mượt mà." },
+      ],
+    },
+    {
       version: "1.2.291226",
       date: "29/12/2026",
       title: "Sửa thiếu export T9.renderExamPrep và T9.renderEpBackupCenterHtml",
