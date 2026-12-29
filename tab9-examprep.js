@@ -1546,82 +1546,334 @@ function computeExamPrepSelectionStats(subject) {
 }
 
 const SUBJECT_EMBLEMS = {
-  thyroid: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <circle cx="16" cy="5.5" r="2.2" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.3"/>
-    <path d="M16 7.8v19.5" stroke="currentColor" stroke-opacity="0.45" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M14.2 10.5h3.6M14.2 22.5h3.6M14.2 25.5h3.6" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.2" stroke-linecap="round"/>
-    <path d="M12.2 11.2c-3.4 0-6.2 3.1-6.2 7.2 0 4.1 2.7 7.1 6.1 7.1 2 0 3.1-1.3 3.9-2.9.8 1.6 1.9 2.9 3.9 2.9 3.4 0 6.1-3 6.1-7.1 0-4.1-2.8-7.2-6.2-7.2-2 0-3.1 1.4-3.8 2.8-.7-1.4-1.8-2.8-3.8-2.8z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-    <circle cx="16" cy="5.5" r="4.5" stroke="currentColor" stroke-opacity="0.3" stroke-width="1" stroke-dasharray="2 2"/>
+  thyroid: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="em-thy-trach" x1="22" y1="8" x2="42" y2="8" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#94a3b8" stop-opacity="0.55"/>
+        <stop offset="45%" stop-color="#e2e8f0" stop-opacity="0.9"/>
+        <stop offset="100%" stop-color="#64748b" stop-opacity="0.5"/>
+      </linearGradient>
+      <radialGradient id="em-thy-lobe-l" cx="38%" cy="32%" r="68%">
+        <stop offset="0%" stop-color="#fef08a"/>
+        <stop offset="35%" stop-color="#f59e0b"/>
+        <stop offset="80%" stop-color="#c2410c"/>
+        <stop offset="100%" stop-color="#7c2d12"/>
+      </radialGradient>
+      <radialGradient id="em-thy-lobe-r" cx="62%" cy="32%" r="68%">
+        <stop offset="0%" stop-color="#fef08a"/>
+        <stop offset="35%" stop-color="#f59e0b"/>
+        <stop offset="80%" stop-color="#c2410c"/>
+        <stop offset="100%" stop-color="#7c2d12"/>
+      </radialGradient>
+      <linearGradient id="em-thy-isth" x1="20" y1="30" x2="44" y2="38" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#d97706"/>
+        <stop offset="50%" stop-color="#fbbf24"/>
+        <stop offset="100%" stop-color="#b45309"/>
+      </linearGradient>
+    </defs>
+    <!-- Translucent tracheal cartilage column & rings -->
+    <rect x="25.5" y="7" width="13" height="50" rx="6.5" fill="url(#em-thy-trach)" stroke="#cbd5e1" stroke-opacity="0.4" stroke-width="0.9"/>
+    <path d="M26 12.5c3.5 1.3 8.5 1.3 12 0M26 17.5c3.5 1.3 8.5 1.3 12 0M26 22.5c3.5 1.3 8.5 1.3 12 0M26 42.5c3.5 1.3 8.5 1.3 12 0M26 47.5c3.5 1.3 8.5 1.3 12 0M26 52.5c3.5 1.3 8.5 1.3 12 0" stroke="#f8fafc" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round"/>
+    <!-- Thyroid cartilage notch -->
+    <path d="M23.5 11.5c2.5-2.2 5.5-2.2 8.5-.4 3-1.8 6-1.8 8.5.4-.5 4.2-2.2 6.8-8.5 6.8s-8-2.6-8.5-6.8z" fill="#cbd5e1" fill-opacity="0.35" stroke="#e2e8f0" stroke-opacity="0.55" stroke-width="1"/>
+    <!-- Left & Right Thyroid Lobes + Isthmus -->
+    <path d="M24 27c2.4 1.6 5.5 2 8 2s5.6-.4 8-2v10.5c-2.5-1.2-5.3-1.6-8-1.6s-5.5.4-8 1.6V27z" fill="url(#em-thy-isth)"/>
+    <path d="M25.5 21.5c-1.8-2.5-5.6-3.2-9.2-1.2-4.6 2.5-7.8 9.2-7.3 16.2.4 6 3.5 11.2 8.2 12.2 3.8.8 7.5-1.8 8.8-6.4 1.2-4.4 1.4-10.2.8-15.6-.2-2-.6-3.8-1.3-5.2z" fill="url(#em-thy-lobe-l)"/>
+    <path d="M38.5 21.5c1.8-2.5 5.6-3.2 9.2-1.2 4.6 2.5 7.8 9.2 7.3 16.2-.4 6-3.5 11.2-8.2 12.2-3.8.8-7.5-1.8-8.8-6.4-1.2-4.4-1.4-10.2-.8-15.6.2-2 .6-3.8 1.3-5.2z" fill="url(#em-thy-lobe-r)"/>
+    <!-- Specular highlights & subtle vascular accents -->
+    <path d="M16.2 25.5c-2.4 2.8-3.8 7.4-3.3 12.2" stroke="#fef9c3" stroke-opacity="0.72" stroke-width="2" stroke-linecap="round"/>
+    <path d="M47.8 25.5c2.4 2.8 3.8 7.4 3.3 12.2" stroke="#fef9c3" stroke-opacity="0.58" stroke-width="2" stroke-linecap="round"/>
+    <path d="M20.5 31c-1.6 3-2.2 6.5-1.6 9.8M43.5 31c1.6 3 2.2 6.5 1.6 9.8" stroke="#991b1b" stroke-opacity="0.35" stroke-width="1.1" stroke-linecap="round"/>
+    <circle cx="32" cy="8.5" r="2.2" fill="#fde047" fill-opacity="0.85"/>
   </svg>`,
-  nutrition: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M16 9.5c2.2-3.4 5.5-4.3 7.8-4-.2 2.4-1.5 5-5.3 5.2" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M16 11.2c-1.8-1.1-4.3-.9-6.2.6-2.5 2-3.4 6-1.9 9.7 1.3 3.2 4 5.4 6.4 5.4 1.1 0 1.4-.5 1.7-.5s.6.5 1.7.5c2.4 0 5.1-2.2 6.4-5.4 1.5-3.7.6-7.7-1.9-9.7-1.9-1.5-4.4-1.7-6.2-.6z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-    <circle cx="16" cy="18.5" r="3.4" stroke="currentColor" stroke-opacity="0.75" stroke-width="1.2"/>
-    <circle cx="16" cy="15.1" r="1.1" fill="currentColor"/>
-    <circle cx="19" cy="20.2" r="1.1" fill="currentColor"/>
-    <circle cx="13" cy="20.2" r="1.1" fill="currentColor"/>
+  nutrition: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="em-nut-apple" cx="34%" cy="28%" r="72%">
+        <stop offset="0%" stop-color="#bbf7d0"/>
+        <stop offset="32%" stop-color="#4ade80"/>
+        <stop offset="72%" stop-color="#16a34a"/>
+        <stop offset="100%" stop-color="#14532d"/>
+      </radialGradient>
+      <linearGradient id="em-nut-leaf" x1="30" y1="7" x2="50" y2="21" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#86efac"/>
+        <stop offset="55%" stop-color="#22c55e"/>
+        <stop offset="100%" stop-color="#15803d"/>
+      </linearGradient>
+      <radialGradient id="em-nut-slice" cx="50%" cy="45%" r="55%">
+        <stop offset="0%" stop-color="#fef9c3"/>
+        <stop offset="75%" stop-color="#dcfce7"/>
+        <stop offset="100%" stop-color="#4ade80"/>
+      </radialGradient>
+    </defs>
+    <!-- Glossy apple body -->
+    <path d="M32 19.5c-3.8-2.6-9.5-2.2-13.8 1.4-5.5 4.6-7.4 13.8-4.1 22.2 2.9 7.4 8.8 12.4 14 12.4 2.3 0 3.1-1.1 3.9-1.1s1.6 1.1 3.9 1.1c5.2 0 11.1-5 14-12.4 3.3-8.4 1.4-17.6-4.1-22.2-4.3-3.6-10-4-13.8-1.4z" fill="url(#em-nut-apple)"/>
+    <!-- Specular shine -->
+    <path d="M18.5 26.5c-2.5 3.6-3.1 9-1.7 13.6" stroke="#ffffff" stroke-opacity="0.65" stroke-width="2.6" stroke-linecap="round"/>
+    <!-- Stem & fresh emerald leaf -->
+    <path d="M32 20c-.3-4.6 1.3-8.4 4.2-11" stroke="#a16207" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M33.2 16.5c2.2-6.8 8.8-10.2 15.8-8.8-.8 6.8-6.4 11.4-13.8 10.6" fill="url(#em-nut-leaf)"/>
+    <path d="M35.5 15.8c3.6-2.8 7.5-4.4 11.2-5.4" stroke="#dcfce7" stroke-opacity="0.7" stroke-width="1.1" stroke-linecap="round"/>
+    <!-- Sliced metabolic fruit accent -->
+    <circle cx="43.5" cy="41.5" r="10.5" fill="url(#em-nut-slice)" stroke="#16a34a" stroke-width="1.6"/>
+    <circle cx="43.5" cy="41.5" r="7.5" fill="#fefce8" fill-opacity="0.7"/>
+    <ellipse cx="41.5" cy="41" rx="1.1" ry="1.8" transform="rotate(-15 41.5 41)" fill="#713f12"/>
+    <ellipse cx="45.5" cy="41" rx="1.1" ry="1.8" transform="rotate(15 45.5 41)" fill="#713f12"/>
+    <!-- Luminous metabolic sparkle -->
+    <path d="M16 14l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2 1.2-3z" fill="#86efac"/>
   </svg>`,
-  heart: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M7.5 6.5v5.8a4.5 4.5 0 0 0 9 0V6.5" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round"/>
-    <path d="M16 26.8s-8.8-5.3-8.8-11.8a5 5 0 0 1 8.8-3.2A5 5 0 0 1 24.8 15c0 6.5-8.8 11.8-8.8 11.8z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-    <path d="M8.8 16.8h3.4l1.4-3.4 2.1 6.2 1.8-4.1 1.2 1.3h4.5" stroke="#ffffff" stroke-opacity="0.92" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  heart: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="em-hrt-glow" cx="38%" cy="34%" r="65%">
+        <stop offset="0%" stop-color="#a5f3fc"/>
+        <stop offset="40%" stop-color="#22d3ee"/>
+        <stop offset="85%" stop-color="#0891b2"/>
+        <stop offset="100%" stop-color="#155e75"/>
+      </radialGradient>
+      <linearGradient id="em-hrt-steel" x1="12" y1="8" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#f8fafc"/>
+        <stop offset="45%" stop-color="#cbd5e1"/>
+        <stop offset="100%" stop-color="#475569"/>
+      </linearGradient>
+      <radialGradient id="em-hrt-bell" cx="35%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="45%" stop-color="#94a3b8"/>
+        <stop offset="100%" stop-color="#334155"/>
+      </radialGradient>
+    </defs>
+    <!-- Glowing cyan-teal heart backdrop -->
+    <path d="M33 50.5S15 39.6 15 26.2a10.2 10.2 0 0 1 18-6.5 10.2 10.2 0 0 1 18 6.5c0 13.4-18 24.3-18 24.3z" fill="url(#em-hrt-glow)" fill-opacity="0.88"/>
+    <path d="M20.5 23.5c-1.8 2-2.4 5-1.4 7.8" stroke="#ecfeff" stroke-opacity="0.7" stroke-width="2" stroke-linecap="round"/>
+    <!-- ECG Trace -->
+    <path d="M17.5 32.5h6.2l2.6-6.8 3.8 12.2 3.2-8.2 2.2 2.8h9" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Metallic Stethoscope binaurals & braided dark tubing -->
+    <path d="M15 9.5v10.2a9 9 0 0 0 18 0V9.5" stroke="url(#em-hrt-steel)" stroke-width="2.8" stroke-linecap="round"/>
+    <circle cx="15" cy="9" r="2.2" fill="#f1f5f9"/>
+    <circle cx="33" cy="9" r="2.2" fill="#f1f5f9"/>
+    <path d="M24 28.8v11.5a11.5 11.5 0 0 0 23 0v-6.5" stroke="#1e293b" stroke-width="4.2" stroke-linecap="round"/>
+    <path d="M24 28.8v11.5a11.5 11.5 0 0 0 23 0v-6.5" stroke="#64748b" stroke-opacity="0.55" stroke-width="1.4" stroke-dasharray="2 2" stroke-linecap="round"/>
+    <!-- Glossy silver chestpiece -->
+    <circle cx="47" cy="31" r="6.8" fill="url(#em-hrt-bell)" stroke="#e2e8f0" stroke-width="1.2"/>
+    <circle cx="47" cy="31" r="3.6" fill="#0e7490" stroke="#67e8f9" stroke-width="1"/>
   </svg>`,
-  epidemiology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <circle cx="14" cy="16" r="6.2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6"/>
-    <path d="M14 5.5v4.3M14 22.2v4.3M3.5 16h4.3M20.2 16h4.3M6.7 8.7l3 3M18.3 20.3l3 3M21.3 8.7l-3 3M9.7 20.3l-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-    <circle cx="14" cy="5.2" r="1.4" fill="currentColor"/>
-    <circle cx="25.5" cy="9.5" r="2" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="1.2"/>
-    <circle cx="26.5" cy="21" r="1.8" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="1.2"/>
-    <path d="M19.5 13l4.2-2.5M19.8 18.2l5 2.1" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.2" stroke-dasharray="2 2"/>
+  orthopedics: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="em-ort-bone" x1="14" y1="10" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="38%" stop-color="#e2e8f0"/>
+        <stop offset="78%" stop-color="#94a3b8"/>
+        <stop offset="100%" stop-color="#64748b"/>
+      </linearGradient>
+      <radialGradient id="em-ort-rim" cx="35%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#c7d2fe" stop-opacity="0.65"/>
+        <stop offset="100%" stop-color="#4f46e5" stop-opacity="0.1"/>
+      </radialGradient>
+    </defs>
+    <!-- Subtle indigo ambient joint glow -->
+    <circle cx="32" cy="32" r="24" fill="url(#em-ort-rim)"/>
+    <!-- 3D Ivory-shaded Femur / Humerus bone -->
+    <g transform="rotate(-32 32 32)">
+      <path d="M24.5 11.5a5.5 5.5 0 0 1 7.5 2.1 5.5 5.5 0 0 1 7.5-2.1c2.8 1.6 3.5 5.4 1.5 8l-2.6 3.2v18.6l2.6 3.2c2 2.6 1.3 6.4-1.5 8a5.5 5.5 0 0 1-7.5-2.1 5.5 5.5 0 0 1-7.5 2.1c-2.8-1.6-3.5-5.4-1.5-8l2.6-3.2V22.7l-2.6-3.2c-2-2.6-1.3-6.4 1.5-8z" fill="url(#em-ort-bone)" stroke="#c7d2fe" stroke-opacity="0.5" stroke-width="0.9"/>
+      <!-- Cortical bone sheen -->
+      <path d="M28.8 22v20" stroke="#ffffff" stroke-opacity="0.78" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Articular cartilage highlights -->
+      <path d="M24.5 13.5c1.5-1.2 3.5-1 4.8.4M35 13.9c1.3-1.4 3.3-1.6 4.8-.4" stroke="#a5b4fc" stroke-opacity="0.85" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M24.5 50.5c1.5 1.2 3.5 1 4.8-.4M35 50.1c1.3 1.4 3.3 1.6 4.8.4" stroke="#818cf8" stroke-opacity="0.75" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
   </svg>`,
-  population: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect x="6" y="21" width="20" height="3.2" rx="1.6" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.1"/>
-    <rect x="8.5" y="16.5" width="15" height="3.2" rx="1.6" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.1"/>
-    <rect x="11.5" y="12" width="9" height="3.2" rx="1.6" fill="currentColor" fill-opacity="0.38" stroke="currentColor" stroke-opacity="0.75" stroke-width="1.1"/>
-    <circle cx="16" cy="7.2" r="2.6" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.4"/>
-    <circle cx="9.2" cy="10.2" r="2" stroke="currentColor" stroke-opacity="0.8" stroke-width="1.3"/>
-    <circle cx="22.8" cy="10.2" r="2" stroke="currentColor" stroke-opacity="0.8" stroke-width="1.3"/>
+  epidemiology: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="em-epi-core" cx="35%" cy="30%" r="68%">
+        <stop offset="0%" stop-color="#bae6fd"/>
+        <stop offset="35%" stop-color="#38bdf8"/>
+        <stop offset="78%" stop-color="#2563eb"/>
+        <stop offset="100%" stop-color="#1e3a8a"/>
+      </radialGradient>
+      <linearGradient id="em-epi-spike" x1="10" y1="10" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#7dd3fc"/>
+        <stop offset="100%" stop-color="#1d4ed8"/>
+      </linearGradient>
+    </defs>
+    <!-- Spikes -->
+    <path d="M30 8v9M30 47v9M6 32h9M45 32h9M13 15l6.5 6.5M40.5 42.5L47 49M47 15l-6.5 6.5M19.5 42.5L13 49" stroke="url(#em-epi-spike)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="30" cy="8" r="3.2" fill="#93c5fd"/>
+    <circle cx="30" cy="56" r="3.2" fill="#3b82f6"/>
+    <circle cx="6" cy="32" r="3.2" fill="#93c5fd"/>
+    <circle cx="54" cy="32" r="3.2" fill="#3b82f6"/>
+    <circle cx="13" cy="15" r="2.8" fill="#bae6fd"/>
+    <circle cx="47" cy="49" r="2.8" fill="#2563eb"/>
+    <circle cx="47" cy="15" r="2.8" fill="#60a5fa"/>
+    <circle cx="13" cy="49" r="2.8" fill="#3b82f6"/>
+    <!-- 3D Virion Globe -->
+    <circle cx="30" cy="32" r="15.5" fill="url(#em-epi-core)" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="1"/>
+    <!-- Specular & surface proteins -->
+    <ellipse cx="24" cy="25" rx="5.5" ry="3.2" transform="rotate(-28 24 25)" fill="#ffffff" fill-opacity="0.38"/>
+    <circle cx="35" cy="28" r="2.6" fill="#1e40af" fill-opacity="0.45"/>
+    <circle cx="26" cy="37" r="3.2" fill="#1e40af" fill-opacity="0.38"/>
+    <circle cx="36" cy="38" r="1.8" fill="#93c5fd" fill-opacity="0.55"/>
+    <!-- Satellite micro-virion -->
+    <circle cx="52" cy="15" r="4.2" fill="url(#em-epi-core)"/>
+    <circle cx="53.5" cy="47" r="3.2" fill="url(#em-epi-core)"/>
   </svg>`,
-  surgery: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M7.5 24.5l11.2-11.2 4.6-6.3c.5-.7 1.5-.6 1.8.2.3.8.1 1.8-.6 2.5l-4.2 4.2-9.6 9.6-3.2 1z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-    <path d="M9.5 9.5l12 12M19 22.5a2.3 2.3 0 1 0 3.3 3.3 2.3 2.3 0 0 0-3.3-3.3z" stroke="currentColor" stroke-opacity="0.85" stroke-width="1.4" stroke-linecap="round"/>
-    <path d="M12 20l2.5 2.5M14.5 17.5l2.5 2.5" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.2" stroke-linecap="round"/>
+  population: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="em-pop-bar1" x1="10" y1="44" x2="54" y2="52" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#fda4af"/>
+        <stop offset="50%" stop-color="#f43f5e"/>
+        <stop offset="100%" stop-color="#be123c"/>
+      </linearGradient>
+      <linearGradient id="em-pop-bar2" x1="15" y1="35" x2="49" y2="43" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#fed7aa"/>
+        <stop offset="50%" stop-color="#fb923c"/>
+        <stop offset="100%" stop-color="#ea580c"/>
+      </linearGradient>
+      <linearGradient id="em-pop-bar3" x1="21" y1="26" x2="43" y2="34" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#fef08a"/>
+        <stop offset="55%" stop-color="#fbbf24"/>
+        <stop offset="100%" stop-color="#d97706"/>
+      </linearGradient>
+      <radialGradient id="em-pop-head" cx="38%" cy="32%" r="65%">
+        <stop offset="0%" stop-color="#fff1f2"/>
+        <stop offset="50%" stop-color="#fb7185"/>
+        <stop offset="100%" stop-color="#9f1239"/>
+      </radialGradient>
+    </defs>
+    <!-- Layered 3D age pyramid -->
+    <rect x="10" y="45" width="44" height="7.5" rx="3.75" fill="url(#em-pop-bar1)"/>
+    <rect x="15.5" y="35.5" width="33" height="7.5" rx="3.75" fill="url(#em-pop-bar2)"/>
+    <rect x="21.5" y="26" width="21" height="7.5" rx="3.75" fill="url(#em-pop-bar3)"/>
+    <!-- Top specular lines -->
+    <path d="M13 46.8h38M18.5 37.3h27M24.5 27.8h15" stroke="#ffffff" stroke-opacity="0.4" stroke-width="1.1" stroke-linecap="round"/>
+    <!-- Sculpted community figures -->
+    <circle cx="32" cy="14.5" r="5" fill="url(#em-pop-head)"/>
+    <circle cx="19" cy="18.5" r="3.8" fill="url(#em-pop-head)" fill-opacity="0.88"/>
+    <circle cx="45" cy="18.5" r="3.8" fill="url(#em-pop-head)" fill-opacity="0.88"/>
   </svg>`,
-  orthopedics: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M11.2 6.8a2.6 2.6 0 0 1 4.4 1.6 2.6 2.6 0 0 1 4.5-1.4c1.3 1.3 1 3.4-.5 4.4l-1.4 1v7.2l1.4 1c1.5 1 1.8 3.1.5 4.4a2.6 2.6 0 0 1-4.5-1.4 2.6 2.6 0 0 1-4.4 1.6c-1.4-1.2-1.2-3.4.3-4.5l1.3-.9v-7.6l-1.3-.9c-1.5-1.1-1.7-3.3-.3-4.5z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-    <circle cx="16" cy="16" r="2.1" fill="#ffffff" fill-opacity="0.85"/>
+  surgery: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="em-srg-steel" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="40%" stop-color="#cbd5e1"/>
+        <stop offset="80%" stop-color="#64748b"/>
+        <stop offset="100%" stop-color="#334155"/>
+      </linearGradient>
+      <linearGradient id="em-srg-blade" x1="36" y1="10" x2="54" y2="28" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#f8fafc"/>
+        <stop offset="60%" stop-color="#e2e8f0"/>
+        <stop offset="100%" stop-color="#94a3b8"/>
+      </linearGradient>
+      <linearGradient id="em-srg-crimson" x1="14" y1="14" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#fda4af"/>
+        <stop offset="60%" stop-color="#f43f5e"/>
+        <stop offset="100%" stop-color="#9f1239"/>
+      </linearGradient>
+    </defs>
+    <!-- Anatomical Forceps / Scissors -->
+    <path d="M16 14l26 26" stroke="url(#em-srg-steel)" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M14 17l24 24" stroke="url(#em-srg-crimson)" stroke-opacity="0.7" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="44.5" cy="44.5" r="5.2" stroke="url(#em-srg-steel)" stroke-width="3"/>
+    <circle cx="37" cy="49" r="4.2" stroke="url(#em-srg-crimson)" stroke-width="2.6"/>
+    <!-- Metallic Surgical Scalpel -->
+    <path d="M12.5 50.5l22.5-22.5 3.6 3.6-20 20c-1.8 1.8-4.5 1.5-6.1-1.1z" fill="url(#em-srg-steel)" stroke="#f8fafc" stroke-opacity="0.4" stroke-width="0.8"/>
+    <!-- Beveled razor blade -->
+    <path d="M35 28l11.5-15c1.2-1.5 3.5-1.2 4 .6.5 1.8-.3 4.2-2.2 6.1L38.6 31.6 35 28z" fill="url(#em-srg-blade)" stroke="#ffffff" stroke-opacity="0.7" stroke-width="0.8"/>
+    <!-- Knurled grip ridges & crimson accent -->
+    <path d="M19.5 43.5l3.5 3.5M23 40l3.5 3.5M26.5 36.5l3.5 3.5" stroke="#fb7185" stroke-width="1.5" stroke-linecap="round"/>
   </svg>`,
-  cardiology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M16 26.5s-8.5-5.2-8.5-11.5a5 5 0 0 1 8.5-3.2A5 5 0 0 1 24.5 15c0 6.3-8.5 11.5-8.5 11.5z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/>
-    <path d="M9 16.5h3.5l1.5-3.5 2 6 1.8-4 1.2 1.5H23" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  cardiology: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="em-car-hrt" cx="35%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#fda4af"/>
+        <stop offset="45%" stop-color="#e11d48"/>
+        <stop offset="100%" stop-color="#881337"/>
+      </radialGradient>
+    </defs>
+    <path d="M32 53S11 40.5 11 25.5a11.5 11.5 0 0 1 21-6.8 11.5 11.5 0 0 1 21 6.8C53 40.5 32 53 32 53z" fill="url(#em-car-hrt)"/>
+    <path d="M17.5 23c-1.8 2-2.5 5-1.5 8" stroke="#ffe4e6" stroke-opacity="0.65" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M15 33h7.5l3.2-7.5 4.3 13 3.8-8.8 2.5 3.3H49" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`,
-  neurology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M16 7c-4.5 0-8 3.2-8 7.5 0 2.5 1.2 4.7 3 6.1V25h10v-4.4c1.8-1.4 3-3.6 3-6.1C24 10.2 20.5 7 16 7z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/>
-    <path d="M16 7v14M11.5 12.5c1.5 0 2.5 1 2.5 2.5M20.5 12.5c-1.5 0-2.5 1-2.5 2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+  neurology: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="em-neu-brain" cx="38%" cy="32%" r="68%">
+        <stop offset="0%" stop-color="#ddd6fe"/>
+        <stop offset="45%" stop-color="#8b5cf6"/>
+        <stop offset="100%" stop-color="#4c1d95"/>
+      </radialGradient>
+    </defs>
+    <path d="M32 12c-10 0-17.5 7-17.5 16.5 0 5.5 2.6 10.2 6.6 13.4V51h21.8v-9.1c4-3.2 6.6-7.9 6.6-13.4C49.5 19 42 12 32 12z" fill="url(#em-neu-brain)"/>
+    <path d="M32 12v31M22 24c3.2 0 5.5 2.2 5.5 5.5M42 24c-3.2 0-5.5 2.2-5.5 5.5M23 35c3 0 5-1.5 5-4M41 35c-3 0-5-1.5-5-4" stroke="#ede9fe" stroke-opacity="0.75" stroke-width="2.2" stroke-linecap="round"/>
   </svg>`,
-  pediatrics: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <circle cx="16" cy="11" r="4.5" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.5"/>
-    <path d="M9 24.5c0-3.9 3.1-7 7-7s7 3.1 7 7" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  pediatrics: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="em-ped-grad" cx="35%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#fde68a"/>
+        <stop offset="50%" stop-color="#f59e0b"/>
+        <stop offset="100%" stop-color="#b45309"/>
+      </radialGradient>
+    </defs>
+    <circle cx="32" cy="21" r="9.5" fill="url(#em-ped-grad)"/>
+    <path d="M16 50c0-8.8 7.2-16 16-16s16 7.2 16 16" fill="url(#em-ped-grad)" fill-opacity="0.88"/>
+    <path d="M27.5 17.5c1.5-1.5 3.5-2 5.5-1.5" stroke="#fffbeb" stroke-opacity="0.7" stroke-width="2" stroke-linecap="round"/>
   </svg>`,
-  obstetrics: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <circle cx="16" cy="15" r="7.5" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/>
-    <circle cx="16" cy="15" r="3" stroke="#fff" stroke-opacity="0.8" stroke-width="1.4"/>
+  obstetrics: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="em-obs-grad" cx="35%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#fbcfe8"/>
+        <stop offset="50%" stop-color="#ec4899"/>
+        <stop offset="100%" stop-color="#9d174d"/>
+      </radialGradient>
+    </defs>
+    <circle cx="32" cy="30" r="16" fill="url(#em-obs-grad)"/>
+    <circle cx="32" cy="30" r="6.5" fill="#fdf2f8" fill-opacity="0.85"/>
   </svg>`,
-  pharmacology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect x="8" y="11" width="16" height="10" rx="5" transform="rotate(-35 16 16)" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.6"/>
-    <path d="M13 12l6 8" stroke="currentColor" stroke-width="1.4"/>
+  pharmacology: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="em-pha-cap1" x1="16" y1="16" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#a5f3fc"/>
+        <stop offset="100%" stop-color="#0284c7"/>
+      </linearGradient>
+      <linearGradient id="em-pha-cap2" x1="28" y1="28" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#f8fafc"/>
+        <stop offset="100%" stop-color="#94a3b8"/>
+      </linearGradient>
+    </defs>
+    <g transform="rotate(-35 32 32)">
+      <rect x="13" y="21" width="38" height="22" rx="11" fill="url(#em-pha-cap2)"/>
+      <path d="M24 21h8v22h-8a11 11 0 0 1 0-22z" fill="url(#em-pha-cap1)"/>
+      <path d="M18 26.5h26" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
   </svg>`,
-  anatomy: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M11 7a2.5 2.5 0 1 1 5 0v18a2.5 2.5 0 1 1-5 0V7z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/>
-    <path d="M16 11h6M16 16h6M16 21h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+  anatomy: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="em-ana-grad" x1="20" y1="10" x2="44" y2="54" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#f8fafc"/>
+        <stop offset="55%" stop-color="#cbd5e1"/>
+        <stop offset="100%" stop-color="#64748b"/>
+      </linearGradient>
+    </defs>
+    <rect x="24" y="10" width="9" height="44" rx="4.5" fill="url(#em-ana-grad)"/>
+    <path d="M33 18c8 0 13 3 13 6M33 28c9 0 14 3 14 6M33 38c8 0 12 2.5 12 5.5" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round"/>
   </svg>`,
-  physiology: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M5 17h4.5l2.5-7 3.5 12 3-8 2 3H27" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  physiology: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="em-phy-grad" x1="8" y1="32" x2="56" y2="32" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#67e8f9"/>
+        <stop offset="50%" stop-color="#38bdf8"/>
+        <stop offset="100%" stop-color="#818cf8"/>
+      </linearGradient>
+    </defs>
+    <path d="M8 34h10l5-16 7 28 6-18 4 6h16" stroke="url(#em-phy-grad)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`,
-  stethoscope: `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M8 6.5v6.2a5.2 5.2 0 0 0 10.4 0V6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M13.2 17.9V20a5.8 5.8 0 0 0 11.6 0v-4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-    <circle cx="24.8" cy="13.5" r="2.4" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1.5"/>
+  stethoscope: `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="em-ste-grad" x1="14" y1="10" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#f8fafc"/>
+        <stop offset="50%" stop-color="#94a3b8"/>
+        <stop offset="100%" stop-color="#475569"/>
+      </linearGradient>
+    </defs>
+    <path d="M16 12v13a11 11 0 0 0 22 0V12" stroke="url(#em-ste-grad)" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M27 36v5a11.5 11.5 0 0 0 23 0v-9" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="50" cy="27" r="5.5" fill="url(#em-ste-grad)" stroke="#e2e8f0" stroke-width="1.2"/>
   </svg>`
 };
 

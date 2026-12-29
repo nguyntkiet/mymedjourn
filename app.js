@@ -13,6 +13,14 @@
   // type: "new" = Mới, "improve" = Cải thiện, "fix" = Sửa lỗi
   const VERSION_HISTORY = [
     {
+      version: "1.0.291226",
+      date: "29/12/2026",
+      title: "Nâng cấp biểu tượng y khoa 3D không viền cho Tab 9",
+      items: [
+        { type: "improve", title: "Nâng cấp biểu tượng y khoa 3D không viền cho Tab 9", detail: "Gỡ bỏ toàn bộ khung hộp vuông quanh biểu tượng môn học trong Tab 9 và nâng cấp thành biểu tượng giải phẫu 3D đổ bóng đa lớp nổi trực tiếp trên nền thẻ kính tối." },
+      ],
+    },
+    {
       version: "2.0.281226",
       date: "28/12/2026",
       title: "Sửa lỗi mất nút sửa/xóa lịch khi đưa chuột qua ở Tab 5",
